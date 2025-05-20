@@ -3,7 +3,7 @@ from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
 from src.auth.models import GoogleTokenRequest
-from src.auth.utils import create_access_token, hash_password, verify_password, verify_google_token
+from src.auth.utils import create_access_token, hash_password, verify_password#, verify_google_token
 from datetime import timedelta
 import os
 import logging
