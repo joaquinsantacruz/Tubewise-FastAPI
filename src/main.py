@@ -17,7 +17,7 @@ def on_startup():
 app.include_router(users_router, prefix="/users", tags=["users"])
 app.include_router(auth_router, tags=["auth"])
 
-origins = [os.getenv("CORS_ORIGINS", "").split(",")]
+origins = os.getenv("CORS_ORIGINS", "").split(",")
 
 app.add_middleware(
     CORSMiddleware,
