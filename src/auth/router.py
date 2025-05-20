@@ -48,7 +48,7 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
         data={"sub": user.email},
         expires_delta=access_token_expires
     )
-    return {"access_token": access_token, "token_type": "bearer", "user": user}
+    return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
 
 
 # @router.post("/login/google", response_model=dict)

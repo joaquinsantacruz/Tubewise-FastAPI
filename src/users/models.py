@@ -16,6 +16,14 @@ class User(UserBase, table=True):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), 
                               sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
     
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "email": self.email,
+            "profile_picture": self.profile_picture,
+        }
+    
 
 class UserCreate(UserBase):
     password: str
