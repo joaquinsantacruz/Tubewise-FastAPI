@@ -1,6 +1,8 @@
 import os
+from typing import Annotated
 from sqlmodel import SQLModel, create_engine, Session
 from dotenv import load_dotenv
+from fastapi import Depends
 
 load_dotenv()
 
@@ -14,3 +16,5 @@ def init_db():
 def get_session():
     with Session(engine) as session:
         yield session
+
+SessionDep = Annotated[Session, Depends(get_session)]

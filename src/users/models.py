@@ -1,37 +1,31 @@
 from datetime import datetime, timezone
-from typing import Optional, List
-from sqlmodel import Field, SQLModel, Relationship
-from pydantic import field_validator, EmailStr
+from sqlmodel import Field, SQLModel
+from pydantic import EmailStr
 
 
 class UserBase(SQLModel):
     name: str
-    email: str = Field(unique=True, index=True)
-    profile_picture: Optional[str] = None
-
+    email: EmailStr = Field(unique=True, index=True)
 
 class User(UserBase, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     hashed_password: str
+    profile_picture: str | None = None
     admin: bool = Field(default=False)
-    created_at: datetime = Field(default_factory=datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=datetime.now(timezone.utc), sa_column_kwargs={"onupdate": datetime.now(timezone.utc)})
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), 
+                              sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
     
 
 class UserCreate(UserBase):
     password: str
-    
-    @field_validator('email')
-    def email_must_be_valid(cls, v):
-        # Use pydantic's EmailStr for validation
-        EmailStr.validate(v)
-        return v
 
 
 class UserPublic(SQLModel):
+    id: int
     name: str
     email: str
-    profile_picture: Optional[str] = None
+    profile_picture: str | None = None
 
 
 class UserLogin(SQLModel):
@@ -40,7 +34,7 @@ class UserLogin(SQLModel):
 
 
 class UserUpdate(SQLModel):
-    name: Optional[str] = None
-    email: Optional[str] = None
-    profile_picture: Optional[str] = None
-    admin: Optional[bool] = None
+    name: str | None = None
+    email: str | None = None
+    profile_picture: str | None = None
+    admin: str | None = None

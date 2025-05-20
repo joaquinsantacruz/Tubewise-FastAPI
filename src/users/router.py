@@ -2,66 +2,16 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlmodel import Session, select
 from typing import List
-from jose import JWTError, jwt
 from src.db import get_session
-from src.users.models import User, UserCreate, UserLogin, UserPublic, UserUpdate
-from src.users.utils import hash_password, verify_password, create_access_token, SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
-from datetime import timedelta
+from src.users.models import User, UserPublic, UserUpdate
+from src.auth.utils import get_current_user
 from typing import List
+from dotenv import load_dotenv
+
+load_dotenv()
 
 router = APIRouter()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="users/login")
-
-def get_current_user(token: str = Depends(oauth2_scheme)):
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None:
-            raise credentials_exception
-    except JWTError:
-        raise credentials_exception
-    return email
-
-@router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
-def register(user: UserCreate, session: Session = Depends(get_session)):
-    existing = session.exec(select(User).where(User.email == user.email)).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="Email already registered")
-    
-    hashed_password = hash_password(user.password)
-    db_user = User(
-        name=user.name,
-        email=user.email,
-        password=hashed_password,
-        profile_picture=user.profile_picture
-    )
-    db_user = User.model_validate(user)
-    session.add(db_user)
-    session.commit()
-    session.refresh(db_user)
-    return db_user
-
-@router.post("/login", response_model=dict)
-def login(form_data: UserLogin, session: Session = Depends(get_session)):
-    user = session.exec(select(User).where(User.email == form_data.email)).first()
-    if not user or not verify_password(form_data.password, user.password):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(
-        data={"sub": user.email},
-        expires_delta=access_token_expires
-    )
-    return {"access_token": access_token, "token_type": "bearer"}
 
 @router.get("/me", response_model=UserPublic)
 def get_current_user_profile(user_email: str = Depends(get_current_user), session: Session = Depends(get_session)):
