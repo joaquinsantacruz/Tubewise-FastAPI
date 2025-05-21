@@ -2,7 +2,6 @@ from fastapi import Depends, HTTPException
 from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User
-from src.auth.utils import hash_password
 import secrets
 
 
@@ -30,6 +29,8 @@ def get_user_by_email_or_create(
     profile_picture: str = None,
     session: Session = Depends(get_session)
 ):
+    from src.auth.utils import hash_password
+    
     user = session.exec(select(User).where(User.email == email)).first()
     if not user:
         user = User(
