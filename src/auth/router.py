@@ -1,11 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Body
+from fastapi import APIRouter, Depends, HTTPException, status, Body, Query
 from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic, UserUpdate
-from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordReset
+from src.auth.models import (
+    GoogleTokenRequest, PasswordResetRequest, PasswordReset,
+    GoogleRedirectResponse
+)
 from src.auth.utils import (
     create_access_token, hash_password, verify_password, verify_google_token,
-    create_password_reset_token, verify_password_reset_token, send_password_reset_email
+    create_password_reset_token, verify_password_reset_token, send_password_reset_email,
+    create_google_auth_url
 )
 from datetime import timedelta, datetime, timezone
 import os
@@ -78,7 +82,37 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Incorrect email or password.",
         )
+    
 
+@router.get("/google/redirect", response_model=GoogleRedirectResponse)
+def redirect_google(type: str = Query("login")):
+    """
+    Generates a URL for Google OAuth2 authentication.
+    
+    Args:
+        type: Type of redirection ('login' or 'link'), defaults to 'login'
+        
+    Returns:
+        GoogleRedirectResponse: Contains the URL for Google authentication
+    """
+    try:
+        # Validate the type
+        if type not in ["login", "link"]:
+            type = "login"  # default to login if type is invalid
+            
+        # Generate the authentication URL
+        url = create_google_auth_url(type)
+        
+        logger.info(f"Generated Google redirect URL for type: {type}")
+        return {"url": url}
+        
+    except Exception as e:
+        logger.error(f"Error generating Google redirect URL: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error generating Google authentication URL"
+        )
+    
 
 @router.post("/login/google", response_model=dict)
 def login_with_google(token_request: GoogleTokenRequest, session: Session = Depends(get_session)):

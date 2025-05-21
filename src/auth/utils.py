@@ -13,6 +13,7 @@ from src.users.utils import get_user_by_username
 from typing import Annotated
 from google.oauth2 import id_token
 from google.auth.transport import requests
+from google_auth_oauthlib.flow import Flow
 
 
 load_dotenv()
@@ -251,3 +252,60 @@ def send_password_reset_email(email: str, token: str):
     
     # For now, just return True since we're only logging
     return True
+
+
+def create_google_auth_url(redirect_type: str = "login") -> str:
+    """
+    Generates a URL for authentication with Google OAuth2.
+    
+    Args:
+        redirect_type: Type of redirection ('login' or 'link')
+        
+    Returns:
+        str: URL for authentication with Google
+    """
+    # Configure the redirect URI according to the type
+    front_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+    
+    if redirect_type == "link":
+        redirect_uri = f"{front_url}/link/google/callback"
+    else:  # default to login
+        redirect_uri = f"{front_url}/auth/callback/google"
+    
+    # Create the OAuth2 flow for Google
+    client_id = os.getenv("GOOGLE_CLIENT_ID")
+    client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
+    
+    if not client_id or not client_secret:
+        logger.error("GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET not configured")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Google authentication is not properly configured"
+        )
+    
+    # Create an OAuth flow from client secrets
+    flow = Flow.from_client_config(
+        {
+            "web": {
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                "token_uri": "https://oauth2.googleapis.com/token",
+                "redirect_uris": [redirect_uri]
+            }
+        },
+        scopes=["openid", "email", "profile", "https://www.googleapis.com/auth/youtube.readonly"]
+    )
+    
+    # Set the redirect URL
+    flow.redirect_uri = redirect_uri
+    
+    # Generate the authorization URL
+    authorization_url, state = flow.authorization_url(
+        access_type='offline',
+        include_granted_scopes='true',
+    )
+    
+    logger.info(f"Google authorization URL generated for type: {redirect_type}")
+    
+    return authorization_url

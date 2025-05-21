@@ -20,6 +20,14 @@ class PasswordResetRequest(BaseModel):
     email: EmailStr
 
 
+class GoogleRedirectResponse(BaseModel):
+    url: str
+
+
+class GoogleRedirectRequest(BaseModel):
+    type: str = "login"
+
+
 class PasswordReset(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     email: str = Field(index=True)
