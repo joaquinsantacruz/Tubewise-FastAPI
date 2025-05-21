@@ -12,7 +12,6 @@ class User(UserBase, table=True):
     hashed_password: str
     profile_picture: str | None = None
     admin: bool = Field(default=False)
-    disabled: bool = Field(default=False)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), 
                               sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
