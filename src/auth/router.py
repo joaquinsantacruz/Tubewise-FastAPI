@@ -115,9 +115,9 @@ def redirect_google(type: str = Query("login")):
 
 
 @router.post("/login/google", response_model=dict)
-def login_with_google(token_request: GoogleTokenRequest, session: Session = Depends(get_session)):
+def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_session)):
     try:
-        user_info = verify_google_token(token_request.token)
+        user_info = verify_google_token(code.token)
         
         email = user_info['email']
         user = session.exec(select(User).where(User.email == email)).first()
