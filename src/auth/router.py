@@ -112,7 +112,7 @@ def redirect_google(type: str = Query("login")):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error generating Google authentication URL"
         )
-    
+
 
 @router.post("/login/google", response_model=dict)
 def login_with_google(token_request: GoogleTokenRequest, session: Session = Depends(get_session)):

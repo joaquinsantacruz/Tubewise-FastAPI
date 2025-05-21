@@ -296,7 +296,7 @@ def create_google_auth_url(redirect_type: str = "login") -> str:
         },
         scopes=["openid", "email", "profile", "https://www.googleapis.com/auth/youtube.readonly"]
     )
-    
+
     # Set the redirect URL
     flow.redirect_uri = redirect_uri
     
