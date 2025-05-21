@@ -82,36 +82,36 @@ async def get_current_active_user(
 
 def verify_google_token(token: str):
     """
-    Verifica un token ID de Google y extrae la información del usuario
-    
+    Verifies a Google ID token and extracts user information
+
     Args:
-        token: El token ID proporcionado por Google
-        
+        token: The ID token provided by Google
+
     Returns:
-        dict: La información del usuario verificada desde Google
-        
+        dict: The verified user information from Google
+
     Raises:
-        HTTPException: Si hay un error en la verificación del token
+        HTTPException: If there is an error verifying the token
     """
     try:
-        # ID de cliente de Google desde variables de entorno
+        # Google client ID from environment variables
         google_client_id = os.getenv("GOOGLE_CLIENT_ID")
         if not google_client_id:
-            logger.error("GOOGLE_CLIENT_ID no está configurado en las variables de entorno")
+            logger.error("GOOGLE_CLIENT_ID is not set in environment variables")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Google authentication is not properly configured",
             )
             
-        # Verificar el token con la API de Google
+        # Verify the token with Google's API
         idinfo = id_token.verify_oauth2_token(token, requests.Request(), google_client_id)
         
-        # Verificar el issuer
+        # Verify the issuer
         if idinfo['iss'] not in ['accounts.google.com', 'https://accounts.google.com']:
             logger.warning(f"Invalid issuer: {idinfo['iss']}")
             raise ValueError('Wrong issuer.')
             
-        # Devolver la información del usuario verificada
+        # Return the verified user information
         return {
             'email': idinfo['email'],
             'name': idinfo.get('name', ''),
@@ -119,9 +119,135 @@ def verify_google_token(token: str):
         }
         
     except ValueError as e:
-        # Error en la verificación del token
-        logger.error(f"Error verificando token de Google: {str(e)}")
+        # Error verifying the token
+        logger.error(f"Error verifying Google token: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Google token",
         )
+
+
+def create_password_reset_token(email: str):
+    """
+    Creates a JWT token for password reset.
+    
+    Args:
+        email: User email for password reset
+        
+    Returns:
+        tuple: (token, expires_at) The JWT token and expiry time
+    """
+    expires_delta = timedelta(hours=24)
+    expire = datetime.now(timezone.utc) + expires_delta
+    
+    to_encode = {
+        "sub": email,
+        "exp": expire,
+        "type": "password_reset"
+    }
+    
+    encoded_jwt = jwt.encode(to_encode, os.getenv("SECRET_KEY"), algorithm=os.getenv("ALGORITHM"))
+    
+    logger.info(f"Password reset token created for: {email}")
+    return encoded_jwt, expire
+
+
+def verify_password_reset_token(token: str):
+    """
+    Verifies a password reset token.
+    
+    Args:
+        token: The password reset token to verify
+        
+    Returns:
+        str: The email address associated with the token
+        
+    Raises:
+        HTTPException: If token is invalid or expired
+    """
+    try:
+        payload = jwt.decode(token, os.getenv("SECRET_KEY"), algorithms=[os.getenv("ALGORITHM")])
+        email = payload.get("sub")
+        token_type = payload.get("type")
+        
+        if email is None or token_type != "password_reset":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid token"
+            )
+            
+        return email
+        
+    except jwt.PyJWTError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Token validation failed"
+        )
+
+
+def send_password_reset_email(email: str, token: str):
+    """
+    Sends a password reset email with a link containing the reset token.
+    
+    Args:
+        email: The recipient email address
+        token: The password reset token
+        
+    Returns:
+        bool: True if email sent successfully
+    """
+    # TODO: Replace with your actual email sending implementation
+    # This could use SMTP directly or an email service API
+    
+    # For now, we'll just log it for development purposes
+    reset_url = f"{os.getenv('FRONTEND_URL', 'http://localhost:5173')}/reset-password?token={token}"
+    
+    logger.info(f"Password reset email would be sent to: {email}")
+    logger.info(f"Reset URL: {reset_url}")
+    
+    # In a real implementation, you would send an actual email here
+    # Example using smtplib:
+    # 
+    # import smtplib
+    # from email.mime.text import MIMEText
+    # from email.mime.multipart import MIMEMultipart
+    # 
+    # smtp_server = os.getenv("SMTP_SERVER")
+    # smtp_port = int(os.getenv("SMTP_PORT", 587))
+    # smtp_username = os.getenv("SMTP_USERNAME")
+    # smtp_password = os.getenv("SMTP_PASSWORD")
+    # sender_email = os.getenv("SENDER_EMAIL")
+    # 
+    # message = MIMEMultipart("alternative")
+    # message["Subject"] = "Password Reset Request"
+    # message["From"] = sender_email
+    # message["To"] = email
+    # 
+    # text = f"""
+    # Hello,
+    # 
+    # You have requested to reset your password. Please click the link below to reset your password:
+    # 
+    # {reset_url}
+    # 
+    # If you did not request a password reset, please ignore this email.
+    # 
+    # Best regards,
+    # Tubewise Team
+    # """
+    # 
+    # message.attach(MIMEText(text, "plain"))
+    # 
+    # try:
+    #     server = smtplib.SMTP(smtp_server, smtp_port)
+    #     server.starttls()
+    #     server.login(smtp_username, smtp_password)
+    #     server.sendmail(sender_email, email, message.as_string())
+    #     server.quit()
+    #     return True
+    # except Exception as e:
+    #     logger.error(f"Failed to send email: {str(e)}")
+    #     return False
+    
+    # For now, just return True since we're only logging
+    return True

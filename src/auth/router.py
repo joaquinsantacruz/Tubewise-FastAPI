@@ -1,10 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Body
 from sqlmodel import Session, select
 from src.db import get_session
-from src.users.models import User, UserCreate, UserLogin, UserPublic
-from src.auth.models import GoogleTokenRequest
-from src.auth.utils import create_access_token, hash_password, verify_password, verify_google_token
-from datetime import timedelta
+from src.users.models import User, UserCreate, UserLogin, UserPublic, UserUpdate
+from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordReset
+from src.auth.utils import (
+    create_access_token, hash_password, verify_password, verify_google_token,
+    create_password_reset_token, verify_password_reset_token, send_password_reset_email
+)
+from datetime import timedelta, datetime, timezone
 import os
 import logging
 from dotenv import load_dotenv
@@ -121,4 +124,148 @@ def login_with_google(token_request: GoogleTokenRequest, session: Session = Depe
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error processing Google authentication"
+        )
+
+
+@router.post("/forgot-password", status_code=status.HTTP_200_OK)
+def forgot_password(request: PasswordResetRequest, session: Session = Depends(get_session)):
+    """
+    Endpoint to handle password reset requests by sending email with secure token.
+    
+    Args:
+        request: Contains the user's email
+        session: Database session
+        
+    Returns:
+        dict: A success message
+        
+    Raises:
+        HTTPException: If something goes wrong
+    """
+    try:
+        # Check if email exists in the database
+        user = session.exec(select(User).where(User.email == request.email)).first()
+        if not user:
+            logger.warning(f"Password reset attempted for non-existent email: {request.email}")
+            # We return a 200 response even if the email doesn't exist for security reasons
+            # This prevents email enumeration attacks
+            return {"message": "If your email is registered, you will receive a password reset link"}
+
+        # Generate a JWT token for password reset
+        token, expires_at = create_password_reset_token(request.email)
+
+        # Store the token in the password_resets table
+        password_reset = PasswordReset(
+            email=request.email,
+            token=token,
+            expires_at=expires_at
+        )
+        
+        # Delete any existing reset tokens for this user
+        existing_resets = session.exec(
+            select(PasswordReset).where(PasswordReset.email == request.email)
+        ).all()
+        
+        for reset in existing_resets:
+            session.delete(reset)
+        
+        session.add(password_reset)
+        session.commit()
+        
+        # Send email with reset link
+        send_password_reset_email(request.email, token)
+        
+        logger.info(f"Password reset requested for: {request.email}")
+        return {"message": "If your email is registered, you will receive a password reset link"}
+    
+    except Exception as e:
+        logger.error(f"Error processing password reset request: {str(e)}")
+        # Return a generic error message to avoid leaking information
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error processing request"
+        )
+
+
+@router.post("/reset-password", status_code=status.HTTP_200_OK)
+def reset_password(
+    token: str = Body(...),
+    new_password: str = Body(...),
+    session: Session = Depends(get_session)
+):
+    """
+    Endpoint to reset password using a token.
+    
+    Args:
+        token: The reset token from the email
+        new_password: The new password to set
+        session: Database session
+        
+    Returns:
+        dict: A success message
+        
+    Raises:
+        HTTPException: If token is invalid or expired
+    """
+    try:
+        # Verify the token and get the email
+        email = verify_password_reset_token(token)
+        
+        # Check if the token exists in the database and hasn't been used
+        db_token = session.exec(
+            select(PasswordReset).where(
+                PasswordReset.token == token,
+                PasswordReset.email == email,
+                PasswordReset.used == False
+            )
+        ).first()
+        
+        if not db_token:
+            logger.warning(f"Invalid or used password reset token: {token[:10]}...")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid or expired token"
+            )
+            
+        # Check if token is expired
+        if db_token.expires_at < datetime.now(timezone.utc):
+            logger.warning(f"Expired password reset token: {token[:10]}...")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Token expired"
+            )
+        
+        # Get the user and update password
+        user = session.exec(select(User).where(User.email == email)).first()
+        if not user:
+            logger.error(f"User not found for valid token: {email}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="User not found"
+            )
+            
+        # Hash and set the new password
+        hashed_password = hash_password(new_password)
+        user.hashed_password = hashed_password
+        
+        # Mark token as used
+        db_token.used = True
+        
+        # Save changes
+        session.add(user)
+        session.add(db_token)
+        session.commit()
+        
+        logger.info(f"Password reset successful for: {email}")
+        return {"message": "Password has been reset successfully"}
+        
+    except HTTPException:
+        # Re-raise HTTPExceptions as they already have the correct format
+        raise
+        
+    except Exception as e:
+        logger.error(f"Error processing password reset: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error processing request"
         )
