@@ -11,8 +11,8 @@ from src.auth.models import TokenData
 from src.users.models import User
 from src.users.utils import get_user_by_username
 from typing import Annotated
-# from google.oauth2 import id_token
-# from google.auth.transport import requests
+from google.oauth2 import id_token
+from google.auth.transport import requests
 
 
 load_dotenv()
@@ -80,48 +80,48 @@ async def get_current_active_user(
     return current_user
 
 
-# def verify_google_token(token: str):
-#     """
-#     Verifica un token ID de Google y extrae la información del usuario
+def verify_google_token(token: str):
+    """
+    Verifica un token ID de Google y extrae la información del usuario
     
-#     Args:
-#         token: El token ID proporcionado por Google
+    Args:
+        token: El token ID proporcionado por Google
         
-#     Returns:
-#         dict: La información del usuario verificada desde Google
+    Returns:
+        dict: La información del usuario verificada desde Google
         
-#     Raises:
-#         HTTPException: Si hay un error en la verificación del token
-#     """
-#     try:
-#         # ID de cliente de Google desde variables de entorno
-#         google_client_id = os.getenv("GOOGLE_CLIENT_ID")
-#         if not google_client_id:
-#             logger.error("GOOGLE_CLIENT_ID no está configurado en las variables de entorno")
-#             raise HTTPException(
-#                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-#                 detail="Google authentication is not properly configured",
-#             )
+    Raises:
+        HTTPException: Si hay un error en la verificación del token
+    """
+    try:
+        # ID de cliente de Google desde variables de entorno
+        google_client_id = os.getenv("GOOGLE_CLIENT_ID")
+        if not google_client_id:
+            logger.error("GOOGLE_CLIENT_ID no está configurado en las variables de entorno")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Google authentication is not properly configured",
+            )
             
-#         # Verificar el token con la API de Google
-#         idinfo = id_token.verify_oauth2_token(token, requests.Request(), google_client_id)
+        # Verificar el token con la API de Google
+        idinfo = id_token.verify_oauth2_token(token, requests.Request(), google_client_id)
         
-#         # Verificar el issuer
-#         if idinfo['iss'] not in ['accounts.google.com', 'https://accounts.google.com']:
-#             logger.warning(f"Invalid issuer: {idinfo['iss']}")
-#             raise ValueError('Wrong issuer.')
+        # Verificar el issuer
+        if idinfo['iss'] not in ['accounts.google.com', 'https://accounts.google.com']:
+            logger.warning(f"Invalid issuer: {idinfo['iss']}")
+            raise ValueError('Wrong issuer.')
             
-#         # Devolver la información del usuario verificada
-#         return {
-#             'email': idinfo['email'],
-#             'name': idinfo.get('name', ''),
-#             'picture': idinfo.get('picture', None)
-#         }
+        # Devolver la información del usuario verificada
+        return {
+            'email': idinfo['email'],
+            'name': idinfo.get('name', ''),
+            'picture': idinfo.get('picture', None)
+        }
         
-#     except ValueError as e:
-#         # Error en la verificación del token
-#         logger.error(f"Error verificando token de Google: {str(e)}")
-#         raise HTTPException(
-#             status_code=status.HTTP_401_UNAUTHORIZED,
-#             detail="Invalid Google token",
-#         )
+    except ValueError as e:
+        # Error en la verificación del token
+        logger.error(f"Error verificando token de Google: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Google token",
+        )

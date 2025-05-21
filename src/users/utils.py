@@ -8,7 +8,7 @@ def get_user_by_username(
     username: str,
     session: Session = Depends(get_session)
 ):
-    user = session.exec(select(User).where(User.username == username)).first()
+    user = session.exec(select(User).where(User.email == username)).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     return user

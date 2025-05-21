@@ -3,7 +3,7 @@ from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
 from src.auth.models import GoogleTokenRequest
-from src.auth.utils import create_access_token, hash_password, verify_password#, verify_google_token
+from src.auth.utils import create_access_token, hash_password, verify_password, verify_google_token
 from datetime import timedelta
 import os
 import logging
@@ -51,49 +51,48 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
     return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
 
 
-# @router.post("/login/google", response_model=dict)
-# def login_with_google(token_request: GoogleTokenRequest, session: Session = Depends(get_session)):
-#     try:
-#         user_info = verify_google_token(token_request.token)
+@router.post("/login/google", response_model=dict)
+def login_with_google(token_request: GoogleTokenRequest, session: Session = Depends(get_session)):
+    try:
+        user_info = verify_google_token(token_request.token)
         
-#         email = user_info['email']
-#         user = session.exec(select(User).where(User.email == email)).first()
+        email = user_info['email']
+        user = session.exec(select(User).where(User.email == email)).first()
         
-#         if not user:
-#             logger.info(f"Creating new user from Google: {email}")
-#             import secrets
-#             random_password = secrets.token_hex(16)
-#             hashed_password = hash_password(random_password)
+        if not user:
+            logger.info(f"Creating new user from Google: {email}")
+            import secrets
+            random_password = secrets.token_hex(16)
+            hashed_password = hash_password(random_password)
             
-#             user = User(
-#                 name=user_info['name'],
-#                 email=email,
-#                 hashed_password=hashed_password,
-#                 profile_picture=user_info['picture']
-#             )
-#             session.add(user)
-#             session.commit()
-#             session.refresh(user)
-#             logger.info(f"User created successfully: {user.id}")
-#         else:
-#             logger.info(f"User authenticated with Google: {email}")
+            user = User(
+                name=user_info['name'],
+                email=email,
+                hashed_password=hashed_password,
+                profile_picture=user_info['picture']
+            )
+            session.add(user)
+            session.commit()
+            session.refresh(user)
+            logger.info(f"User created successfully: {user.id}")
+        else:
+            logger.info(f"User authenticated with Google: {email}")
         
-#         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
-#         access_token = create_access_token(
-#             data={"sub": user.email},
-#             expires_delta=access_token_expires
-#         )
+        access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
+        access_token = create_access_token(
+            data={"sub": user.email},
+            expires_delta=access_token_expires
+        )
         
-#         return {"access_token": access_token, "token_type": "bearer"}
+        return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
     
-#     except HTTPException as e:
-#         logger.error(f"Google authentication error: {e.detail}")
-#         logger.error
-#         raise
+    except HTTPException as e:
+        logger.error(f"Google authentication error: {e.detail}")
+        raise
     
-#     except Exception as e:
-#         logger.error(f"Unexpected error during Google authentication: {str(e)}")
-#         raise HTTPException(
-#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-#             detail="Error processing Google authentication"
-#         )
+    except Exception as e:
+        logger.error(f"Unexpected error during Google authentication: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error processing Google authentication"
+        )
