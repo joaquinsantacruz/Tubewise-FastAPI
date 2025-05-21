@@ -1,18 +1,18 @@
+import logging
 import os
 import jwt
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
 from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from passlib.context import CryptContext
-# from google.oauth2 import id_token
-# from google.auth.transport import requests
-import logging
 from src.auth.models import TokenData
 from src.users.models import User
 from src.users.utils import get_user_by_username
+from typing import Annotated
+# from google.oauth2 import id_token
+# from google.auth.transport import requests
 
 
 load_dotenv()
