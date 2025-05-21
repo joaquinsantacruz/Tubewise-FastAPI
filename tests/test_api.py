@@ -11,7 +11,6 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 # Application imports
 from src.main import app
 from src.db import get_session
-from src.users.models import User
 
 
 # In-memory database for tests
