@@ -35,20 +35,46 @@ def register(user: UserCreate, session: Session = Depends(get_session)):
 
 @router.post("/login", response_model=dict)
 def login(form_data: UserLogin, session: Session = Depends(get_session)):
-    user = session.exec(select(User).where(User.email == form_data.email)).first()
-    if not user or not verify_password(form_data.password, user.hashed_password):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    """
+    Endpoint to authenticate users with email and password.
+    Returns a JWT token if credentials are valid.
+    
+    Args:
+        form_data: The login credentials (email and password)
+        session: Database session
+    
+    Returns:
+        dict: Contains the JWT token and user info
+        
+    Raises:
+        HTTPException: 400 status code if credentials are invalid
+    """
+    try:
+        user = session.exec(select(User).where(User.email == form_data.email)).first()
+        if not user or not verify_password(form_data.password, user.hashed_password):
+            logger.info(f"Failed login attempt for email: {form_data.email}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Incorrect email or password.",
+            )
 
-    access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES"), 30))
-    access_token = create_access_token(
-        data={"sub": user.email},
-        expires_delta=access_token_expires
-    )
-    return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
+        # Log successful login
+        logger.info(f"Successful login for user: {user.email}")
+        
+        access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
+        access_token = create_access_token(
+            data={"sub": user.email},
+            expires_delta=access_token_expires
+        )
+        return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Unexpected error during login: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Incorrect email or password.",
+        )
 
 
 @router.post("/login/google", response_model=dict)

@@ -38,7 +38,7 @@ class UserPublic(SQLModel):
 
 
 class UserLogin(SQLModel):
-    email: str
+    email: EmailStr
     password: str
 
 
