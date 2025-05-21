@@ -12,10 +12,6 @@ class TokenData(BaseModel):
     username: str | None = None
 
 
-class GoogleTokenRequest(BaseModel):
-    token: str
-
-
 class PasswordResetRequest(BaseModel):
     email: EmailStr
 

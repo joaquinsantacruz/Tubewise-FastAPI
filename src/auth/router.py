@@ -3,7 +3,7 @@ from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic, UserUpdate
 from src.auth.models import (
-    GoogleTokenRequest, PasswordResetRequest, PasswordReset,
+    PasswordResetRequest, PasswordReset,
     GoogleRedirectResponse
 )
 from src.auth.utils import (
@@ -115,9 +115,9 @@ def redirect_google(type: str = Query("login")):
 
 
 @router.post("/login/google", response_model=dict)
-def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_session)):
+def login_with_google(code: str, session: Session = Depends(get_session)):
     try:
-        user_info = verify_google_token(code.token)
+        user_info = verify_google_token(code)
         
         email = user_info['email']
         user = session.exec(select(User).where(User.email == email)).first()
