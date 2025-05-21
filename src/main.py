@@ -9,16 +9,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Define el contexto de ciclo de vida de la aplicación
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Código que se ejecuta al iniciar la aplicación
     init_db()
     yield
-    # Código que se ejecuta al cerrar la aplicación (opcional)
-    # Podrías limpiar recursos aquí si es necesario
 
-# Inicialización de la aplicación con el manejador de ciclo de vida
 app = FastAPI(lifespan=lifespan)
 
 app.include_router(users_router, prefix="/users", tags=["users"])

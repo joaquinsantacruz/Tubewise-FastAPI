@@ -1,20 +1,21 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Body, Query
 from sqlmodel import Session, select
 from src.db import get_session
-from src.users.models import User, UserCreate, UserLogin, UserPublic, UserUpdate
-from src.auth.models import (
-    PasswordResetRequest, PasswordReset,
-    GoogleRedirectResponse
-)
+from src.users.models import User, UserCreate, UserLogin, UserPublic
+from src.auth.models import PasswordResetRequest, PasswordReset
 from src.auth.utils import (
-    create_access_token, hash_password, verify_password, verify_google_token,
+    create_access_token, hash_password, verify_password,
     create_password_reset_token, verify_password_reset_token, send_password_reset_email,
-    create_google_auth_url
 )
 from datetime import timedelta, datetime, timezone
 import os
 import logging
 from dotenv import load_dotenv
+from authlib.integrations.starlette_client import OAuth, OAuthError
+from starlette.config import Config
+from starlette.responses import JSONResponse
+from starlette.requests import Request
+from src.users.utils import get_user_by_email_or_create
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -84,81 +85,109 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
         )
     
 
-@router.get("/google/redirect", response_model=GoogleRedirectResponse)
-def redirect_google(type: str = Query("login")):
-    """
-    Generates a URL for Google OAuth2 authentication.
-    
-    Args:
-        type: Type of redirection ('login' or 'link'), defaults to 'login'
-        
-    Returns:
-        GoogleRedirectResponse: Contains the URL for Google authentication
-    """
-    try:
-        # Validate the type
-        if type not in ["login", "link"]:
-            type = "login"  # default to login if type is invalid
-            
-        # Generate the authentication URL
-        url = create_google_auth_url(type)
-        
-        logger.info(f"Generated Google redirect URL for type: {type}")
-        return {"url": url}
-        
-    except Exception as e:
-        logger.error(f"Error generating Google redirect URL: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error generating Google authentication URL"
-        )
+
+config = Config('.env')
+oauth = OAuth(config)
+
+oauth.register(
+    name='google',
+    client_id=os.getenv("GOOGLE_CLIENT_ID"),
+    client_secret=os.getenv("GOOGLE_CLIENT_SECRET"),
+    server_metadata_url='https://accounts.google.com/.well-known/openid-configuration',
+    client_kwargs={'scope': 'openid email profile https://www.googleapis.com/auth/youtube.readonly'}
+)
+
+@router.get("/auth/google/redirect")
+async def redirect_google(request: Request, type: str = "login"):
+    redirect_uri = {
+        "login": f"{os.getenv('FRONTEND_URL')}/auth/callback/google",
+        "link": f"{os.getenv('FRONTEND_URL')}/link/google/callback"
+    }.get(type, f"{os.getenv('FRONTEND_URL')}/auth/callback/google")
+
+    redirect_url = await oauth.google.authorize_redirect(request, redirect_uri)
+    return JSONResponse({"url": str(redirect_url)})
 
 
-@router.post("/login/google", response_model=dict)
-def login_with_google(code: str, session: Session = Depends(get_session)):
+@router.post("/auth/login/google")
+async def login_with_google(request: Request):
+    form = await request.json()
+    code = form.get("code")
+    redirect_uri = f"{os.getenv('FRONT_URL')}/auth/callback/google"
+
     try:
-        user_info = verify_google_token(code)
-        
-        email = user_info['email']
-        user = session.exec(select(User).where(User.email == email)).first()
-        
-        if not user:
-            logger.info(f"Creating new user from Google: {email}")
-            import secrets
-            random_password = secrets.token_hex(16)
-            hashed_password = hash_password(random_password)
-            
-            user = User(
-                name=user_info['name'],
-                email=email,
-                hashed_password=hashed_password,
-                profile_picture=user_info['picture']
-            )
-            session.add(user)
-            session.commit()
-            session.refresh(user)
-            logger.info(f"User created successfully: {user.id}")
-        else:
-            logger.info(f"User authenticated with Google: {email}")
-        
-        access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
-        access_token = create_access_token(
-            data={"sub": user.email},
-            expires_delta=access_token_expires
-        )
-        
-        return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
-    
-    except HTTPException as e:
-        logger.error(f"Google authentication error: {e.detail}")
-        raise
-    
-    except Exception as e:
-        logger.error(f"Unexpected error during Google authentication: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error processing Google authentication"
-        )
+        token = await oauth.google.authorize_access_token(request, redirect_uri=redirect_uri, code=code)
+        user_info = await oauth.google.parse_id_token(request, token)
+    except OAuthError as e:
+        raise HTTPException(status_code=400, detail="Google OAuth failed")
+
+    email = user_info.get("email")
+    if not email:
+        raise HTTPException(status_code=400, detail="No email provided")
+
+    user = await get_user_by_email_or_create(email, user_info.get("name"), user_info.get("picture"))
+    return JSONResponse({"access_token": user["access_token"]})
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 @router.post("/forgot-password", status_code=status.HTTP_200_OK)

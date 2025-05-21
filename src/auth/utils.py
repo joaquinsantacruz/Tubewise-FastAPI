@@ -81,53 +81,6 @@ async def get_current_active_user(
     return current_user
 
 
-def verify_google_token(token: str):
-    """
-    Verifies a Google ID token and extracts user information
-
-    Args:
-        token: The ID token provided by Google
-
-    Returns:
-        dict: The verified user information from Google
-
-    Raises:
-        HTTPException: If there is an error verifying the token
-    """
-    try:
-        # Google client ID from environment variables
-        google_client_id = os.getenv("GOOGLE_CLIENT_ID")
-        if not google_client_id:
-            logger.error("GOOGLE_CLIENT_ID is not set in environment variables")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Google authentication is not properly configured",
-            )
-            
-        # Verify the token with Google's API
-        idinfo = id_token.verify_oauth2_token(token, requests.Request(), google_client_id)
-        
-        # Verify the issuer
-        if idinfo['iss'] not in ['accounts.google.com', 'https://accounts.google.com']:
-            logger.warning(f"Invalid issuer: {idinfo['iss']}")
-            raise ValueError('Wrong issuer.')
-            
-        # Return the verified user information
-        return {
-            'email': idinfo['email'],
-            'name': idinfo.get('name', ''),
-            'picture': idinfo.get('picture', None)
-        }
-        
-    except ValueError as e:
-        # Error verifying the token
-        logger.error(f"Error verifying Google token: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid Google token",
-        )
-
-
 def create_password_reset_token(email: str):
     """
     Creates a JWT token for password reset.
