@@ -97,7 +97,7 @@ oauth.register(
     client_kwargs={'scope': 'openid email profile https://www.googleapis.com/auth/youtube.readonly'}
 )
 
-@router.get("/auth/google/redirect")
+@router.get("/google/redirect")
 async def redirect_google(request: Request, type: str = "login"):
     redirect_uri = {
         "login": f"{os.getenv('FRONTEND_URL')}/auth/callback/google",
@@ -108,7 +108,7 @@ async def redirect_google(request: Request, type: str = "login"):
     return JSONResponse({"url": str(redirect_url)})
 
 
-@router.post("/auth/login/google")
+@router.post("/login/google")
 async def login_with_google(request: Request):
     form = await request.json()
     code = form.get("code")
