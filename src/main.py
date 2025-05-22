@@ -14,10 +14,10 @@ async def lifespan(app: FastAPI):
     init_db()
     yield
 
-app = FastAPI(lifespan=lifespan)
-
-app.include_router(users_router, prefix="/users", tags=["users"])
-app.include_router(auth_router, prefix="/auth", tags=["auth"])
+app = FastAPI(
+    lifespan=lifespan,
+    title="Tubewise API",
+    version="0.1.0",)
 
 origins = os.getenv("CORS_ORIGINS", "").split(",")
 
@@ -28,6 +28,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(users_router, prefix="/users", tags=["users"])
+app.include_router(auth_router, prefix="/auth", tags=["auth"])
 
 @app.get("/")
 def root():
