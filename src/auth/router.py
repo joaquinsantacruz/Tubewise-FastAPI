@@ -142,8 +142,8 @@ async def google_redirect(request: Request, type: str = "login"):
     }.get(type, f"{os.getenv('FRONTEND_URL')}/auth/callback/google")
     request.session["login_redirect"] = os.getenv("FRONTEND_URL")
 
-    redirect_url = await oauth.google_login.authorize_redirect(request, redirect_url, prompt="consent")
-    return JSONResponse({"url": str(redirect_url)})
+    redirect_url = await oauth.google_login.authorize_redirect_url(request, redirect_url, prompt="consent")
+    return JSONResponse({"url": redirect_url})
 
 
 @router.post("/callback/google")
@@ -187,86 +187,6 @@ async def login_with_google(request: Request):
         "user": user,
         "token": token
     })
-
-
-    # form = await request.json()
-    # code = form.get("code")
-    # redirect_uri = f"{os.getenv('FRONTEND_URL')}/auth/callback/google"
-
-    # try:
-    #     token = await oauth.google.authorize_access_token(request, redirect_uri=redirect_uri, code=code)
-    #     user_info = await oauth.google.parse_id_token(request, token)
-    # except OAuthError as e:
-    #     raise HTTPException(status_code=400, detail="Google OAuth failed")
-
-    # email = user_info.get("email")
-    # if not email:
-    #     raise HTTPException(status_code=400, detail="No email provided")
-
-    # user = await get_user_by_email_or_create(email, user_info.get("name"), user_info.get("picture"))
-    # return JSONResponse({"access_token": user["access_token"]})
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 @router.post("/forgot-password", status_code=status.HTTP_200_OK)
