@@ -3,13 +3,10 @@ from datetime import datetime, timezone
 from sqlmodel import Field, SQLModel
 from typing import Optional
 
-class Token(BaseModel):
+class Token(BaseModel, table=True):
+    id: Optional[int] = None
     access_token: str
-    token_type: str
-
-
-class TokenData(BaseModel):
-    username: str | None = None
+    user_id: int
 
 
 class PasswordResetRequest(BaseModel):

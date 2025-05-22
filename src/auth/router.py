@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Body, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Body
 from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
@@ -6,12 +6,13 @@ from src.auth.models import PasswordResetRequest, PasswordReset
 from src.auth.utils import (
     create_access_token, hash_password, verify_password,
     create_password_reset_token, verify_password_reset_token, send_password_reset_email,
+    log_token
 )
 from datetime import timedelta, datetime, timezone
 import os
 import logging
 from dotenv import load_dotenv
-from authlib.integrations.starlette_client import OAuth, OAuthError
+from authlib.integrations.starlette_client import OAuth
 from starlette.config import Config
 from starlette.responses import JSONResponse
 from starlette.requests import Request
@@ -87,45 +88,94 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
 
 
 config = Config('.env')
-oauth = OAuth(config)
+oauth = OAuth()
 
 oauth.register(
-    name='google',
-    client_id=os.getenv("GOOGLE_CLIENT_ID"),
-    client_secret=os.getenv("GOOGLE_CLIENT_SECRET"),
-    server_metadata_url='https://accounts.google.com/.well-known/openid-configuration',
-    client_kwargs={'scope': 'openid email profile https://www.googleapis.com/auth/youtube.readonly'}
+    name="google_login",
+    client_id=config("GOOGLE_CLIENT_ID"),
+    client_secret=config("GOOGLE_CLIENT_SECRET"),
+    authorize_url="https://accounts.google.com/o/oauth2/auth",
+    authorize_params=None,
+    access_token_url="https://accounts.google.com/o/oauth2/token",
+    access_token_params=None,
+    refresh_token_url=None,
+    authorize_state=config("SECRET_KEY"),
+    redirect_uri=config("FRONTEND_URL"), # A chequear, tiene que ser como en google console
+    jwks_uri="https://www.googleapis.com/oauth2/v3/certs",
+    client_kwargs={"scope": "openid profile email"},
 )
 
 @router.get("/google/redirect")
-async def redirect_google(request: Request, type: str = "login"):
-    redirect_uri = {
+async def google_redirect(request: Request, type: str = "login"):
+    redirect_url = {
         "login": f"{os.getenv('FRONTEND_URL')}/auth/callback/google",
         "link": f"{os.getenv('FRONTEND_URL')}/link/google/callback"
     }.get(type, f"{os.getenv('FRONTEND_URL')}/auth/callback/google")
+    request.session["login_redirect"] = os.getenv("FRONTEND_URL")
 
-    redirect_url = await oauth.google.authorize_redirect(request, redirect_uri)
+    redirect_url = await oauth.google_login.authorize_redirect(request, redirect_url, prompt="consent")
     return JSONResponse({"url": str(redirect_url)})
 
 
-@router.post("/login/google")
+@router.post("/callback/google")
 async def login_with_google(request: Request):
-    form = await request.json()
-    code = form.get("code")
-    redirect_uri = f"{os.getenv('FRONT_URL')}/auth/callback/google"
+    try:
+        token = await oauth.google_login.authorize_access_token(request)
+    except Exception as e:
+        raise HTTPException(status_code=401, detail="Google authentication failed.")
 
     try:
-        token = await oauth.google.authorize_access_token(request, redirect_uri=redirect_uri, code=code)
-        user_info = await oauth.google.parse_id_token(request, token)
-    except OAuthError as e:
-        raise HTTPException(status_code=400, detail="Google OAuth failed")
+        user_info_endpoint = "https://www.googleapis.com/oauth2/v2/userinfo"
+        headers = {"Authorization": f'Bearer {token["access_token"]}'}
+        google_response = request.get(user_info_endpoint, headers=headers)
+        user_info = google_response.json()
+    except Exception as e:
+        raise HTTPException(status_code=401, detail="Google authentication failed.")
 
-    email = user_info.get("email")
-    if not email:
-        raise HTTPException(status_code=400, detail="No email provided")
+    user = token.get("userinfo")
+    expires_in = token.get("expires_in")
+    user_id = user.get("sub")
+    iss = user.get("iss")
 
-    user = await get_user_by_email_or_create(email, user_info.get("name"), user_info.get("picture"))
-    return JSONResponse({"access_token": user["access_token"]})
+    user_email = user.get("email")
+    user_name = user_info.get("name")
+    user_pic = user_info.get("picture")
+
+    if iss not in ["https://accounts.google.com", "accounts.google.com"]:
+        raise HTTPException(status_code=401, detail="Google authentication failed.")
+
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Google authentication failed.")
+
+    # Create JWT token
+    access_token_expires = timedelta(seconds=expires_in)
+    access_token = create_access_token(data={"sub": user_id, "email": user_email}, expires_delta=access_token_expires)
+
+    user = get_user_by_email_or_create(user_email, user_name, user_pic)
+    token = log_token(access_token, user.id)
+
+    return JSONResponse({
+        "user": user,
+        "token": token
+    })
+
+
+    # form = await request.json()
+    # code = form.get("code")
+    # redirect_uri = f"{os.getenv('FRONTEND_URL')}/auth/callback/google"
+
+    # try:
+    #     token = await oauth.google.authorize_access_token(request, redirect_uri=redirect_uri, code=code)
+    #     user_info = await oauth.google.parse_id_token(request, token)
+    # except OAuthError as e:
+    #     raise HTTPException(status_code=400, detail="Google OAuth failed")
+
+    # email = user_info.get("email")
+    # if not email:
+    #     raise HTTPException(status_code=400, detail="No email provided")
+
+    # user = await get_user_by_email_or_create(email, user_info.get("name"), user_info.get("picture"))
+    # return JSONResponse({"access_token": user["access_token"]})
 
 
 

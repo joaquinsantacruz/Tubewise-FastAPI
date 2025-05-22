@@ -7,14 +7,12 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from passlib.context import CryptContext
-from src.auth.models import TokenData
 from src.users.models import User
 from src.users.utils import get_user_by_username
 from typing import Annotated
-from google.oauth2 import id_token
-from google.auth.transport import requests
 from google_auth_oauthlib.flow import Flow
-
+from sqlmodel import Session
+from src.db import get_session
 
 load_dotenv()
 
@@ -64,10 +62,9 @@ async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
         username = payload.get("sub")
         if username is None:
             raise credentials_exception
-        token_data = TokenData(username=username)
     except InvalidTokenError:
         raise credentials_exception
-    user = get_user_by_username(username=token_data.username)
+    user = get_user_by_username(username=username)
     if user is None:
         raise credentials_exception
     return user
@@ -262,3 +259,18 @@ def create_google_auth_url(redirect_type: str = "login") -> str:
     logger.info(f"Google authorization URL generated for type: {redirect_type}")
     
     return authorization_url
+
+def log_token(
+    token: str,
+    user_id: int,
+    session: Session = Depends(get_session)
+):
+    from src.auth.models import Token
+    token = Token(
+        token=token,
+        user_id=user_id
+    )
+    session.add(token)
+    session.commit()
+    session.refresh(token)
+    return token
