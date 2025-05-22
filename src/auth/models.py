@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlmodel import Field, SQLModel
 from typing import Optional
 
-class Token(BaseModel, table=True):
+class Token(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     access_token: str
     user_id: int
