@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Body
 from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
-from src.auth.models import PasswordResetRequest, PasswordReset
+from src.auth.models import PasswordResetRequest, PasswordReset, Token
 from src.auth.utils import (
     create_access_token, hash_password, verify_password,
     create_password_reset_token, verify_password_reset_token, send_password_reset_email,
@@ -86,6 +86,35 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
         )
     
 
+@router.post("/logout", status_code=status.HTTP_200_OK)
+def logout(token: str, session: Session = Depends(get_session)):
+    """
+    Endpoint to log out a user by invalidating the JWT token.
+    
+    Args:
+        token: The JWT token to invalidate
+        session: Database session
+        
+    Returns:
+        dict: A success message
+        
+    Raises:
+        HTTPException: If something goes wrong
+    """
+    try:
+        db_token = session.exec(select(Token).where(Token.access_token == token)).first()
+        if db_token:
+            session.delete(db_token)
+            session.commit()
+        
+        logger.info(f"User logged out successfully.")
+        return {"message": "Logged out successfully."}
+    except Exception as e:
+        logger.error(f"Error during logout: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error processing request"
+        )
 
 config = Config('.env')
 oauth = OAuth()
