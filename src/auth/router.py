@@ -144,7 +144,17 @@ async def google_redirect(request: Request, type: str = "login"):
     }.get(type, f"{os.getenv('FRONTEND_URL')}/auth/callback/google")
     request.session["login_redirect"] = os.getenv("FRONTEND_URL")
 
-    redirect_url = await oauth.google_login.authorize_redirect(request, redirect_url, prompt="consent")
+    # Add YouTube scopes to access channel information
+    scopes = ["openid", "profile", "email", "https://www.googleapis.com/auth/youtube.readonly"]
+    
+    # Pass additional scopes to get YouTube channel data
+    redirect_url = await oauth.google_login.authorize_redirect(
+        request, 
+        redirect_url, 
+        prompt="consent",
+        scope=" ".join(scopes)
+    )
+    
     return JSONResponse({
         "url": redirect_url.headers["Location"]
     })
