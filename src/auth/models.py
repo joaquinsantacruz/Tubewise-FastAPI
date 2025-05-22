@@ -4,7 +4,7 @@ from sqlmodel import Field, SQLModel
 from typing import Optional
 
 class Token(BaseModel, table=True):
-    id: Optional[int] = None
+    id: int | None = Field(default=None, primary_key=True)
     access_token: str
     user_id: int
 
