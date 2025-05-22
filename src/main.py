@@ -6,6 +6,7 @@ from src.auth.router import router as auth_router
 from src.db import init_db
 import os
 from dotenv import load_dotenv
+from starlette.middleware.sessions import SessionMiddleware
 
 load_dotenv()
 
@@ -28,6 +29,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_middleware(SessionMiddleware, secret_key=os.getenv("SECRET_KEY"))
 
 app.include_router(users_router, prefix="/users", tags=["users"])
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
