@@ -1,3 +1,4 @@
+import pprint
 import re
 from fastapi import APIRouter, Depends, HTTPException, status, Body
 from sqlmodel import Session, select
@@ -144,8 +145,7 @@ async def google_redirect(request: Request, type: str = "login"):
     request.session["login_redirect"] = os.getenv("FRONTEND_URL")
 
     redirect_url = await oauth.google_login.authorize_redirect(request, redirect_url, prompt="consent")
-    return redirect_url
-    # return JSONResponse({"url": redirect_url})
+    return redirect_url.headers["Location"]
 
 
 @router.post("/callback/google")
