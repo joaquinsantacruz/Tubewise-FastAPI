@@ -165,7 +165,7 @@ async def login_with_google(request: Request):
     try:
         token = await oauth.google_login.authorize_access_token(request)
     except Exception as e:
-        raise HTTPException(status_code=401, detail="Google authentication failed.")
+        raise HTTPException(status_code=401, detail="Google authentication failed.0")
 
     try:
         user_info_endpoint = "https://www.googleapis.com/oauth2/v2/userinfo"
@@ -173,7 +173,7 @@ async def login_with_google(request: Request):
         google_response = request.get(user_info_endpoint, headers=headers)
         user_info = google_response.json()
     except Exception as e:
-        raise HTTPException(status_code=401, detail="Google authentication failed.")
+        raise HTTPException(status_code=401, detail="Google authentication failed.1")
 
     user = token.get("userinfo")
     expires_in = token.get("expires_in")
@@ -185,10 +185,10 @@ async def login_with_google(request: Request):
     user_pic = user_info.get("picture")
 
     if iss not in ["https://accounts.google.com", "accounts.google.com"]:
-        raise HTTPException(status_code=401, detail="Google authentication failed.")
+        raise HTTPException(status_code=401, detail="Google authentication failed.2")
 
     if user_id is None:
-        raise HTTPException(status_code=401, detail="Google authentication failed.")
+        raise HTTPException(status_code=401, detail="Google authentication failed.3")
 
     # Create JWT token
     access_token_expires = timedelta(seconds=expires_in)
