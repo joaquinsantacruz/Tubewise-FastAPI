@@ -165,7 +165,8 @@ async def login_with_google(request: Request):
     try:
         token = await oauth.google_login.authorize_access_token(request)
     except Exception as e:
-        raise HTTPException(status_code=401, detail="Google authentication failed.0")
+        # raise HTTPException(status_code=401, detail="Google authentication failed.0")
+        raise HTTPException(status_code=401, detail=request)
 
     try:
         user_info_endpoint = "https://www.googleapis.com/oauth2/v2/userinfo"
