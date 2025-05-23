@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, status, Body
 from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
-from src.auth.models import PasswordResetRequest, PasswordReset, Token
+from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordReset, Token
 from src.auth.utils import (
-    create_access_token, hash_password, verify_password,
+    create_access_token, hash_password, verify_google_token, verify_password,
     create_password_reset_token, verify_password_reset_token, send_password_reset_email,
     log_token
 )
@@ -161,47 +161,93 @@ async def google_redirect(request: Request, type: str = "login"):
 
 
 @router.post("/callback/google")
-async def login_with_google(request: Request):
+def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_session)):
     try:
-        token = await oauth.google_login.authorize_access_token(request)
+        user_info = verify_google_token(code.code)
+
+        email = user_info['email']
+        user = session.exec(select(User).where(User.email == email)).first()
+
+        if not user:
+            logger.info(f"Creating new user from Google: {email}")
+            import secrets
+            random_password = secrets.token_hex(16)
+            hashed_password = hash_password(random_password)
+
+            user = User(
+                name=user_info['name'],
+                email=email,
+                hashed_password=hashed_password,
+                profile_picture=user_info['picture']
+            )
+            session.add(user)
+            session.commit()
+            session.refresh(user)
+            logger.info(f"User created successfully: {user.id}")
+        else:
+            logger.info(f"User authenticated with Google: {email}")
+
+        access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
+        access_token = create_access_token(
+            data={"sub": user.email},
+            expires_delta=access_token_expires
+        )
+
+        return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
+
+    except HTTPException as e:
+        logger.error(f"Google authentication error: {e.detail}")
+        raise
+
     except Exception as e:
-        # raise HTTPException(status_code=401, detail="Google authentication failed.0")
-        raise HTTPException(status_code=401, detail=JSONResponse({"response":request}))
+        logger.error(f"Unexpected error during Google authentication: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error processing Google authentication: " + str(e)
+        )
 
-    try:
-        user_info_endpoint = "https://www.googleapis.com/oauth2/v2/userinfo"
-        headers = {"Authorization": f'Bearer {token["access_token"]}'}
-        google_response = request.get(user_info_endpoint, headers=headers)
-        user_info = google_response.json()
-    except Exception as e:
-        raise HTTPException(status_code=401, detail="Google authentication failed.1")
+# @router.post("/callback/google")
+# async def login_with_google(request: Request):
+#     try:
+#         token = await oauth.google_login.authorize_access_token(request)
+#     except Exception as e:
+#         logger.error(f"Google authentication error: {str(e)}")
+#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
 
-    user = token.get("userinfo")
-    expires_in = token.get("expires_in")
-    user_id = user.get("sub")
-    iss = user.get("iss")
+#     try:
+#         user_info_endpoint = "https://www.googleapis.com/oauth2/v2/userinfo"
+#         headers = {"Authorization": f'Bearer {token["access_token"]}'}
+#         google_response = request.get(user_info_endpoint, headers=headers)
+#         user_info = google_response.json()
+#     except Exception as e:
+#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
 
-    user_email = user.get("email")
-    user_name = user_info.get("name")
-    user_pic = user_info.get("picture")
+#     user = token.get("userinfo")
+#     expires_in = token.get("expires_in")
+#     user_id = user.get("sub")
+#     iss = user.get("iss")
 
-    if iss not in ["https://accounts.google.com", "accounts.google.com"]:
-        raise HTTPException(status_code=401, detail="Google authentication failed.2")
+#     user_email = user.get("email")
+#     user_name = user_info.get("name")
+#     user_pic = user_info.get("picture")
 
-    if user_id is None:
-        raise HTTPException(status_code=401, detail="Google authentication failed.3")
+#     if iss not in ["https://accounts.google.com", "accounts.google.com"]:
+#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
 
-    # Create JWT token
-    access_token_expires = timedelta(seconds=expires_in)
-    access_token = create_access_token(data={"sub": user_id, "email": user_email}, expires_delta=access_token_expires)
+#     if user_id is None:
+#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
 
-    user = get_user_by_email_or_create(user_email, user_name, user_pic)
-    token = log_token(access_token, user.id)
+#     # Create JWT token
+#     access_token_expires = timedelta(seconds=expires_in)
+#     access_token = create_access_token(data={"sub": user_id, "email": user_email}, expires_delta=access_token_expires)
 
-    return JSONResponse({
-        "user": user,
-        "token": token
-    })
+#     user = get_user_by_email_or_create(user_email, user_name, user_pic)
+#     token = log_token(access_token, user.id)
+
+#     return JSONResponse({
+#         "user": user,
+#         "token": token
+#     })
 
 
 @router.post("/forgot-password", status_code=status.HTTP_200_OK)

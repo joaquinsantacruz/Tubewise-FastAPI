@@ -13,6 +13,9 @@ class PasswordResetRequest(BaseModel):
     email: EmailStr
 
 
+class GoogleTokenRequest(BaseModel):
+    code: str
+
 class GoogleRedirectResponse(BaseModel):
     url: str
 

@@ -11,6 +11,8 @@ from src.users.models import User
 from src.users.utils import get_user_by_username
 from typing import Annotated
 from google_auth_oauthlib.flow import Flow
+from google.oauth2 import id_token
+from google.auth.transport import requests
 from sqlmodel import Session
 from src.db import get_session
 
@@ -274,3 +276,132 @@ def log_token(
     session.commit()
     session.refresh(token)
     return token
+
+
+def verify_google_token(auth_code: str):
+    """
+    Exchanges a Google authorization code for tokens and verifies the ID token
+    
+    Args:
+        auth_code: The authorization code provided by Google
+        
+    Returns:
+        dict: The verified user information from Google
+        
+    Raises:
+        HTTPException: If there is an error exchanging or verifying the token
+    """
+    try:
+        # Google client info from environment variables
+        client_id = os.getenv("GOOGLE_CLIENT_ID")
+        client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
+        redirect_uri = f"{os.getenv('FRONTEND_URL')}/auth/callback/google"
+        
+        if not client_id or not client_secret:
+            logger.error("GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET not configured")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, 
+                detail="Google authentication not properly configured"
+            )
+            
+        # Create a flow instance to exchange an authorization code for credentials
+        flow = Flow.from_client_config(
+            {
+                "web": {
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                    "token_uri": "https://oauth2.googleapis.com/token",
+                    "redirect_uris": [redirect_uri]
+                }
+            },
+            scopes=["openid", "email", "profile", "https://www.googleapis.com/auth/youtube.readonly"]
+        )
+        
+        flow.redirect_uri = redirect_uri
+        
+        # Exchange auth code for tokens
+        flow.fetch_token(code=auth_code)
+        
+        # Get the ID token from the credentials
+        credentials = flow.credentials
+        id_token_str = credentials.id_token
+        
+        # Verify the ID token
+        idinfo = id_token.verify_oauth2_token(
+            id_token_str, 
+            requests.Request(), 
+            client_id
+        )
+        
+        # Verify the issuer
+        if idinfo['iss'] not in ['accounts.google.com', 'https://accounts.google.com']:
+            logger.warning(f"Invalid issuer: {idinfo['iss']}")
+            raise ValueError('Wrong issuer.')
+            
+        # Return user information
+        return {
+            'email': idinfo['email'],
+            'name': idinfo.get('name', ''),
+            'picture': idinfo.get('picture', None)
+        }
+    
+    except ValueError as e:
+        logger.error(f"Error verifying Google token: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid Google token: {str(e)}",
+        )
+    except Exception as e:
+        logger.error(f"Unexpected error during Google token verification: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error exchanging or verifying token: {str(e)}",
+        )
+
+
+# def verify_google_token(token: str):
+#     """
+#     Verifies a Google ID token and extracts user information
+
+#     Args:
+#         token: The ID token provided by Google
+
+#     Returns:
+#         dict: The verified user information from Google
+
+#     Raises:
+#         HTTPException: If there is an error verifying the token
+#     """
+#     try:
+#         # Google client ID from environment variables
+#         google_client_id = os.getenv("GOOGLE_CLIENT_ID")
+#         if not google_client_id:
+#             logger.error("GOOGLE_CLIENT_ID is not set in environment variables")
+#             raise HTTPException(
+#                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#                 detail="Google authentication is not properly configured",
+#             )
+
+#         # Verify the token with Google's API
+#         idinfo = id_token.verify_oauth2_token(token, requests.Request(), google_client_id)
+
+#         # Verify the issuer
+#         if idinfo['iss'] not in ['accounts.google.com', 'https://accounts.google.com']:
+#             logger.warning(f"Invalid issuer: {idinfo['iss']}")
+#             raise ValueError('Wrong issuer.')
+
+#         # Return the verified user information
+#         return {
+#             'email': idinfo['email'],
+#             'name': idinfo.get('name', ''),
+#             'picture': idinfo.get('picture', None)
+#         }
+
+#     except ValueError as e:
+#         # Error verifying the token
+#         logger.error(f"Error verifying Google token: {str(e)}")
+#         raise HTTPException(
+#             status_code=status.HTTP_401_UNAUTHORIZED,
+#             detail="Invalid Google token: " + str(e),
+#         )
