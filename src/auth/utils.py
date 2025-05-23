@@ -315,7 +315,11 @@ def verify_google_token(auth_code: str):
                     "redirect_uris": [redirect_uri]
                 }
             },
-            scopes=["openid", "email", "profile", "https://www.googleapis.com/auth/youtube.readonly"]
+            scopes = [
+                "openid",
+                "https://www.googleapis.com/auth/userinfo.profile",
+                "https://www.googleapis.com/auth/userinfo.email"
+            ]
         )
         
         flow.redirect_uri = redirect_uri
