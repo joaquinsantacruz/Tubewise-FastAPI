@@ -20,3 +20,4 @@ conf = ConnectionConfig(
 )
 
 fm = FastMail(conf)
+
