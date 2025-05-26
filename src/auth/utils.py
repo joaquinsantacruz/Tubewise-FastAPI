@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
 def verify_password(plain_password, hashed_password):
     return pwd_context.verify(plain_password, hashed_password)
@@ -33,8 +33,8 @@ def hash_password(password):
     return pwd_context.hash(password)
 
 
-def authenticate_user(username: str, password: str):
-    user = get_user_by_username(username)
+def authenticate_user(username: str, password: str, session: Session = Depends(get_session)):
+    user = get_user_by_username(username=username, session=session)
     if not user:
         return False
     if not verify_password(password, user.hashed_password):
@@ -53,31 +53,29 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
     return encoded_jwt
 
 
-async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
+async def get_current_user(
+        token: Annotated[str, Depends(oauth2_scheme)],
+        session: Session = Depends(get_session)
+):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
+        print("SECRET_KEY:", os.getenv("SECRET_KEY"))
+        print("ALGORITHM:", os.getenv("ALGORITHM"))
         payload = jwt.decode(token, os.getenv("SECRET_KEY"), algorithms=[os.getenv("ALGORITHM")])
         username = payload.get("sub")
         if username is None:
             raise credentials_exception
-    except InvalidTokenError:
+    except Exception as e:
+        print("JWT decode failed:", str(e))  # 👈 Agregá este print
         raise credentials_exception
-    user = get_user_by_username(username=username)
+    user = get_user_by_username(username=username, session=session)
     if user is None:
         raise credentials_exception
     return user
-
-
-async def get_current_active_user(
-    current_user: Annotated[User, Depends(get_current_user)],
-):
-    if current_user.disabled:
-        raise HTTPException(status_code=400, detail="Inactive user")
-    return current_user
 
 
 def create_password_reset_token(email: str):

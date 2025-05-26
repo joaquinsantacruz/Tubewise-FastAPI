@@ -1,7 +1,7 @@
 # filepath: c:\xampp\htdocs\Tubewise-fastapi\tubewise-backend\services\main-backend\src\ideas\router.py
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session
-from typing import List, Optional
+from typing import List
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.users.models import User
@@ -10,7 +10,6 @@ from src.ideas.models import (
     IdeaCreate,
     IdeaUpdate,
     IdeaPublic,
-    ProjectConversionRequest
 )
 from src.ideas.utils import (
     create_idea_with_validation,

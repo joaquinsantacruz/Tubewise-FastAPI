@@ -79,7 +79,6 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
                 detail="Incorrect email or password.",
             )
 
-        # Log successful login
         logger.info(f"Successful login for user: {user.email}")
         
         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))

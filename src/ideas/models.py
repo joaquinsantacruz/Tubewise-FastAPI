@@ -33,7 +33,7 @@ class Idea(IdeaBase, table=True):
     
     # Relationships
     user: User = Relationship()
-    channel: Channel = Relationship()  # Import from channels
+    channel: Channel = Relationship()
 
 
 # Request/Response models
