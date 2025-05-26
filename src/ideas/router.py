@@ -1,5 +1,5 @@
 # filepath: c:\xampp\htdocs\Tubewise-fastapi\tubewise-backend\services\main-backend\src\ideas\router.py
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlmodel import Session
 from typing import List
 from src.db import get_session
@@ -111,55 +111,6 @@ def get_channel_ideas(
     """
     ideas = get_ideas_for_channel(channel_id, current_user.id, session)
     return ideas
-
-
-@router.get("/channel/{channel_id}/projects", response_model=List[IdeaPublic])
-def get_channel_projects(
-    channel_id: int,
-    current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_session)
-):
-    """
-    Get all projects (ideas with project=True) for a specific channel.
-    User must have access to the channel.
-    """
-    from sqlmodel import select
-    from src.ideas.utils import validate_user_channel_access
-    
-    # Validate user has access to the channel
-    validate_user_channel_access(current_user.id, channel_id, session)
-    
-    # Get all projects for the channel
-    statement = select(Idea).where(
-        Idea.channel_id == channel_id,
-        Idea.project == True
-    ).order_by(Idea.created_at.desc())
-    
-    projects = session.exec(statement).all()
-    return list(projects)
-
-
-@router.get("/user/ideas", response_model=List[IdeaPublic])
-def get_user_ideas(
-    current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_session),
-    projects_only: bool = False
-):
-    """
-    Get all ideas created by the current user across all channels they have access to.
-    Optionally filter to show only projects.
-    """
-    from sqlmodel import select
-    
-    statement = select(Idea).where(Idea.user_id == current_user.id)
-    
-    if projects_only:
-        statement = statement.where(Idea.project == True)
-        
-    statement = statement.order_by(Idea.created_at.desc())
-    
-    ideas = session.exec(statement).all()
-    return list(ideas)
 
 
 @router.delete("/{idea_id}", status_code=status.HTTP_204_NO_CONTENT)
