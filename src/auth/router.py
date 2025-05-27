@@ -211,48 +211,7 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
             detail="Error processing Google authentication: " + str(e)
         )
 
-# @router.post("/callback/google")
-# async def login_with_google(request: Request):
-#     try:
-#         token = await oauth.google_login.authorize_access_token(request)
-#     except Exception as e:
-#         logger.error(f"Google authentication error: {str(e)}")
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
 
-#     try:
-#         user_info_endpoint = "https://www.googleapis.com/oauth2/v2/userinfo"
-#         headers = {"Authorization": f'Bearer {token["access_token"]}'}
-#         google_response = request.get(user_info_endpoint, headers=headers)
-#         user_info = google_response.json()
-#     except Exception as e:
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
-
-#     user = token.get("userinfo")
-#     expires_in = token.get("expires_in")
-#     user_id = user.get("sub")
-#     iss = user.get("iss")
-
-#     user_email = user.get("email")
-#     user_name = user_info.get("name")
-#     user_pic = user_info.get("picture")
-
-#     if iss not in ["https://accounts.google.com", "accounts.google.com"]:
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
-
-#     if user_id is None:
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
-
-#     # Create JWT token
-#     access_token_expires = timedelta(seconds=expires_in)
-#     access_token = create_access_token(data={"sub": user_id, "email": user_email}, expires_delta=access_token_expires)
-
-#     user = get_user_by_email_or_create(user_email, user_name, user_pic)
-#     token = log_token(access_token, user.id)
-
-#     return JSONResponse({
-#         "user": user,
-#         "token": token
-#     })
 
 
 from pydantic import BaseModel, EmailStr
