@@ -19,7 +19,7 @@ from starlette.config import Config
 from starlette.responses import JSONResponse
 from starlette.requests import Request
 from src.users.utils import get_user_by_email_or_create
-from src.mail.utils import send_forgot_password_email
+from common.mail.mail_service import send_forgot_password_email
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
