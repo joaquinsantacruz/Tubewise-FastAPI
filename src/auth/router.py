@@ -326,7 +326,7 @@ def reset_password(
             )
             
         # Check if token is expired
-        if db_token.expires_at < datetime.now(timezone.utc):
+        if db_token.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
             logger.warning(f"Expired password reset token: {token[:10]}...")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
