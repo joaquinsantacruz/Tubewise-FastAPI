@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from src.users.router import router as users_router
 from src.auth.router import router as auth_router
 from src.channels.router import router as channels_router
+from src.projects.router import router as projects_router
+from src.tags.router import router as tags_router
 from src.db import init_db
 import os
 from dotenv import load_dotenv
@@ -36,6 +38,8 @@ app.add_middleware(SessionMiddleware, secret_key=os.getenv("SECRET_KEY"))
 app.include_router(users_router, prefix="/users", tags=["users"])
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
 app.include_router(channels_router, prefix="/channels", tags=["channels"])
+app.include_router(projects_router, prefix="/projects", tags=["projects"])
+app.include_router(tags_router, prefix="/tags", tags=["tags"])
 
 @app.get("/")
 def root():
