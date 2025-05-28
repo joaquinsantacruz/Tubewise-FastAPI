@@ -1,13 +1,23 @@
+from turtle import color
 from sqlmodel import Field, SQLModel, Relationship
 from typing import Optional, List
 
-class Tag(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+class TagBase(SQLModel):
     name: str = Field(index=True)
+    color_code: Optional[str] = Field(default=None, max_length=7)
+
+class Tag(TagBase, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
     channel_id: int = Field(foreign_key="channel.id")
     
     projects: List["ProjectTag"] = Relationship(back_populates="tag")
 
+class TagCreate(TagBase):
+    channel_id: int
+
+class TagUpdate(SQLModel):
+    name: Optional[str] = None
+    color_code: Optional[str] = None
 class ProjectTag(SQLModel, table=True):
     project_id: int = Field(foreign_key="project.id", primary_key=True)
     tag_id: int = Field(foreign_key="tag.id", primary_key=True)
