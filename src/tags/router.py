@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
 from sqlmodel import Session, select
 from src.db import get_session
-from src.tags.models import Tag, TagUpdate
+from src.tags.models import Tag, TagCreate, TagUpdate
 from src.auth.utils import get_current_user
 from src.tags.utils import get_tag_with_validation, get_tags_for_channel, update_tag_with_validation, validate_user_channel_access
 from src.users.models import User
@@ -12,7 +12,7 @@ router = APIRouter()
 
 @router.post("/", response_model=Tag, status_code=status.HTTP_201_CREATED)
 def create_tag(
-    tag: Tag,
+    tag: TagCreate,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
@@ -20,10 +20,13 @@ def create_tag(
     existing = session.exec(select(Tag).where(Tag.name == tag.name, Tag.channel_id == tag.channel_id)).first()
     if existing:
         raise HTTPException(status_code=400, detail="Tag with this name already exists in this channel")
-    session.add(tag)
+    
+    db_tag = Tag.model_validate(tag)
+    session.add(db_tag)
     session.commit()
-    session.refresh(tag)
-    return tag
+    session.refresh(db_tag)
+    
+    return db_tag
 
 @router.get("/{tag_id}", response_model=Tag)
 def get_tag(

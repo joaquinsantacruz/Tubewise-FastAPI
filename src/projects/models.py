@@ -3,17 +3,40 @@ from typing import Optional, List
 from sqlmodel import Field, SQLModel, Relationship
 
 from src.tags.models import ProjectTag
+from src.ideas.models import Idea
+from src.projects.models import Step
 
-
-class ProjectDetail(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
-    idea_id: int = Field(foreign_key="project.idea_id", unique=True)
-    publish_date: date = Field(default=None, nullable=True)
+class ProjectBase(SQLModel):
+    publish_date: Optional[date] = Field(default=None, nullable=True)
     reschedulable: bool = Field(default=True)
     steps_amount: int = Field(default=0)
 
+class ProjectDetail(ProjectBase, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    idea_id: int = Field(foreign_key="project.idea_id", unique=True, index=True)
+
+    idea: "Idea" = Relationship(back_populates="project")
+    steps: List["Step"] = Relationship(back_populates="project")
     files: List["ProjectFile"] = Relationship(back_populates="project")
     tags: List[ProjectTag] = Relationship(back_populates="project")
+
+class ProjectDetailCreate(ProjectBase):
+    idea_id: int
+    publish_date: Optional[date] = None
+    reschedulable: bool = True
+    steps_amount: int = 0
+
+class ProjectDetailUpdate(ProjectBase):
+    publish_date: Optional[date] = None
+    reschedulable: Optional[bool] = None
+    steps_amount: Optional[int] = None
+
+class ProjectDetailPublic(ProjectBase):
+    id: int
+    idea_id: int
+    publish_date: Optional[date] = None
+    reschedulable: bool = True
+    steps_amount: int = 0
 
 class ProjectFile(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
