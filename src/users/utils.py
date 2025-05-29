@@ -7,7 +7,7 @@ import secrets
 
 def get_user_by_username(
     username: str,
-    session: Session = Depends(get_session)
+    session: Session
 ):
     user = session.exec(select(User).where(User.email == username)).first()
     if not user:
@@ -16,7 +16,7 @@ def get_user_by_username(
 
 def get_user_by_email(
     email: str,
-    session: Session = Depends(get_session)
+    session: Session
 ):
     user = session.exec(select(User).where(User.email == email)).first()
     if not user:
@@ -25,9 +25,9 @@ def get_user_by_email(
 
 def get_user_by_email_or_create(
     email: str,
+    session: Session,
     name: str = None,
-    profile_picture: str = None,
-    session: Session = Depends(get_session)
+    profile_picture: str = None
 ):
     from src.auth.utils import hash_password
     

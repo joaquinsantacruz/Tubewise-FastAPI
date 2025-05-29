@@ -8,7 +8,6 @@ from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordRe
 from src.auth.utils import (
     create_access_token, hash_password, verify_google_token, verify_password,
     create_password_reset_token, verify_password_reset_token, send_password_reset_email,
-    log_token
 )
 from datetime import timedelta, datetime, timezone
 import os
@@ -30,6 +29,20 @@ router = APIRouter()
 
 @router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
 def register(user: UserCreate, session: Session = Depends(get_session)):
+    """
+    Endpoint to register a new user with email and password.
+    Creates a user account and stores hashed password securely.
+    
+    Args:
+        user: The user registration data (name, email, password)
+        session: Database session
+        
+    Returns:
+        UserPublic: The created user data (without password)
+        
+    Raises:
+        HTTPException: 400 status code if email is already registered
+    """
     existing = session.exec(select(User).where(User.email == user.email)).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -70,7 +83,6 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
                 detail="Incorrect email or password.",
             )
 
-        # Log successful login
         logger.info(f"Successful login for user: {user.email}")
         
         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
@@ -139,6 +151,20 @@ oauth.register(
 
 @router.get("/google/redirect")
 async def google_redirect(request: Request, type: str = "login"):
+    """
+    Endpoint to initiate Google OAuth 2.0 authentication flow.
+    Redirects user to Google's consent page and sets up OAuth session.
+    
+    Args:
+        request: FastAPI Request object for session management
+        type: Type of authentication ("login" or "link"), defaults to "login"
+        
+    Returns:
+        JSONResponse: Contains the Google OAuth authorization URL
+        
+    Raises:
+        Exception: If OAuth configuration fails
+    """
     redirect_url = {
         "login": f"{os.getenv('FRONTEND_URL')}/auth/callback/google",
         "link": f"{os.getenv('FRONTEND_URL')}/link/google/callback"
@@ -167,6 +193,20 @@ async def google_redirect(request: Request, type: str = "login"):
 
 @router.post("/callback/google")
 def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_session)):
+    """
+    Endpoint to handle Google OAuth callback and authenticate users.
+    Verifies Google token, creates new user if needed, or authenticates existing user.
+    
+    Args:
+        code: Google authorization code from OAuth callback
+        session: Database session
+        
+    Returns:
+        dict: Contains JWT token, token type, and user information
+        
+    Raises:
+        HTTPException: 500 status code if Google authentication fails
+    """
     try:
         user_info = verify_google_token(code.code)
 
@@ -210,9 +250,6 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error processing Google authentication: " + str(e)
         )
-
-
-
 
 from pydantic import BaseModel, EmailStr
 
