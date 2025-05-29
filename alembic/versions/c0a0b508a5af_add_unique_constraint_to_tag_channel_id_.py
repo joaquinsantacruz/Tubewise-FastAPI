@@ -21,9 +21,9 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     """Upgrade schema."""
     op.create_unique_constraint(
-        "uq_tag_channel_id_name",  # Nombre de la restricción
-        "tag",                     # Nombre de la tabla
-        ["channel_id", "name"]     # Columnas que deben ser únicas juntas
+        "uq_tag_channel_id_name",
+        "tag",
+        ["channel_id", "name"]
     )
 
 

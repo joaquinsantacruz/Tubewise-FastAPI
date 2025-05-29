@@ -1,9 +1,8 @@
 from enum import IntEnum
-from typing import Optional, TYPE_CHECKING
+from typing import Optional
 from sqlmodel import Field, SQLModel, Relationship
 
-if TYPE_CHECKING:
-    from src.projects.models import ProjectDetail
+from src.projects.models import ProjectDetail
 
 class StepStatus(IntEnum):
     PENDING = 0

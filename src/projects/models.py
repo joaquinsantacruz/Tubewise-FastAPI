@@ -1,15 +1,26 @@
 from datetime import date
 from typing import Optional, List
 from sqlmodel import Field, SQLModel, Relationship
+from enum import IntEnum
+import sqlalchemy as sa
 
 from src.tags.models import ProjectTag
 from src.ideas.models import Idea
-from src.projects.models import Step
+from src.steps.models import Step
+
+class ProjectStatus(IntEnum):
+    PENDING = 0
+    IN_PROGRESS = 1
+    COMPLETED = 2
 
 class ProjectBase(SQLModel):
     publish_date: Optional[date] = Field(default=None, nullable=True)
     reschedulable: bool = Field(default=True)
     steps_amount: int = Field(default=0)
+    status: ProjectStatus = Field(
+        default=ProjectStatus.PENDING,
+        sa_column=sa.Column(sa.Integer, nullable=False)
+    )
 
 class ProjectDetail(ProjectBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -18,7 +29,7 @@ class ProjectDetail(ProjectBase, table=True):
     idea: "Idea" = Relationship(back_populates="project")
     steps: List["Step"] = Relationship(back_populates="project")
     files: List["ProjectFile"] = Relationship(back_populates="project")
-    tags: List[ProjectTag] = Relationship(back_populates="project")
+    tags: List["ProjectTag"] = Relationship(back_populates="project")
 
 class ProjectDetailCreate(ProjectBase):
     idea_id: int
