@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 from typing import List
 
-from src.auth.utils import get_current_active_user
+from src.auth.utils import get_current_user
 from src.channels.models import Channel, ChannelPublic, ChannelUpdate, ChannelUser
 from src.db import get_session
 from src.users.models import User
@@ -13,7 +13,7 @@ router = APIRouter()
 @router.get("/{channel_id}", response_model=ChannelPublic, status_code=status.HTTP_200_OK)
 def get_channel(
     channel_id: int,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Get information about a specific channel"""
@@ -36,7 +36,7 @@ def get_channel(
 def update_channel(
     channel_id: int,
     channel: ChannelUpdate,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Update channel information. Only the creator can update."""
@@ -68,7 +68,7 @@ def update_channel(
 @router.delete("/{channel_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_channel(
     channel_id: int,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Delete a channel. Only the creator can delete it."""
@@ -106,7 +106,7 @@ def delete_channel(
 def remove_user_from_channel(
     channel_id: int,
     user_id: int,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Remove a user from a channel. A user can remove themselves,
@@ -159,7 +159,7 @@ def remove_user_from_channel(
 @router.get("/{channel_id}/users", response_model=List[dict])
 def get_channel_users(
     channel_id: int,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Get all users of a channel."""
@@ -189,3 +189,25 @@ def get_channel_users(
         result.append(user_dict)
     
     return result
+
+
+@router.post("/", response_model=ChannelPublic, status_code=status.HTTP_201_CREATED)
+def create_channel(
+    channel: Channel,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """Create a new channel. The creator is automatically added as a member."""
+    
+    # Add the channel to the database
+    session.add(channel)
+    session.flush()
+    
+    # Add the creator as a member of the channel
+    channel_user = ChannelUser(channel_id=channel.id, user_id=current_user.id, creator=True)
+    session.add(channel_user)
+
+    session.commit()
+    session.refresh(channel)
+    
+    return channel

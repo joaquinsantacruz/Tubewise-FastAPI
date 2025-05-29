@@ -6,6 +6,7 @@ from src.auth.router import router as auth_router
 from src.channels.router import router as channels_router
 from src.projects.router import router as projects_router
 from src.tags.router import router as tags_router
+from src.ideas.router import router as ideas_router
 from src.db import init_db
 import os
 from dotenv import load_dotenv
@@ -40,6 +41,7 @@ app.include_router(auth_router, prefix="/auth", tags=["auth"])
 app.include_router(channels_router, prefix="/channels", tags=["channels"])
 app.include_router(projects_router, prefix="/projects", tags=["projects"])
 app.include_router(tags_router, prefix="/tags", tags=["tags"])
+app.include_router(ideas_router, prefix="/ideas", tags=["ideas"])
 
 @app.get("/")
 def root():

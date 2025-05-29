@@ -1,6 +1,6 @@
 import pprint
 import re
-from fastapi import APIRouter, Depends, HTTPException, status, Body
+from fastapi import APIRouter, Depends, HTTPException, status, Body, BackgroundTasks
 from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
@@ -8,7 +8,6 @@ from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordRe
 from src.auth.utils import (
     create_access_token, hash_password, verify_google_token, verify_password,
     create_password_reset_token, verify_password_reset_token, send_password_reset_email,
-    log_token
 )
 from datetime import timedelta, datetime, timezone
 import os
@@ -19,6 +18,7 @@ from starlette.config import Config
 from starlette.responses import JSONResponse
 from starlette.requests import Request
 from src.users.utils import get_user_by_email_or_create
+from common.mail.mail_service import send_forgot_password_email
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -29,6 +29,20 @@ router = APIRouter()
 
 @router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
 def register(user: UserCreate, session: Session = Depends(get_session)):
+    """
+    Endpoint to register a new user with email and password.
+    Creates a user account and stores hashed password securely.
+    
+    Args:
+        user: The user registration data (name, email, password)
+        session: Database session
+        
+    Returns:
+        UserPublic: The created user data (without password)
+        
+    Raises:
+        HTTPException: 400 status code if email is already registered
+    """
     existing = session.exec(select(User).where(User.email == user.email)).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -69,7 +83,6 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
                 detail="Incorrect email or password.",
             )
 
-        # Log successful login
         logger.info(f"Successful login for user: {user.email}")
         
         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
@@ -138,6 +151,20 @@ oauth.register(
 
 @router.get("/google/redirect")
 async def google_redirect(request: Request, type: str = "login"):
+    """
+    Endpoint to initiate Google OAuth 2.0 authentication flow.
+    Redirects user to Google's consent page and sets up OAuth session.
+    
+    Args:
+        request: FastAPI Request object for session management
+        type: Type of authentication ("login" or "link"), defaults to "login"
+        
+    Returns:
+        JSONResponse: Contains the Google OAuth authorization URL
+        
+    Raises:
+        Exception: If OAuth configuration fails
+    """
     redirect_url = {
         "login": f"{os.getenv('FRONTEND_URL')}/auth/callback/google",
         "link": f"{os.getenv('FRONTEND_URL')}/link/google/callback"
@@ -166,6 +193,20 @@ async def google_redirect(request: Request, type: str = "login"):
 
 @router.post("/callback/google")
 def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_session)):
+    """
+    Endpoint to handle Google OAuth callback and authenticate users.
+    Verifies Google token, creates new user if needed, or authenticates existing user.
+    
+    Args:
+        code: Google authorization code from OAuth callback
+        session: Database session
+        
+    Returns:
+        dict: Contains JWT token, token type, and user information
+        
+    Raises:
+        HTTPException: 500 status code if Google authentication fails
+    """
     try:
         user_info = verify_google_token(code.code)
 
@@ -210,52 +251,13 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
             detail="Error processing Google authentication: " + str(e)
         )
 
-# @router.post("/callback/google")
-# async def login_with_google(request: Request):
-#     try:
-#         token = await oauth.google_login.authorize_access_token(request)
-#     except Exception as e:
-#         logger.error(f"Google authentication error: {str(e)}")
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
+from pydantic import BaseModel, EmailStr
 
-#     try:
-#         user_info_endpoint = "https://www.googleapis.com/oauth2/v2/userinfo"
-#         headers = {"Authorization": f'Bearer {token["access_token"]}'}
-#         google_response = request.get(user_info_endpoint, headers=headers)
-#         user_info = google_response.json()
-#     except Exception as e:
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
-
-#     user = token.get("userinfo")
-#     expires_in = token.get("expires_in")
-#     user_id = user.get("sub")
-#     iss = user.get("iss")
-
-#     user_email = user.get("email")
-#     user_name = user_info.get("name")
-#     user_pic = user_info.get("picture")
-
-#     if iss not in ["https://accounts.google.com", "accounts.google.com"]:
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
-
-#     if user_id is None:
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
-
-#     # Create JWT token
-#     access_token_expires = timedelta(seconds=expires_in)
-#     access_token = create_access_token(data={"sub": user_id, "email": user_email}, expires_delta=access_token_expires)
-
-#     user = get_user_by_email_or_create(user_email, user_name, user_pic)
-#     token = log_token(access_token, user.id)
-
-#     return JSONResponse({
-#         "user": user,
-#         "token": token
-#     })
-
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
 
 @router.post("/forgot-password", status_code=status.HTTP_200_OK)
-def forgot_password(request: PasswordResetRequest, session: Session = Depends(get_session)):
+async def forgot_password( background_tasks: BackgroundTasks, request: PasswordResetRequest, session: Session = Depends(get_session)):
     """
     Endpoint to handle password reset requests by sending email with secure token.
     
@@ -287,6 +289,12 @@ def forgot_password(request: PasswordResetRequest, session: Session = Depends(ge
             token=token,
             expires_at=expires_at
         )
+
+        await send_forgot_password_email(
+        email=user.email,
+        token=token,
+        background_tasks=background_tasks
+    )
         
         # Delete any existing reset tokens for this user
         existing_resets = session.exec(
@@ -355,7 +363,7 @@ def reset_password(
             )
             
         # Check if token is expired
-        if db_token.expires_at < datetime.now(timezone.utc):
+        if db_token.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
             logger.warning(f"Expired password reset token: {token[:10]}...")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
