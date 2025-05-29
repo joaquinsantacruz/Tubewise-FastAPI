@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Body
+import pprint
+import re
+from fastapi import APIRouter, Depends, HTTPException, status, Body, BackgroundTasks
 from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
@@ -15,6 +17,8 @@ from authlib.integrations.starlette_client import OAuth
 from starlette.config import Config
 from starlette.responses import JSONResponse
 from starlette.requests import Request
+from src.users.utils import get_user_by_email_or_create
+from common.mail.mail_service import send_forgot_password_email
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -247,9 +251,13 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
             detail="Error processing Google authentication: " + str(e)
         )
 
+from pydantic import BaseModel, EmailStr
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
 
 @router.post("/forgot-password", status_code=status.HTTP_200_OK)
-def forgot_password(request: PasswordResetRequest, session: Session = Depends(get_session)):
+async def forgot_password( background_tasks: BackgroundTasks, request: PasswordResetRequest, session: Session = Depends(get_session)):
     """
     Endpoint to handle password reset requests by sending email with secure token.
     
@@ -281,6 +289,12 @@ def forgot_password(request: PasswordResetRequest, session: Session = Depends(ge
             token=token,
             expires_at=expires_at
         )
+
+        await send_forgot_password_email(
+        email=user.email,
+        token=token,
+        background_tasks=background_tasks
+    )
         
         # Delete any existing reset tokens for this user
         existing_resets = session.exec(
@@ -349,7 +363,7 @@ def reset_password(
             )
             
         # Check if token is expired
-        if db_token.expires_at < datetime.now(timezone.utc):
+        if db_token.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
             logger.warning(f"Expired password reset token: {token[:10]}...")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
