@@ -1,6 +1,6 @@
 import pprint
 import re
-from fastapi import APIRouter, Depends, HTTPException, status, Body
+from fastapi import APIRouter, Depends, HTTPException, status, Body, BackgroundTasks
 from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
@@ -19,6 +19,7 @@ from starlette.config import Config
 from starlette.responses import JSONResponse
 from starlette.requests import Request
 from src.users.utils import get_user_by_email_or_create
+from common.mail.mail_service import send_forgot_password_email
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -210,52 +211,16 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
             detail="Error processing Google authentication: " + str(e)
         )
 
-# @router.post("/callback/google")
-# async def login_with_google(request: Request):
-#     try:
-#         token = await oauth.google_login.authorize_access_token(request)
-#     except Exception as e:
-#         logger.error(f"Google authentication error: {str(e)}")
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
 
-#     try:
-#         user_info_endpoint = "https://www.googleapis.com/oauth2/v2/userinfo"
-#         headers = {"Authorization": f'Bearer {token["access_token"]}'}
-#         google_response = request.get(user_info_endpoint, headers=headers)
-#         user_info = google_response.json()
-#     except Exception as e:
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
 
-#     user = token.get("userinfo")
-#     expires_in = token.get("expires_in")
-#     user_id = user.get("sub")
-#     iss = user.get("iss")
 
-#     user_email = user.get("email")
-#     user_name = user_info.get("name")
-#     user_pic = user_info.get("picture")
+from pydantic import BaseModel, EmailStr
 
-#     if iss not in ["https://accounts.google.com", "accounts.google.com"]:
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
-
-#     if user_id is None:
-#         raise HTTPException(status_code=401, detail=f"Google authentication failed: {str(e)}")
-
-#     # Create JWT token
-#     access_token_expires = timedelta(seconds=expires_in)
-#     access_token = create_access_token(data={"sub": user_id, "email": user_email}, expires_delta=access_token_expires)
-
-#     user = get_user_by_email_or_create(user_email, user_name, user_pic)
-#     token = log_token(access_token, user.id)
-
-#     return JSONResponse({
-#         "user": user,
-#         "token": token
-#     })
-
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
 
 @router.post("/forgot-password", status_code=status.HTTP_200_OK)
-def forgot_password(request: PasswordResetRequest, session: Session = Depends(get_session)):
+async def forgot_password( background_tasks: BackgroundTasks, request: PasswordResetRequest, session: Session = Depends(get_session)):
     """
     Endpoint to handle password reset requests by sending email with secure token.
     
@@ -287,6 +252,12 @@ def forgot_password(request: PasswordResetRequest, session: Session = Depends(ge
             token=token,
             expires_at=expires_at
         )
+
+        await send_forgot_password_email(
+        email=user.email,
+        token=token,
+        background_tasks=background_tasks
+    )
         
         # Delete any existing reset tokens for this user
         existing_resets = session.exec(
@@ -355,7 +326,7 @@ def reset_password(
             )
             
         # Check if token is expired
-        if db_token.expires_at < datetime.now(timezone.utc):
+        if db_token.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
             logger.warning(f"Expired password reset token: {token[:10]}...")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
