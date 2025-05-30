@@ -7,7 +7,7 @@ from src.channels.router import router as channels_router
 from src.projects.router import router as projects_router
 from src.tags.router import router as tags_router
 from src.ideas.router import router as ideas_router
-from src.db import init_db
+# from src.db import init_db
 import os
 from dotenv import load_dotenv
 from starlette.middleware.sessions import SessionMiddleware
@@ -16,7 +16,7 @@ load_dotenv()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
+    # init_db()
     yield
 
 app = FastAPI(

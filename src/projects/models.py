@@ -5,8 +5,8 @@ from enum import IntEnum
 import sqlalchemy as sa
 
 from src.tags.models import ProjectTag
-from src.ideas.models import Idea
-from src.steps.models import Step
+# from src.ideas.models import Idea
+# from src.steps.models import Step
 
 class ProjectStatus(IntEnum):
     PENDING = 0

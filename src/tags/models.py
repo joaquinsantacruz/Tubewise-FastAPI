@@ -19,7 +19,9 @@ class TagUpdate(SQLModel):
     name: Optional[str] = None
     color_code: Optional[str] = None
 class ProjectTag(SQLModel, table=True):
-    project_id: int = Field(foreign_key="project.id", primary_key=True)
+    __tablename__ = "project_details_tags"
+
+    project_detail_id: int = Field(foreign_key="project_details.id", primary_key=True)
     tag_id: int = Field(foreign_key="tag.id", primary_key=True)
     
     tag: Tag = Relationship(back_populates="projects")

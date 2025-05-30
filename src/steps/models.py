@@ -2,7 +2,7 @@ from enum import IntEnum
 from typing import Optional
 from sqlmodel import Field, SQLModel, Relationship
 
-from src.projects.models import ProjectDetail
+# from src.projects.models import ProjectDetail
 
 class StepStatus(IntEnum):
     PENDING = 0
@@ -18,7 +18,7 @@ class Step(StepBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     project_id: int = Field(foreign_key="projectdetail.id")
 
-    project: ProjectDetail = Relationship(back_populates="steps")
+    project: "ProjectDetail" = Relationship(back_populates="steps")
 
 class StepCreate(StepBase):
     project_id: int

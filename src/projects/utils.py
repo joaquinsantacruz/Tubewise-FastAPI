@@ -7,7 +7,7 @@ from src.channels.models import ChannelUser
 from src.ideas.models import Idea
 from datetime import date
 from src.steps.models import Step
-from src.ideas.models import IdeaCategoryLink
+# from src.ideas.models import IdeaCategoryLink
 
 def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:
     """
@@ -112,12 +112,12 @@ def filter_projects(
     if tag:
         query = query.join(ProjectTag, ProjectTag.project_id == ProjectDetail.id).where(ProjectTag.tag_id == tag)
     
-    if category_id:
-        idea_ids = [row.idea_id for row in session.exec(select(IdeaCategoryLink.idea_id).where(IdeaCategoryLink.category_id == category_id)).all()]
-        if idea_ids:
-            query = query.where(ProjectDetail.idea_id.in_(idea_ids))
-        else:
-            return []
+    # if category_id:
+    #     idea_ids = [row.idea_id for row in session.exec(select(IdeaCategoryLink.idea_id).where(IdeaCategoryLink.category_id == category_id)).all()]
+    #     if idea_ids:
+    #         query = query.where(ProjectDetail.idea_id.in_(idea_ids))
+    #     else:
+    #         return []
     
     if phase is not None:
         filtered_projects = []
