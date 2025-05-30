@@ -3,7 +3,7 @@ from sqlmodel import Session, select
 from typing import List
 
 from src.auth.utils import get_current_user
-from src.channels.models import Channel, ChannelPublic, ChannelUpdate, ChannelUser
+from src.channels.models import Channel, ChannelCreate, ChannelPublic, ChannelUpdate, ChannelUser
 from src.db import get_session
 from src.users.models import User
 
@@ -193,7 +193,7 @@ def get_channel_users(
 
 @router.post("/", response_model=ChannelPublic, status_code=status.HTTP_201_CREATED)
 def create_channel(
-    channel: Channel,
+    channel: ChannelCreate,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
