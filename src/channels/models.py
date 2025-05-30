@@ -16,6 +16,8 @@ class ChannelUser(SQLModel, table=True):
     user: User = Relationship()
     channel: "Channel" = Relationship(back_populates="users_link")
 
+    __tablename__ = "channel_users"
+
 
 class ChannelUserCreate(SQLModel):
     """Schema to add a user to a channel"""
@@ -49,6 +51,8 @@ class Channel(ChannelBase, table=True):
     # Relationships
     users_link: List[ChannelUser] = Relationship(back_populates="channel")
 
+    __tablename__ = "channels"
+
 
 class ChannelCreate(ChannelBase):
     """Schema for creating a channel"""
@@ -67,6 +71,3 @@ class ChannelPublic(ChannelBase):
     """Schema to present public information of a channel"""
     id: int
     created_at: datetime
-    
-    class Config:
-        orm_mode = True

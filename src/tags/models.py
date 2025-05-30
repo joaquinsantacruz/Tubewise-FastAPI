@@ -12,6 +12,8 @@ class Tag(TagBase, table=True):
     
     projects: List["ProjectTag"] = Relationship(back_populates="tag")
 
+    __tablename__ = "tags"
+
 class TagCreate(TagBase):
     channel_id: int
 

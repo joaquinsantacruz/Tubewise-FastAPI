@@ -35,6 +35,8 @@ class Idea(IdeaBase, table=True):
     user: User = Relationship()
     channel: Channel = Relationship()
 
+    __tablename__ = "ideas"
+
 
 # Request/Response models
 class IdeaCreate(IdeaBase):
@@ -64,10 +66,3 @@ class IdeaWithDetails(IdeaPublic):
     """Extended idea schema with user and channel details"""
     user_name: str
     channel_name: Optional[str] = None
-
-
-class ProjectConversionRequest(SQLModel):
-    """Schema for converting an idea to a project"""
-    project_name: Optional[str] = None
-    project_description: Optional[str] = None
-    keep_original_idea: bool = Field(default=True)

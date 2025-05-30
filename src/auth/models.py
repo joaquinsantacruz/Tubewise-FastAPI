@@ -8,6 +8,7 @@ class Token(SQLModel, table=True):
     access_token: str
     user_id: int
 
+    __tablename__ = "tokens"
 
 class PasswordResetRequest(BaseModel):
     email: EmailStr
@@ -31,3 +32,5 @@ class PasswordReset(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     expires_at: datetime
     used: bool = Field(default=False)
+
+    __tablename__ = "password_resets"

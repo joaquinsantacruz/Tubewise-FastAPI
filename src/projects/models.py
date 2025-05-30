@@ -5,8 +5,8 @@ from enum import IntEnum
 import sqlalchemy as sa
 
 from src.tags.models import ProjectTag
-# from src.ideas.models import Idea
-# from src.steps.models import Step
+from src.ideas.models import Idea
+from src.tasks.models import Task
 
 class ProjectStatus(IntEnum):
     PENDING = 0
@@ -27,9 +27,11 @@ class ProjectDetail(ProjectBase, table=True):
     idea_id: int = Field(foreign_key="project.idea_id", unique=True, index=True)
 
     idea: "Idea" = Relationship(back_populates="project")
-    steps: List["Step"] = Relationship(back_populates="project")
+    tasks: List["Task"] = Relationship(back_populates="project")
     files: List["ProjectFile"] = Relationship(back_populates="project")
     tags: List["ProjectTag"] = Relationship(back_populates="project")
+
+    __tablename__ = "project_details"
 
 class ProjectDetailCreate(ProjectBase):
     idea_id: int
