@@ -7,13 +7,13 @@ from src.users.models import User
 class ChannelUser(SQLModel, table=True):
     """Many-to-many relationship table between channels and users"""
     id: Optional[int] = Field(default=None, primary_key=True)
-    user_id: int = Field(foreign_key="user.id", index=True)
-    channel_id: int = Field(foreign_key="channel.id", index=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    channel_id: int = Field(foreign_key="channels.id", index=True)
     creator: bool = Field(default=False)
     joined_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     
     # Relationships
-    user: User = Relationship()
+    user: User = Relationship(back_populates="channels_link")
     channel: "Channel" = Relationship(back_populates="users_link")
 
     __tablename__ = "channel_users"

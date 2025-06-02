@@ -6,7 +6,6 @@ from src.tags.models import ProjectTag
 from src.channels.models import ChannelUser
 from src.ideas.models import Idea
 from datetime import date
-from src.steps.models import Step
 # from src.ideas.models import IdeaCategoryLink
 
 def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:
@@ -119,24 +118,24 @@ def filter_projects(
     #     else:
     #         return []
     
-    if phase is not None:
-        filtered_projects = []
-        for project in session.exec(query).all():
-            steps = session.exec(select(Step).where(Step.project_id == project.id)).all()
-            if not steps:
-                continue
-            if phase == 0:
-                if all(step.status == 0 for step in steps):
-                    filtered_projects.append(project)
-            elif phase == 1:
-                if any(step.status == 1 for step in steps):
-                    filtered_projects.append(project)
-            elif phase == 2:
-                if all(step.status == 2 for step in steps):
-                    filtered_projects.append(project)
-        projects = filtered_projects
-    else:
-        projects = session.exec(query).all()
+    # if phase is not None:
+    #     filtered_projects = []
+    #     for project in session.exec(query).all():
+    #         steps = session.exec(select(Step).where(Step.project_id == project.id)).all()
+    #         if not steps:
+    #             continue
+    #         if phase == 0:
+    #             if all(step.status == 0 for step in steps):
+    #                 filtered_projects.append(project)
+    #         elif phase == 1:
+    #             if any(step.status == 1 for step in steps):
+    #                 filtered_projects.append(project)
+    #         elif phase == 2:
+    #             if all(step.status == 2 for step in steps):
+    #                 filtered_projects.append(project)
+    #     projects = filtered_projects
+    # else:
+    #     projects = session.exec(query).all()
 
     projects = session.exec(query).all()
     

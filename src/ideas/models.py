@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional
+import sqlalchemy as sa
 from sqlmodel import Field, SQLModel, Relationship
 from src.users.models import User
 from src.channels.models import Channel
@@ -16,7 +17,10 @@ class IdeaPriority(int, Enum):
 class IdeaBase(SQLModel):
     """Base model for ideas"""
     title: str = Field(min_length=1, max_length=200)
-    priority: IdeaPriority = Field(default=IdeaPriority.LOW)
+    priority: IdeaPriority = Field(
+        default=IdeaPriority.LOW,
+        sa_column=sa.Column(sa.Integer, nullable=False)
+    )
     project: bool = Field(default=False)
 
 
@@ -28,12 +32,13 @@ class Idea(IdeaBase, table=True):
                               sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
     
     # Foreign keys
-    user_id: int = Field(foreign_key="user.id", index=True)
-    channel_id: Optional[int] = Field(default=None, foreign_key="channel.id", index=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    channel_id: Optional[int] = Field(default=None, foreign_key="channels.id", index=True)
     
     # Relationships
     user: User = Relationship()
     channel: Channel = Relationship()
+    details: Optional["ProjectDetail"] = Relationship(back_populates="idea")
 
     __tablename__ = "ideas"
 

@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
-from sqlmodel import Field, SQLModel
+from typing import List
+from sqlmodel import Field, Relationship, SQLModel
 from pydantic import EmailStr
 
 
@@ -16,6 +17,8 @@ class User(UserBase, table=True):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), 
                               sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
     
+    channels_link: List["ChannelUser"] = Relationship(back_populates="user")
+
     __tablename__ = "users"
 
     def to_dict(self):

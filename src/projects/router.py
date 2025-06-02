@@ -1,18 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import File
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from typing import List, Optional
 from sqlmodel import Session
+from datetime import date
+
 from src.db import get_session
-from src.projects.models import ProjectDetail, ProjectDetailCreate, ProjectDetailUpdate
+from src.projects.models import ProjectDetail, ProjectDetailCreate, ProjectDetailUpdate, ProjectFile
 from src.projects.utils import (
     get_project_with_validation,
     filter_projects,
     mark_project_complete,
     validate_user_channel_access
 )
+from src.projects.s3_utils import generate_presigned_url, upload_to_s3
 from src.auth.utils import get_current_user
 from src.users.models import User
 from src.ideas.models import Idea
-from datetime import date
 
 router = APIRouter()
 
@@ -96,3 +99,45 @@ def complete_project(
     project = get_project_with_validation(project_details_id, current_user.id, session)
     mark_project_complete(project, session)
     return {"message": "Project marked as complete"}
+
+@router.post("/{project_id}/upload", status_code=201)
+async def upload_project_file(
+    project_id: int,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    project = get_project_with_validation(project_id, current_user.id, session)
+
+    allowed_types = ["image/png", "image/jpeg", "application/pdf", "video/mp4"]
+    if file.content_type not in allowed_types:
+        raise HTTPException(status_code=400, detail="File type not allowed")
+
+    s3_key = upload_to_s3(file, project_id)
+
+    db_file = ProjectFile(
+        file_name=file.filename,
+        file_path=s3_key,  # Guardamos solo el S3 key
+        project_id=project_id
+    )
+    session.add(db_file)
+    session.commit()
+    session.refresh(db_file)
+
+    return {"message": "File uploaded", "file_id": db_file.id}
+
+@router.get("/{project_id}/files/{file_id}/url")
+def get_file_url(
+    project_id: int,
+    file_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    project = get_project_with_validation(project_id, current_user.id, session)
+    
+    db_file = session.get(ProjectFile, file_id)
+    if not db_file or db_file.project_id != project.id:
+        raise HTTPException(status_code=404, detail="File not found or not in this project")
+
+    url = generate_presigned_url(db_file.file_path)
+    return {"url": url}

@@ -8,7 +8,7 @@ class TagBase(SQLModel):
 
 class Tag(TagBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
-    channel_id: int = Field(foreign_key="channel.id")
+    channel_id: int = Field(foreign_key="channels.id")
     
     projects: List["ProjectTag"] = Relationship(back_populates="tag")
 
@@ -20,10 +20,12 @@ class TagCreate(TagBase):
 class TagUpdate(SQLModel):
     name: Optional[str] = None
     color_code: Optional[str] = None
+
 class ProjectTag(SQLModel, table=True):
     __tablename__ = "project_details_tags"
 
     project_detail_id: int = Field(foreign_key="project_details.id", primary_key=True)
-    tag_id: int = Field(foreign_key="tag.id", primary_key=True)
+    tag_id: int = Field(foreign_key="tags.id", primary_key=True)
     
     tag: Tag = Relationship(back_populates="projects")
+    project: "ProjectDetail" = Relationship(back_populates="tags")

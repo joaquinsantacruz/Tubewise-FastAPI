@@ -3,8 +3,6 @@ from enum import IntEnum
 from typing import Optional
 from sqlmodel import Field, SQLModel, Relationship
 
-from src.projects.models import ProjectDetail
-
 class TaskStatus(IntEnum):
     PENDING = 0
     IN_PROGRESS = 1
@@ -18,9 +16,9 @@ class TaskBase(SQLModel):
 
 class Task(TaskBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
-    project_id: int = Field(foreign_key="projectdetail.id")
+    project_id: int = Field(foreign_key="project_details.id")
 
-    project: "ProjectDetail" = Relationship(back_populates="steps")
+    project: "ProjectDetail" = Relationship(back_populates="tasks")
 
     __tablename__ = "tasks"
 

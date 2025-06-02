@@ -1,12 +1,9 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Optional, List
+from venv import create
 from sqlmodel import Field, SQLModel, Relationship
 from enum import IntEnum
 import sqlalchemy as sa
-
-from src.tags.models import ProjectTag
-from src.ideas.models import Idea
-from src.tasks.models import Task
 
 class ProjectStatus(IntEnum):
     PENDING = 0
@@ -24,9 +21,13 @@ class ProjectBase(SQLModel):
 
 class ProjectDetail(ProjectBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
-    idea_id: int = Field(foreign_key="project.idea_id", unique=True, index=True)
+    idea_id: int = Field(foreign_key="ideas.id", unique=True, index=True)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), 
+                              sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
 
-    idea: "Idea" = Relationship(back_populates="project")
+
+    idea: "Idea" = Relationship(back_populates="details")
     tasks: List["Task"] = Relationship(back_populates="project")
     files: List["ProjectFile"] = Relationship(back_populates="project")
     tags: List["ProjectTag"] = Relationship(back_populates="project")
@@ -55,6 +56,8 @@ class ProjectFile(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     file_name: str = Field(index=True, max_length=60)
     file_path: str = Field(max_length=255)
-    project_id: int = Field(foreign_key="project.id")
+    project_id: int = Field(foreign_key="project_details.id")
 
     project: ProjectDetail = Relationship(back_populates="files")
+
+    __tablename__ = "project_files"

@@ -5,6 +5,7 @@ Revises: aabb30371510
 Create Date: 2025-05-30 13:31:14.064310
 
 """
+from datetime import datetime, timezone
 from typing import Sequence, Union
 
 from alembic import op
@@ -26,13 +27,11 @@ def upgrade() -> None:
         sa.Column('user_id', sa.Integer, sa.ForeignKey('users.id'), nullable=False, index=True),
         sa.Column('channel_id', sa.Integer, sa.ForeignKey('channels.id'), nullable=False, index=True),
         sa.Column('creator', sa.Boolean, nullable=False, server_default=sa.text("false")),
-        sa.Column('joined_at', sa.DateTime(timezone=True), nullable=False),
+        sa.Column('joined_at', sa.DateTime(timezone=True), nullable=False, default=datetime.now(timezone.utc)),
         sa.UniqueConstraint('user_id', 'channel_id', name='uq_channel_users_user_channel')
     )
 
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.drop_index('ix_channeluser_channel_id', table_name='channel_users')
-    op.drop_index('ix_channeluser_user_id', table_name='channel_users')
     op.drop_table('channel_users')
