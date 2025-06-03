@@ -103,7 +103,7 @@ def complete_project(
     mark_project_complete(project, session)
     return project
 
-@router.post("/{project_id}/upload", status_code=201)
+@router.post("/{project_details_id}/upload", status_code=201)
 async def upload_project_file(
     project_id: int,
     file: UploadFile = File(...),
@@ -129,7 +129,7 @@ async def upload_project_file(
 
     return {"message": "File uploaded", "file_id": db_file.id}
 
-@router.get("/{project_id}/files/{file_id}/url")
+@router.get("/{project_details_id}/files/{file_id}/url")
 def get_file_url(
     project_id: int,
     file_id: int,
