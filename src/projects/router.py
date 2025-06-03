@@ -105,23 +105,23 @@ def complete_project(
 
 @router.post("/{project_details_id}/upload", status_code=201)
 async def upload_project_file(
-    project_id: int,
+    project_details_id: int,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    project = get_project_with_validation(project_id, current_user.id, session)
+    project = get_project_with_validation(project_details_id, current_user.id, session)
 
     allowed_types = ["image/png", "image/jpeg", "application/pdf", "video/mp4"]
     if file.content_type not in allowed_types:
         raise HTTPException(status_code=400, detail="File type not allowed")
 
-    s3_key = upload_to_s3(file, project_id)
+    s3_key = upload_to_s3(file, project_details_id)
 
     db_file = ProjectFile(
         file_name=file.filename,
         file_path=s3_key,  # Guardamos solo el S3 key
-        project_id=project_id
+        project_id=project_details_id
     )
     session.add(db_file)
     session.commit()
@@ -131,12 +131,12 @@ async def upload_project_file(
 
 @router.get("/{project_details_id}/files/{file_id}/url")
 def get_file_url(
-    project_id: int,
+    project_details_id: int,
     file_id: int,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    project = get_project_with_validation(project_id, current_user.id, session)
+    project = get_project_with_validation(project_details_id, current_user.id, session)
     
     db_file = session.get(ProjectFile, file_id)
     if not db_file or db_file.project_id != project.id:
