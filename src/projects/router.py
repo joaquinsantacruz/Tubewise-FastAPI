@@ -19,7 +19,7 @@ from src.ideas.models import Idea
 
 router = APIRouter()
 
-@router.post("/", response_model=ProjectDetail, status_code=status.HTTP_201_CREATED)
+@router.post("/", status_code=status.HTTP_201_CREATED, response_model=ProjectDetail)
 def create_project(
     project_details: ProjectDetailCreate,
     current_user: User = Depends(get_current_user),
@@ -42,7 +42,7 @@ def create_project(
     
     return db_project_details
 
-@router.get("/", response_model=List[ProjectDetail])
+@router.get("/", status_code=status.HTTP_200_OK, response_model=List[ProjectDetail])
 def list_projects(
     phase: Optional[str] = None,
     tag: Optional[int] = None,
@@ -54,7 +54,7 @@ def list_projects(
 ):
     return filter_projects(session, current_user.id, phase, tag, owner_id, category_id, publish_date)
 
-@router.get("/{project_details_id}", response_model=ProjectDetail)
+@router.get("/{project_details_id}", status_code=status.HTTP_200_OK, response_model=ProjectDetail)
 def get_project(
     project_details_id: int, 
     current_user: User = Depends(get_current_user), 
@@ -62,7 +62,7 @@ def get_project(
 ):
     return get_project_with_validation(project_details_id, current_user.id, session)
 
-@router.put("/{project_details_id}", response_model=ProjectDetail)
+@router.put("/{project_details_id}", status_code=status.HTTP_200_OK, response_model=ProjectDetail)
 def update_project(
     project_details_id: int, 
     project_update: ProjectDetailUpdate, 
@@ -79,18 +79,21 @@ def update_project(
     session.refresh(db_project)
     return db_project
 
-@router.delete("/{project_details_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{project_details_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 def delete_project(
     project_details_id: int, 
     current_user: User = Depends(get_current_user), 
     session: Session = Depends(get_session)
 ):
     project = get_project_with_validation(project_details_id, current_user.id, session)
+    idea = session.get(Idea, project.idea_id)
     session.delete(project)
+    if idea:
+        session.delete(idea)
     session.commit()
     return None
 
-@router.post("/{project_details_id}/complete", status_code=status.HTTP_200_OK)
+@router.post("/{project_details_id}/complete", status_code=status.HTTP_200_OK, response_model=ProjectDetail)
 def complete_project(
     project_details_id: int, 
     current_user: User = Depends(get_current_user), 
@@ -98,7 +101,7 @@ def complete_project(
 ):
     project = get_project_with_validation(project_details_id, current_user.id, session)
     mark_project_complete(project, session)
-    return {"message": "Project marked as complete"}
+    return project
 
 @router.post("/{project_id}/upload", status_code=201)
 async def upload_project_file(

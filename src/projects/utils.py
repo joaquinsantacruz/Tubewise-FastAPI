@@ -1,7 +1,7 @@
 from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from typing import Optional, List
-from src.projects.models import ProjectDetail
+from src.projects.models import ProjectDetail, ProjectStatus
 from src.tags.models import ProjectTag
 from src.channels.models import ChannelUser
 from src.ideas.models import Idea
@@ -148,8 +148,7 @@ def filter_projects(
     return result
 
 def mark_project_complete(project: ProjectDetail, session: Session):
-    # Aquí deberías actualizar el estado del proyecto (ejemplo: status = 'complete')
-    # project.status = 'complete'
+    project.status = ProjectStatus.COMPLETED
     session.add(project)
     session.commit()
     return project
