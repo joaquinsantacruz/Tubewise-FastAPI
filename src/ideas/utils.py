@@ -96,7 +96,7 @@ def get_ideas_for_channel(channel_id: int, user_id: int, session: Session) -> li
     validate_user_channel_access(user_id, channel_id, session)
     
     # Get all ideas for the channel
-    statement = select(Idea).where(Idea.channel_id == channel_id).order_by(Idea.created_at.desc())
+    statement = select(Idea).where(Idea.channel_id == channel_id, Idea.project == False).order_by(Idea.created_at.desc())
     ideas = session.exec(statement).all()
     
     return list(ideas)
