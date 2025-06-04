@@ -50,6 +50,7 @@ class Channel(ChannelBase, table=True):
     
     # Relationships
     users_link: List[ChannelUser] = Relationship(back_populates="channel")
+    categories: List["Category"] = Relationship(back_populates="channel")
 
     __tablename__ = "channels"
 

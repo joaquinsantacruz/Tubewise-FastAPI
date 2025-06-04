@@ -24,8 +24,6 @@ def upgrade() -> None:
         'project_details_tags',
         sa.Column('project_detail_id', sa.Integer, sa.ForeignKey('project_details.id'), primary_key=True),
         sa.Column('tag_id', sa.Integer, sa.ForeignKey('tags.id'), primary_key=True),
-        sa.ForeignKeyConstraint(['project_detail_id'], ['project_details.id'], name='fk_project_detail_id'),
-        sa.ForeignKeyConstraint(['tag_id'], ['tags.id'], name='fk_tag_id'),
         sa.PrimaryKeyConstraint('project_detail_id', 'tag_id', name='pk_project_details_tags')
     )
 

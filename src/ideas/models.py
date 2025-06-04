@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Optional
+from typing import List, Optional
 import sqlalchemy as sa
 from sqlmodel import Field, SQLModel, Relationship
+from src.categories.models import IdeaCategories
 from src.users.models import User
 from src.channels.models import Channel
 
@@ -39,6 +40,7 @@ class Idea(IdeaBase, table=True):
     user: User = Relationship()
     channel: Channel = Relationship()
     details: Optional["ProjectDetail"] = Relationship(back_populates="idea")
+    categories: List["Category"] = Relationship(back_populates="ideas", link_model=IdeaCategories)
 
     __tablename__ = "ideas"
 

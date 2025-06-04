@@ -101,6 +101,7 @@ def complete_project(
 ):
     project = get_project_with_validation(project_details_id, current_user.id, session)
     mark_project_complete(project, session)
+    session.refresh(project)
     return project
 
 @router.post("/{project_details_id}/upload", status_code=201)
@@ -120,7 +121,7 @@ async def upload_project_file(
 
     db_file = ProjectFile(
         file_name=file.filename,
-        file_path=s3_key,  # Guardamos solo el S3 key
+        file_path=s3_key,
         project_id=project_details_id
     )
     session.add(db_file)

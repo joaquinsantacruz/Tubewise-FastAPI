@@ -5,6 +5,7 @@ from sqlmodel import Field, SQLModel, Relationship
 from enum import IntEnum
 import sqlalchemy as sa
 
+
 class ProjectStatus(IntEnum):
     PENDING = 0
     IN_PROGRESS = 1
@@ -25,12 +26,11 @@ class ProjectDetail(ProjectBase, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), 
                               sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
-
-
     idea: "Idea" = Relationship(back_populates="details")
     tasks: List["Task"] = Relationship(back_populates="project")
     files: List["ProjectFile"] = Relationship(back_populates="project")
     tags: List["ProjectTag"] = Relationship(back_populates="project")
+    steps: List["ProjectDetailStep"] = Relationship(back_populates="project")
 
     __tablename__ = "project_details"
 

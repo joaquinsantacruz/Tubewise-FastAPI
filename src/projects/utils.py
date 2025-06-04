@@ -1,12 +1,15 @@
 from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from typing import Optional, List
+from src.categories.models import IdeaCategories
 from src.projects.models import ProjectDetail, ProjectStatus
 from src.tags.models import ProjectTag
 from src.channels.models import ChannelUser
 from src.ideas.models import Idea
 from datetime import date
-# from src.ideas.models import IdeaCategoryLink
+
+from src.steps.models import Step, ProjectDetailStep, StepStatus
+
 
 def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:
     """
@@ -86,7 +89,7 @@ def filter_projects(
     Args:
         session: Database session
         user_id: The ID of the user requesting the projects
-        phase: Optional phase filter (0, 1, or 2)
+        phase: Optional phase filter (step name to match)
         tag: Optional tag ID to filter projects by
         owner_id: Optional owner ID to filter projects by
         category_id: Optional category ID to filter projects by
@@ -99,7 +102,6 @@ def filter_projects(
         HTTPException: If user doesn't have access to the channel of the projects
     """
 
-
     query = select(ProjectDetail)
     
     if owner_id:
@@ -111,33 +113,33 @@ def filter_projects(
     if tag:
         query = query.join(ProjectTag, ProjectTag.project_id == ProjectDetail.id).where(ProjectTag.tag_id == tag)
     
-    # if category_id:
-    #     idea_ids = [row.idea_id for row in session.exec(select(IdeaCategoryLink.idea_id).where(IdeaCategoryLink.category_id == category_id)).all()]
-    #     if idea_ids:
-    #         query = query.where(ProjectDetail.idea_id.in_(idea_ids))
-    #     else:
-    #         return []
+    if category_id:
+        idea_ids = [row.idea_id for row in session.exec(select(IdeaCategories.idea_id).where(IdeaCategories.category_id == category_id)).all()]
+        if idea_ids:
+            query = query.where(ProjectDetail.idea_id.in_(idea_ids))
+        else:
+            return []
     
-    # if phase is not None:
-    #     filtered_projects = []
-    #     for project in session.exec(query).all():
-    #         steps = session.exec(select(Step).where(Step.project_id == project.id)).all()
-    #         if not steps:
-    #             continue
-    #         if phase == 0:
-    #             if all(step.status == 0 for step in steps):
-    #                 filtered_projects.append(project)
-    #         elif phase == 1:
-    #             if any(step.status == 1 for step in steps):
-    #                 filtered_projects.append(project)
-    #         elif phase == 2:
-    #             if all(step.status == 2 for step in steps):
-    #                 filtered_projects.append(project)
-    #     projects = filtered_projects
-    # else:
-    #     projects = session.exec(query).all()
-
     projects = session.exec(query).all()
+    if not projects:
+        return []
+
+    if phase:
+        filtered_projects = []
+        for project in projects:
+            project_steps = session.exec(
+                select(ProjectDetailStep)
+                .join(Step, ProjectDetailStep.step_id == Step.id)
+                .where(
+                    ProjectDetailStep.project_detail_id == project.id,
+                    Step.name == phase,
+                    ProjectDetailStep.status == StepStatus.IN_PROGRESS
+                )
+            ).all()
+            
+            if project_steps:
+                filtered_projects.append(project)
+        projects = filtered_projects
     
     result = []
     for project in projects:
