@@ -63,8 +63,6 @@ async def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        print("SECRET_KEY:", os.getenv("SECRET_KEY"))
-        print("ALGORITHM:", os.getenv("ALGORITHM"))
         payload = jwt.decode(token, os.getenv("SECRET_KEY"), algorithms=[os.getenv("ALGORITHM")])
         username = payload.get("sub")
         if username is None:

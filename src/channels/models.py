@@ -23,7 +23,7 @@ class ChannelUserCreate(SQLModel):
     """Schema to add a user to a channel"""
     user_id: int
     channel_id: int
-    role: bool = False
+    creator: bool = False
 
 
 class ChannelUserPublic(SQLModel):
@@ -57,7 +57,7 @@ class Channel(ChannelBase, table=True):
 
 class ChannelCreate(ChannelBase):
     """Schema for creating a channel"""
-    pass
+
 
 
 class ChannelUpdate(SQLModel):
