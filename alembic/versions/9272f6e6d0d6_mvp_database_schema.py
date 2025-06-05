@@ -19,12 +19,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Upgrade schema."""
-    from alembic import op
-import sqlalchemy as sa
-
-
-def upgrade() -> None:
     # ---------- USERS & WORKSPACES ----------
     op.create_table(
         'users',
