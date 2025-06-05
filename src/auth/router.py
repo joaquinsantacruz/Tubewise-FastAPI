@@ -1,6 +1,7 @@
 import pprint
 import re
-from fastapi import APIRouter, Depends, HTTPException, status, Body, BackgroundTasks
+import jwt
+from fastapi import APIRouter, Depends, Header, HTTPException, status, Body, BackgroundTasks
 from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
@@ -26,6 +27,54 @@ logger = logging.getLogger(__name__)
 load_dotenv()
 
 router = APIRouter()
+
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = os.getenv("ALGORITHM")
+
+
+@router.get("/check-session", status_code=status.HTTP_200_OK)
+def check_session(
+    authorization: str = Header(..., alias="Authorization"),
+    session: Session = Depends(get_session)
+):
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authorization header")
+    
+    token = authorization.split(" ")[1]
+    
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        email = payload.get("sub")
+        exp = payload.get("exp")
+
+        
+        if exp and datetime.now(timezone.utc).timestamp() > exp:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired")
+
+        if not email:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload")
+        
+     
+        user_statement = select(User).where(User.email == email)
+        user = session.exec(user_statement).first()
+
+        if user:
+            user_data = {
+                "id": user.id,
+                "name": user.name,
+                "email": user.email,
+            }
+            return {
+                "access_token": token,
+                "user": user_data
+            }
+        
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+    
+    return False
 
 @router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
 def register(user: UserCreate, session: Session = Depends(get_session)):
@@ -90,6 +139,15 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
             data={"sub": user.email},
             expires_delta=access_token_expires
         )
+
+        if access_token:
+            new_token = Token(
+                user_id=user.id,
+                access_token=access_token
+                )
+            session.add(new_token)
+            session.commit()
+
         return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
     except HTTPException:
         raise
@@ -404,3 +462,5 @@ def reset_password(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error processing request"
         )
+    
+    

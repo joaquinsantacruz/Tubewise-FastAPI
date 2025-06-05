@@ -1,63 +1,94 @@
-from datetime import date, datetime, timezone
-from typing import Optional, List
-from venv import create
+from datetime import datetime, timezone, date
+from enum import Enum
+from typing import Optional
 from sqlmodel import Field, SQLModel, Relationship
-from enum import IntEnum
-import sqlalchemy as sa
 
 
-class ProjectStatus(IntEnum):
-    PENDING = 0
-    IN_PROGRESS = 1
-    COMPLETED = 2
+class ProjectStatusEnum(str, Enum):
+    """Enum for project status"""
+    PENDING = "pending"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+
+
+class ProjectStatusBase(SQLModel):
+    """Base model for project statuses"""
+    name: ProjectStatusEnum
+
+
+class ProjectStatus(ProjectStatusBase, table=True):
+    """Model for project statuses"""
+    __tablename__ = "project_statuses"
+    
+    id: Optional[int] = Field(default=None, primary_key=True)
+
 
 class ProjectBase(SQLModel):
-    publish_date: Optional[date] = Field(default=None, nullable=True)
-    reschedulable: bool = Field(default=True)
-    steps_amount: int = Field(default=0)
-    status: ProjectStatus = Field(
-        default=ProjectStatus.PENDING,
-        sa_column=sa.Column(sa.Integer, nullable=False)
-    )
+    """Base model for projects"""
+    publish_date: Optional[date] = None
 
-class ProjectDetail(ProjectBase, table=True):
+
+class Project(ProjectBase, table=True):
+    """Model for projects"""
+    __tablename__ = "projects"
+        
     id: Optional[int] = Field(default=None, primary_key=True)
-    idea_id: int = Field(foreign_key="ideas.id", unique=True, index=True)
+    idea_id: int = Field(foreign_key="ideas.id", index=True)
+    channel_id: int = Field(foreign_key="workspace_channels.id", index=True)
+    created_by: int = Field(foreign_key="users.id", index=True)
+    status_id: int = Field(foreign_key="project_statuses.id", index=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), 
-                              sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
-    idea: "Idea" = Relationship(back_populates="details")
-    tasks: List["Task"] = Relationship(back_populates="project")
-    files: List["ProjectFile"] = Relationship(back_populates="project")
-    tags: List["ProjectTag"] = Relationship(back_populates="project")
-    steps: List["ProjectDetailStep"] = Relationship(back_populates="project")
+    
+    # Relationships
+    idea: "Idea" = Relationship()
+    channel: "WorkspaceChannel" = Relationship()
+    creator: "User" = Relationship()
+    status: ProjectStatus = Relationship()
+    tasks: list["Task"] = Relationship(back_populates="project")
 
-    __tablename__ = "project_details"
 
-class ProjectDetailCreate(ProjectBase):
+# Request/Response models
+class ProjectStatusCreate(ProjectStatusBase):
+    """Schema for creating a new project status"""
+    pass
+
+
+class ProjectStatusUpdate(SQLModel):
+    """Schema for updating a project status"""
+    name: Optional[ProjectStatusEnum] = None
+
+
+class ProjectStatusPublic(ProjectStatusBase):
+    """Public schema for project statuses"""
+    id: int
+
+
+class ProjectCreate(ProjectBase):
+    """Schema for creating a new project"""
     idea_id: int
-    publish_date: Optional[date] = None
-    reschedulable: bool = True
-    steps_amount: int = 0
+    channel_id: int
+    status_id: int
 
-class ProjectDetailUpdate(ProjectBase):
-    publish_date: Optional[date] = None
-    reschedulable: Optional[bool] = None
-    steps_amount: Optional[int] = None
 
-class ProjectDetailPublic(ProjectBase):
+class ProjectUpdate(SQLModel):
+    """Schema for updating a project"""
+    publish_date: Optional[date] = None
+    status_id: Optional[int] = None
+
+
+class ProjectPublic(ProjectBase):
+    """Public schema for projects"""
     id: int
     idea_id: int
-    publish_date: Optional[date] = None
-    reschedulable: bool = True
-    steps_amount: int = 0
+    channel_id: int
+    created_by: int
+    status_id: int
+    created_at: datetime
 
-class ProjectFile(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
-    file_name: str = Field(index=True, max_length=60)
-    file_path: str = Field(max_length=255)
-    project_id: int = Field(foreign_key="project_details.id")
 
-    project: ProjectDetail = Relationship(back_populates="files")
-
-    __tablename__ = "project_files"
+class ProjectWithDetails(ProjectPublic):
+    """Extended project schema with related details"""
+    idea_title: str
+    channel_name: str
+    creator_name: str
+    status_name: str

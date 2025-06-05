@@ -1,10 +1,7 @@
-# filepath: c:\xampp\htdocs\Tubewise-fastapi\tubewise-backend\services\main-backend\src\ideas\utils.py
 from sqlmodel import Session, select
 from fastapi import HTTPException, status
-from typing import Optional
 from src.ideas.models import Idea
-from src.channels.models import ChannelUser
-from src.db import get_session
+from src.workspaceChannels.models import ChannelUser
 
 
 def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:

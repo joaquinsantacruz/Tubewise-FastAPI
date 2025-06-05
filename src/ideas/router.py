@@ -1,4 +1,3 @@
-# filepath: c:\xampp\htdocs\Tubewise-fastapi\tubewise-backend\services\main-backend\src\ideas\router.py
 from fastapi import APIRouter, Depends, status
 from sqlmodel import Session
 from typing import List
