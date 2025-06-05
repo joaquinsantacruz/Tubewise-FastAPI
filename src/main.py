@@ -5,7 +5,6 @@ from src.users.router import router as users_router
 from src.auth.router import router as auth_router
 from src.workspaceChannels.router import router as channels_router
 from src.projects.router import router as projects_router
-from src.tags.router import router as tags_router
 from src.ideas.router import router as ideas_router
 # from src.db import init_db
 import os
@@ -41,7 +40,6 @@ app.include_router(users_router, prefix="/users", tags=["users"])
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
 app.include_router(channels_router, prefix="/channels", tags=["channels"])
 app.include_router(projects_router, prefix="/projects", tags=["projects"])
-app.include_router(tags_router, prefix="/tags", tags=["tags"])
 app.include_router(ideas_router, prefix="/ideas", tags=["ideas"])
 
 @app.get("/")

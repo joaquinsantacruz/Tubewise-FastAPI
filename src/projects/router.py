@@ -5,23 +5,23 @@ from sqlmodel import Session
 from datetime import date
 
 from src.db import get_session
-from src.projects.models import ProjectDetail, ProjectDetailCreate, ProjectDetailUpdate, ProjectFile
+from src.projects.models import Project, ProjectCreate, ProjectUpdate, ProjectPublic, ProjectWithDetails
 from src.projects.utils import (
     get_project_with_validation,
     filter_projects,
     mark_project_complete,
-    validate_user_channel_access
+    validate_user_channel_access,
+    project_to_details_response
 )
-from src.projects.s3_utils import generate_presigned_url, upload_to_s3
 from src.auth.utils import get_current_user
 from src.users.models import User
 from src.ideas.models import Idea
 
 router = APIRouter()
 
-@router.post("/", status_code=status.HTTP_201_CREATED, response_model=ProjectDetail)
+@router.post("/", status_code=status.HTTP_201_CREATED, response_model=ProjectPublic)
 def create_project(
-    project_details: ProjectDetailCreate,
+    project_details: ProjectCreate,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
@@ -35,37 +35,42 @@ def create_project(
         raise HTTPException(status_code=404, detail="Idea not found")
     validate_user_channel_access(current_user.id, idea.channel_id, session)
     
-    db_project_details = ProjectDetail.model_validate(project_details)
+    # Create project with created_by field set to current user
+    project_data = project_details.model_dump()
+    project_data["created_by"] = current_user.id
+    
+    db_project_details = Project.model_validate(project_data)
     session.add(db_project_details)
     session.commit()
     session.refresh(db_project_details)
     
     return db_project_details
 
-@router.get("/", status_code=status.HTTP_200_OK, response_model=List[ProjectDetail])
+@router.get("/", status_code=status.HTTP_200_OK)
 def list_projects(
     phase: Optional[str] = None,
-    tag: Optional[int] = None,
     owner_id: Optional[int] = None,
     category_id: Optional[int] = None,
     publish_date: Optional[date] = None,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    return filter_projects(session, current_user.id, phase, tag, owner_id, category_id, publish_date)
+    projects = filter_projects(session, current_user.id, phase, owner_id, category_id, publish_date)
+    return [project_to_details_response(project) for project in projects]
 
-@router.get("/{project_details_id}", status_code=status.HTTP_200_OK, response_model=ProjectDetail)
+@router.get("/{project_details_id}", status_code=status.HTTP_200_OK)
 def get_project(
     project_details_id: int, 
     current_user: User = Depends(get_current_user), 
     session: Session = Depends(get_session)
 ):
-    return get_project_with_validation(project_details_id, current_user.id, session)
+    project = get_project_with_validation(project_details_id, current_user.id, session)
+    return project_to_details_response(project)
 
-@router.put("/{project_details_id}", status_code=status.HTTP_200_OK, response_model=ProjectDetail)
+@router.put("/{project_details_id}", status_code=status.HTTP_200_OK, response_model=ProjectPublic)
 def update_project(
     project_details_id: int, 
-    project_update: ProjectDetailUpdate, 
+    project_update: ProjectUpdate, 
     current_user: User = Depends(get_current_user), 
     session: Session = Depends(get_session)
 ):
@@ -93,7 +98,7 @@ def delete_project(
     session.commit()
     return None
 
-@router.post("/{project_details_id}/complete", status_code=status.HTTP_200_OK, response_model=ProjectDetail)
+@router.post("/{project_details_id}/complete", status_code=status.HTTP_200_OK, response_model=ProjectPublic)
 def complete_project(
     project_details_id: int, 
     current_user: User = Depends(get_current_user), 
@@ -103,45 +108,3 @@ def complete_project(
     mark_project_complete(project, session)
     session.refresh(project)
     return project
-
-@router.post("/{project_details_id}/upload", status_code=201)
-async def upload_project_file(
-    project_details_id: int,
-    file: UploadFile = File(...),
-    current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_session)
-):
-    project = get_project_with_validation(project_details_id, current_user.id, session)
-
-    allowed_types = ["image/png", "image/jpeg", "application/pdf", "video/mp4"]
-    if file.content_type not in allowed_types:
-        raise HTTPException(status_code=400, detail="File type not allowed")
-
-    s3_key = upload_to_s3(file, project_details_id)
-
-    db_file = ProjectFile(
-        file_name=file.filename,
-        file_path=s3_key,
-        project_id=project_details_id
-    )
-    session.add(db_file)
-    session.commit()
-    session.refresh(db_file)
-
-    return {"message": "File uploaded", "file_id": db_file.id}
-
-@router.get("/{project_details_id}/files/{file_id}/url")
-def get_file_url(
-    project_details_id: int,
-    file_id: int,
-    current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_session)
-):
-    project = get_project_with_validation(project_details_id, current_user.id, session)
-    
-    db_file = session.get(ProjectFile, file_id)
-    if not db_file or db_file.project_id != project.id:
-        raise HTTPException(status_code=404, detail="File not found or not in this project")
-
-    url = generate_presigned_url(db_file.file_path)
-    return {"url": url}

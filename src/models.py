@@ -1,0 +1,65 @@
+# Import all models to ensure they are registered with SQLModel
+from src.users.models import User, UserCreate, UserUpdate, UserPublic, UserLogin
+from src.workspaces.models import (
+    Workspace, WorkspaceCreate, WorkspaceUpdate, WorkspacePublic, WorkspaceWithDetails
+)
+from src.workspaceChannels.models import (
+    WorkspaceChannel, WorkspaceChannelCreate, WorkspaceChannelUpdate, 
+    WorkspaceChannelPublic, WorkspaceChannelWithDetails,
+    ChannelUser, ChannelUserCreate, ChannelUserUpdate, ChannelUserPublic
+)
+from src.roles.models import Role, RoleCreate, RoleUpdate, RolePublic
+from src.priorities.models import Priority, PriorityCreate, PriorityUpdate, PriorityPublic
+from src.categories.models import (
+    Category, CategoryCreate, CategoryUpdate, CategoryPublic, CategoryWithDetails,
+    IdeaCategory, IdeaCategoryCreate, IdeaCategoryPublic
+)
+from src.ideas.models import (
+    Idea, IdeaCreate, IdeaUpdate, IdeaPublic, IdeaWithDetails, ProjectConversionRequest
+)
+from src.projects.models import (
+    Project, ProjectCreate, ProjectUpdate, ProjectPublic, ProjectWithDetails,
+    ProjectStatus, ProjectStatusCreate, ProjectStatusUpdate, ProjectStatusPublic
+)
+from src.tasks.models import (
+    Task, TaskCreate, TaskUpdate, TaskPublic, TaskWithDetails,
+    TaskStatus, TaskStatusCreate, TaskStatusUpdate, TaskStatusPublic,
+    TaskAttachment, TaskAttachmentCreate, TaskAttachmentUpdate, TaskAttachmentPublic,
+    TaskNote, TaskNoteCreate, TaskNoteUpdate, TaskNotePublic
+)
+
+__all__ = [
+    # Users
+    "User", "UserCreate", "UserUpdate", "UserPublic", "UserLogin",
+    
+    # Workspaces
+    "Workspace", "WorkspaceCreate", "WorkspaceUpdate", "WorkspacePublic", "WorkspaceWithDetails",
+    
+    # Channels
+    "WorkspaceChannel", "WorkspaceChannelCreate", "WorkspaceChannelUpdate", 
+    "WorkspaceChannelPublic", "WorkspaceChannelWithDetails",
+    "ChannelUser", "ChannelUserCreate", "ChannelUserUpdate", "ChannelUserPublic",
+    
+    # Roles
+    "Role", "RoleCreate", "RoleUpdate", "RolePublic",
+    
+    # Priorities
+    "Priority", "PriorityCreate", "PriorityUpdate", "PriorityPublic",
+    
+    # Categories
+    "Category", "CategoryCreate", "CategoryUpdate", "CategoryPublic", "CategoryWithDetails",
+    "IdeaCategory", "IdeaCategoryCreate", "IdeaCategoryPublic",
+    
+    # Ideas
+    "Idea", "IdeaCreate", "IdeaUpdate", "IdeaPublic", "IdeaWithDetails", "ProjectConversionRequest",
+    
+    # Projects
+    "Project", "ProjectCreate", "ProjectUpdate", "ProjectPublic", "ProjectWithDetails",
+    "ProjectStatus", "ProjectStatusCreate", "ProjectStatusUpdate", "ProjectStatusPublic",
+    
+    # Tasks
+    "Task", "TaskCreate", "TaskUpdate", "TaskPublic", "TaskWithDetails",
+    "TaskStatus", "TaskStatusCreate", "TaskStatusUpdate", "TaskStatusPublic",
+    "TaskAttachment", "TaskAttachmentCreate", "TaskAttachmentUpdate", "TaskAttachmentPublic",
+    "TaskNote", "TaskNoteCreate", "TaskNoteUpdate", "TaskNotePublic",
+]
