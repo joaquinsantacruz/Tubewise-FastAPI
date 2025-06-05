@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import List, Optional
 from sqlmodel import Field, SQLModel, Relationship
-
+from src.roles.models import Role
 
 class ChannelUser(SQLModel, table=True):
     """Many-to-many relationship table between channels and users"""
@@ -10,7 +10,7 @@ class ChannelUser(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     channel_id: int = Field(foreign_key="workspace_channels.id", index=True)
     user_id: int = Field(foreign_key="users.id", index=True)
-    role_id: int = Field(foreign_key="roles.id", index=True)
+    role_id: Optional[int] = Field(foreign_key="roles.id")
     joined_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     
     # Relationships
@@ -39,6 +39,7 @@ class WorkspaceChannel(WorkspaceChannelBase, table=True):
     # Relationships
     workspace: "Workspace" = Relationship(back_populates="channels")
     channel_users: List[ChannelUser] = Relationship(back_populates="channel")
+    invites: List["WorkspaceChannelInvite"] = Relationship(back_populates="workspace_channel")
 
 
 # Request/Response models
@@ -86,3 +87,5 @@ class WorkspaceChannelPublic(WorkspaceChannelBase):
 class WorkspaceChannelWithDetails(WorkspaceChannelPublic):
     """Extended workspace channel schema with workspace details"""
     workspace_name: str
+    
+    

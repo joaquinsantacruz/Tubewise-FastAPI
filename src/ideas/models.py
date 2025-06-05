@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 from sqlmodel import Field, SQLModel, Relationship, Text
+from src.priorities.models import Priority
 
 
 class IdeaBase(SQLModel):
