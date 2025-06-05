@@ -7,8 +7,6 @@ from src.workspaceChannels.models import ChannelUser
 from src.ideas.models import Idea
 from datetime import date
 
-# from src.steps.models import Step, ProjectDetailStep, StepStatus  # Commented out - not in MVP schema
-
 
 def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:
     """
@@ -91,7 +89,6 @@ def get_project_with_validation(project_id: int, user_id: int, session: Session)
 def filter_projects(
     session: Session,
     user_id: int,
-    phase: Optional[str] = None,
     owner_id: Optional[int] = None,
     category_id: Optional[int] = None,
     publish_date: Optional[date] = None
@@ -102,7 +99,6 @@ def filter_projects(
     Args:
         session: Database session
         user_id: The ID of the user requesting the projects
-        phase: Optional phase filter (step name to match)
         owner_id: Optional owner ID to filter projects by
         category_id: Optional category ID to filter projects by
         publish_date: Optional publish date to filter projects by
@@ -130,23 +126,6 @@ def filter_projects(
     if not projects:
         return []
     
-    # Note: Phase filtering commented out - steps not in MVP schema
-    # if phase:
-    #     filtered_projects = []
-    #     for project in projects:
-    #         project_steps = session.exec(
-    #             select(ProjectDetailStep)
-    #             .join(Step, ProjectDetailStep.step_id == Step.id)
-    #             .where(
-    #                 ProjectDetailStep.project_detail_id == project.id,
-    #                 Step.name == phase,
-    #                 ProjectDetailStep.status == StepStatus.IN_PROGRESS
-    #             )
-    #         ).all()
-    #         
-    #         if project_steps:
-    #             filtered_projects.append(project)
-    #     projects = filtered_projects
     result = []
     for project in projects:
         from src.workspaceChannels.models import WorkspaceChannel
@@ -154,7 +133,6 @@ def filter_projects(
         
         idea = session.exec(select(Idea).where(Idea.id == project.idea_id)).first()
         if idea and check_user_channel_access(user_id, idea.channel_id, session):
-            # Populate relationships for response
             project.idea = idea
             channel = session.get(WorkspaceChannel, project.channel_id)
             project.channel = channel
@@ -167,13 +145,11 @@ def filter_projects(
 
 def mark_project_complete(project: Project, session: Session):
     """Mark a project as completed by updating its status"""
-    # Get the completed status from the database
     completed_status = session.exec(
         select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.COMPLETED)
     ).first()
     
     if not completed_status:
-        # Create the status if it doesn't exist
         completed_status = ProjectStatus(name=ProjectStatusEnum.COMPLETED)
         session.add(completed_status)
         session.commit()
