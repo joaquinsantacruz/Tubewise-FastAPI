@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 from sqlmodel import Field, SQLModel, Relationship
 
 
@@ -20,8 +20,8 @@ class Workspace(WorkspaceBase, table=True):
     
     # Relationships
     owner: "User" = Relationship(back_populates="owned_workspaces")
-    channels: list["WorkspaceChannel"] = Relationship(back_populates="workspace")
-    categories: list["Category"] = Relationship(back_populates="workspace")
+    channels: List["WorkspaceChannel"] = Relationship(back_populates="workspace")
+    categories: List["Category"] = Relationship(back_populates="workspace")
 
 
 # Request/Response models

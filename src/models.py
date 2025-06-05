@@ -1,4 +1,5 @@
 # Import all models to ensure they are registered with SQLModel
+from src.auth.models import Token, PasswordReset
 from src.users.models import User, UserCreate, UserUpdate, UserPublic, UserLogin
 from src.workspaces.models import (
     Workspace, WorkspaceCreate, WorkspaceUpdate, WorkspacePublic, WorkspaceWithDetails
@@ -29,6 +30,9 @@ from src.tasks.models import (
 )
 
 __all__ = [
+    # Auth
+    "Token", "PasswordReset",
+    
     # Users
     "User", "UserCreate", "UserUpdate", "UserPublic", "UserLogin",
     

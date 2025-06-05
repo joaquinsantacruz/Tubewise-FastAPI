@@ -1,3 +1,4 @@
+from typing import List
 from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from src.ideas.models import Idea
@@ -74,7 +75,7 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
     return idea
 
 
-def get_ideas_for_channel(channel_id: int, user_id: int, session: Session) -> list[Idea]:
+def get_ideas_for_channel(channel_id: int, user_id: int, session: Session) -> List[Idea]:
     """
     Get all ideas for a specific channel with user access validation.
     
@@ -84,7 +85,7 @@ def get_ideas_for_channel(channel_id: int, user_id: int, session: Session) -> li
         session: Database session
         
     Returns:
-        list[Idea]: List of ideas in the channel
+        List[Idea]: List of ideas in the channel
         
     Raises:
         HTTPException: If user doesn't have access to the channel
@@ -96,7 +97,7 @@ def get_ideas_for_channel(channel_id: int, user_id: int, session: Session) -> li
     statement = select(Idea).where(Idea.channel_id == channel_id, Idea.project == False).order_by(Idea.created_at.desc())
     ideas = session.exec(statement).all()
     
-    return list(ideas)
+    return List(ideas)
 
 
 def create_idea_with_validation(

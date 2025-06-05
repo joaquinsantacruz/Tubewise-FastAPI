@@ -10,7 +10,9 @@ from src.ideas.router import router as ideas_router
 import os
 from dotenv import load_dotenv
 from starlette.middleware.sessions import SessionMiddleware
-from src.tasks.models import Task
+
+# Import all models to ensure they are registered with SQLModel
+import src.models
 
 load_dotenv()
 

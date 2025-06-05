@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 from sqlmodel import Field, SQLModel, Relationship, Text
 
 
@@ -23,7 +23,7 @@ class Idea(IdeaBase, table=True):
     priority: "Priority" = Relationship()
     channel: "WorkspaceChannel" = Relationship()
     creator: "User" = Relationship()
-    idea_categories: list["IdeaCategory"] = Relationship(back_populates="idea")
+    idea_categories: List["IdeaCategory"] = Relationship(back_populates="idea")
 
 
 # Request/Response models

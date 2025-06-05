@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, date
 from enum import Enum
-from typing import Optional
+from typing import List, Optional
 from sqlmodel import Field, SQLModel, Relationship, Text
 
 
@@ -51,8 +51,8 @@ class Task(TaskBase, table=True):
     creator: "User" = Relationship(sa_relationship_kwargs={"foreign_keys": "[Task.created_by]"})
     priority: "Priority" = Relationship()
     status: TaskStatus = Relationship()
-    attachments: list["TaskAttachment"] = Relationship(back_populates="task")
-    notes: list["TaskNote"] = Relationship(back_populates="task")
+    attachments: List["TaskAttachment"] = Relationship(back_populates="task")
+    notes: List["TaskNote"] = Relationship(back_populates="task")
 
 
 class TaskAttachment(SQLModel, table=True):

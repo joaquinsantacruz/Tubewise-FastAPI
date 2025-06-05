@@ -89,6 +89,7 @@ def get_project_with_validation(project_id: int, user_id: int, session: Session)
 def filter_projects(
     session: Session,
     user_id: int,
+    phase: Optional[str] = None,
     owner_id: Optional[int] = None,
     category_id: Optional[int] = None,
     publish_date: Optional[date] = None
@@ -99,6 +100,7 @@ def filter_projects(
     Args:
         session: Database session
         user_id: The ID of the user requesting the projects
+        phase: Optional phase/status to filter projects by
         owner_id: Optional owner ID to filter projects by
         category_id: Optional category ID to filter projects by
         publish_date: Optional publish date to filter projects by
@@ -108,13 +110,17 @@ def filter_projects(
     
     Raises:
         HTTPException: If user doesn't have access to the channel of the projects
-    """ 
+    """
+    
     query = select(Project)
     if owner_id:
         query = query.where(Project.idea.has(user_id=owner_id))
 
     if publish_date:
         query = query.where(Project.publish_date == publish_date)
+    
+    if phase:
+        query = query.where(Project.status.has(name=phase))
     
     if category_id:
         idea_ids = [row.idea_id for row in session.exec(select(IdeaCategory.idea_id).where(IdeaCategory.category_id == category_id)).all()]
