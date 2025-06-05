@@ -1,73 +1,63 @@
 from datetime import datetime, timezone
-from enum import Enum
 from typing import Optional
-from sqlmodel import Field, SQLModel, Relationship
-from src.users.models import User
-from src.channels.models import Channel
-
-
-class IdeaPriority(int, Enum):
-    """Enum for idea priority levels"""
-    LOW = 0
-    MEDIUM = 1
-    HIGH = 2
+from sqlmodel import Field, SQLModel, Relationship, Text
 
 
 class IdeaBase(SQLModel):
     """Base model for ideas"""
     title: str = Field(min_length=1, max_length=200)
-    priority: IdeaPriority = Field(default=IdeaPriority.LOW)
-    project: bool = Field(default=False)
+    summary: Optional[str] = Field(default=None, sa_column=Text())
 
 
 class Idea(IdeaBase, table=True):
     """Model for ideas"""
-    id: Optional[int] = Field(default=None, primary_key=True)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc),
-                              sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
+    __tablename__ = "ideas"
     
-    # Foreign keys
-    user_id: int = Field(foreign_key="user.id", index=True)
-    channel_id: Optional[int] = Field(default=None, foreign_key="channel.id", index=True)
+    id: Optional[int] = Field(default=None, primary_key=True)
+    priority_id: int = Field(foreign_key="priorities.id", index=True)
+    channel_id: int = Field(foreign_key="workspace_channels.id", index=True)
+    created_by: int = Field(foreign_key="users.id", index=True)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     
     # Relationships
-    user: User = Relationship()
-    channel: Channel = Relationship()
+    priority: "Priority" = Relationship()
+    channel: "WorkspaceChannel" = Relationship()
+    creator: "User" = Relationship()
+    idea_categories: list["IdeaCategory"] = Relationship(back_populates="idea")
 
 
 # Request/Response models
 class IdeaCreate(IdeaBase):
     """Schema for creating a new idea"""
-    channel_id: Optional[int] = None
-    user_id: Optional[int] = None
+    priority_id: int
+    channel_id: int
 
 
 class IdeaUpdate(SQLModel):
     """Schema for updating an idea"""
     title: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    priority: Optional[IdeaPriority] = None
-    project: Optional[bool] = None
+    summary: Optional[str] = None
+    priority_id: Optional[int] = None
     channel_id: Optional[int] = None
 
 
 class IdeaPublic(IdeaBase):
     """Public schema for ideas"""
     id: int
+    priority_id: int
+    channel_id: int
+    created_by: int
     created_at: datetime
-    updated_at: datetime
-    user_id: int
-    channel_id: Optional[int]
 
 
 class IdeaWithDetails(IdeaPublic):
-    """Extended idea schema with user and channel details"""
-    user_name: str
-    channel_name: Optional[str] = None
+    """Extended idea schema with related details"""
+    priority_name: str
+    channel_name: str
+    creator_name: str
 
 
 class ProjectConversionRequest(SQLModel):
     """Schema for converting an idea to a project"""
-    project_name: Optional[str] = None
-    project_description: Optional[str] = None
-    keep_original_idea: bool = Field(default=True)
+    channel_id: int
+    publish_date: Optional[str] = None

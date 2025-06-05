@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from src.users.router import router as users_router
 from src.auth.router import router as auth_router
-from src.channels.router import router as channels_router
+from src.workspaceChannels.router import router as channels_router
 from src.ideas.router import router as ideas_router
 from src.db import init_db
 import os

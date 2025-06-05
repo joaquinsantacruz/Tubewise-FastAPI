@@ -3,23 +3,23 @@ from sqlmodel import Session, select
 from typing import List
 
 from src.auth.utils import get_current_user
-from src.channels.models import Channel, ChannelCreate, ChannelPublic, ChannelUpdate, ChannelUser
+from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, ChannelUser
 from src.db import get_session
 from src.users.models import User
 
 router = APIRouter()
 
 
-@router.get("/{channel_id}", response_model=ChannelPublic, status_code=status.HTTP_200_OK)
+@router.get("/{channel_id}", response_model=WorkspaceChannelPublic, status_code=status.HTTP_200_OK)
 def get_channel(
     channel_id: int,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Get information about a specific channel"""
-    channel = session.get(Channel, channel_id)
+    channel = session.get(WorkspaceChannel, channel_id)
     if not channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
+        raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
     
     query = select(ChannelUser).where(
         (ChannelUser.channel_id == channel_id) & 
@@ -32,18 +32,18 @@ def get_channel(
     return channel
 
 
-@router.patch("/{channel_id}", response_model=ChannelPublic, status_code=status.HTTP_200_OK)
+@router.patch("/{channel_id}", response_model=WorkspaceChannelPublic, status_code=status.HTTP_200_OK)
 def update_channel(
     channel_id: int,
-    channel: ChannelUpdate,
+    channel: WorkspaceChannelUpdate,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Update channel information. Only the creator can update."""
     # Check if the channel exists
-    db_channel = session.get(Channel, channel_id)
+    db_channel = session.get(WorkspaceChannel, channel_id)
     if not db_channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
+        raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
     
     # Check if the user is the creator of the channel
     query = select(ChannelUser).where(
@@ -73,9 +73,9 @@ def delete_channel(
 ):
     """Delete a channel. Only the creator can delete it."""
     # Check if the channel exists
-    db_channel = session.get(Channel, channel_id)
+    db_channel = session.get(WorkspaceChannel, channel_id)
     if not db_channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
+        raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
     
     # Check if the user is the creator of the channel
     query = select(ChannelUser).where(
@@ -112,9 +112,9 @@ def remove_user_from_channel(
     """Remove a user from a channel. A user can remove themselves,
     or a creator can remove other users."""
     # Check if the channel exists
-    db_channel = session.get(Channel, channel_id)
+    db_channel = session.get(WorkspaceChannel, channel_id)
     if not db_channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
+        raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
     
     # Check if the user to be removed exists in the channel
     query = select(ChannelUser).where(
@@ -164,9 +164,9 @@ def get_channel_users(
 ):
     """Get all users of a channel."""
     # Check if the channel exists
-    db_channel = session.get(Channel, channel_id)
+    db_channel = session.get(WorkspaceChannel, channel_id)
     if not db_channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
+        raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
     
     # Check if the user has access to the channel
     query = select(ChannelUser).where(
@@ -191,9 +191,9 @@ def get_channel_users(
     return result
 
 
-@router.post("/", response_model=ChannelPublic, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=WorkspaceChannelPublic, status_code=status.HTTP_201_CREATED)
 def create_channel(
-    channel: ChannelCreate,
+    channel: WorkspaceChannelCreate,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
