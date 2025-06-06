@@ -44,7 +44,6 @@ class WorkspaceChannelInvitePublic(SQLModel):
     id: int
     user_invited_email: str
     workspace_channel_id: int
-    invite_token: str
     status: InviteStatus
     created_at: datetime
     expires_at: datetime

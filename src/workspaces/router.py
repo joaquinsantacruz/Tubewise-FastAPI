@@ -17,6 +17,16 @@ def get_workspace(
         current_user: User = Depends(get_current_user),
         session: Session = Depends(get_session)
 ):
+    """
+    Get information about a specific workspace.
+
+    @route GET /{workspace_id}
+    @param {int} workspace_id - ID of the workspace to retrieve.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {WorkspacePublic} - Workspace information.
+    @throws {404} - If the workspace is not found.
+    """
     workspace = session.get(Workspace, workspace_id)
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace not found")
@@ -30,7 +40,15 @@ def create_workspace(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    
+    """
+    Create a new workspace.
+
+    @route POST /create
+    @param {WorkspaceCreate} new_workspace - Data for creating the workspace.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {WorkspacePublic} - Newly created workspace.
+    """
     workspace = Workspace(
         **new_workspace.model_dump(),  
         owner_id=current_user.id       
@@ -50,6 +68,18 @@ def update_workspace(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
+    """
+    Update an existing workspace. Only the owner can update it.
+
+    @route PATCH /update/{workspace_id}
+    @param {int} workspace_id - ID of the workspace to update.
+    @param {WorkspaceCreate} workspace_data - New data to update the workspace.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {WorkspacePublic} - Updated workspace information.
+    @throws {404} - If the workspace is not found.
+    @throws {403} - If the user is not the owner of the workspace.
+    """
     workspace = session.get(Workspace, workspace_id)
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace not found")
@@ -73,6 +103,17 @@ def delete_workspace(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
+    """
+    Delete a workspace. Only the owner can delete it.
+
+    @route DELETE /delete/{workspace_id}
+    @param {int} workspace_id - ID of the workspace to delete.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {dict} - Success message.
+    @throws {404} - If the workspace is not found.
+    @throws {403} - If the user is not the owner of the workspace.
+    """
     workspace = session.get(Workspace, workspace_id)
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace not found")
