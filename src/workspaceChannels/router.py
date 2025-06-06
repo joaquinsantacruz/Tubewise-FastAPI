@@ -199,15 +199,26 @@ def create_channel(
 ):
     """Create a new channel. The creator is automatically added as a member."""
     
+    channel_data = channel.model_dump()
+
+    db_channel = WorkspaceChannel(
+        workspace_id=channel_data['workspace_id'],
+        channel_name=channel_data['channel_name'],
+    )
+
     # Add the channel to the database
-    session.add(channel)
+    session.add(db_channel)
     session.flush()
     
     # Add the creator as a member of the channel
-    channel_user = ChannelUser(channel_id=channel.id, user_id=current_user.id, creator=True)
+    channel_user = ChannelUser(
+        channel_id=db_channel.id, 
+        user_id=current_user.id, 
+        role_id=1
+    )
     session.add(channel_user)
 
     session.commit()
-    session.refresh(channel)
+    session.refresh(db_channel)
     
-    return channel
+    return db_channel

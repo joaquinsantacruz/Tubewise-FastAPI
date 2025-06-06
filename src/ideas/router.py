@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, status
+from httpx import delete
 from sqlmodel import Session
 from typing import List
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.users.models import User
 from src.ideas.models import (
-    Idea,
     IdeaCreate,
     IdeaUpdate,
     IdeaPublic,
@@ -13,6 +13,7 @@ from src.ideas.models import (
 from src.ideas.utils import (
     create_idea_with_validation,
     get_idea_with_validation,
+    soft_delete_idea,
     update_idea_with_validation,
     convert_idea_to_project,
     get_ideas_for_channel
@@ -32,7 +33,7 @@ def create_idea(
     User must have access to the channel.
     """
     # Extract idea data
-    idea_data = idea.model_dump(exclude={"channel_id", "user_id"})
+    idea_data = idea.model_dump(exclude={"channel_id", "created_by"})
     
     # Create idea with validation
     created_idea = create_idea_with_validation(
@@ -122,11 +123,7 @@ def delete_idea(
     Delete an idea.
     User must have access to the channel containing the idea.
     """
-    # Get the idea with validation
-    idea = get_idea_with_validation(idea_id, current_user.id, session)
     
-    # Delete the idea
-    session.delete(idea)
-    session.commit()
+    soft_delete_idea(idea_id, current_user.id, session)
     
     return None

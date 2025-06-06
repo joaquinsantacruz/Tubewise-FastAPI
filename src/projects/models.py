@@ -6,9 +6,9 @@ from sqlmodel import Field, SQLModel, Relationship
 
 class ProjectStatusEnum(str, Enum):
     """Enum for project status"""
-    PENDING = "pending"
-    IN_PROGRESS = "in_progress"
-    COMPLETED = "completed"
+    pending = "pending"
+    in_progress = "in_progress"
+    completed = "completed"
 
 
 class ProjectStatusBase(SQLModel):

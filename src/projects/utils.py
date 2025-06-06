@@ -152,11 +152,11 @@ def filter_projects(
 def mark_project_complete(project: Project, session: Session):
     """Mark a project as completed by updating its status"""
     completed_status = session.exec(
-        select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.COMPLETED)
+        select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.completed)
     ).first()
     
     if not completed_status:
-        completed_status = ProjectStatus(name=ProjectStatusEnum.COMPLETED)
+        completed_status = ProjectStatus(name=ProjectStatusEnum.completed)
         session.add(completed_status)
         session.commit()
         session.refresh(completed_status)
