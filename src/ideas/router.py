@@ -16,7 +16,8 @@ from src.ideas.utils import (
     soft_delete_idea,
     update_idea_with_validation,
     convert_idea_to_project,
-    get_ideas_for_channel
+    get_ideas_for_channel,
+    validate_user_is_channel_manager
 )
 
 router = APIRouter()
@@ -30,7 +31,7 @@ def create_idea(
 ):
     """
     Create a new idea in a specific channel.
-    User must have access to the channel.
+    User must be a channel manager.
     """
     # Extract idea data
     idea_data = idea.model_dump(exclude={"channel_id", "created_by"})
@@ -51,10 +52,10 @@ def get_idea(
     idea_id: int,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
-):
+):    
     """
     Get a specific idea by ID.
-    User must have access to the channel containing the idea.
+    User must be a channel manager for the channel containing the idea.
     """
     idea = get_idea_with_validation(idea_id, current_user.id, session)
     return idea
@@ -107,8 +108,12 @@ def get_channel_ideas(
 ):
     """
     Get all ideas for a specific channel.
-    User must have access to the channel.
+    User must be a channel manager.
     """
+    # Validate user is channel manager
+    validate_user_is_channel_manager(current_user.id, channel_id, session)
+    
+    # Get ideas for the channel
     ideas = get_ideas_for_channel(channel_id, current_user.id, session)
     return ideas
 

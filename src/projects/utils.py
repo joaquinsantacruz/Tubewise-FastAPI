@@ -1,11 +1,53 @@
 from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from typing import Optional, List
-from src.categories.models import IdeaCategory
-from src.projects.models import Project, ProjectStatus, ProjectStatusEnum
-from src.workspaceChannels.models import ChannelUser
-from src.ideas.models import Idea
 from datetime import date
+from src.categories.models import IdeaCategory
+from src.ideas.models import Idea
+from src.projects.models import Project, ProjectStatus, ProjectStatusEnum
+from src.roles.models import Role, RoleEnum
+from src.users.models import User
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+
+
+def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
+    """
+    Check if a user is a channel manager for a specific channel.
+    
+    Args:
+        user_id: The ID of the user
+        channel_id: The ID of the channel
+        session: Database session
+        
+    Returns:
+        bool: True if user is a channel manager, False otherwise
+    """
+    statement = select(ChannelUser).join(Role).where(
+        ChannelUser.user_id == user_id,
+        ChannelUser.channel_id == channel_id,
+        Role.name == RoleEnum.CHANNEL_MANAGER
+    )
+    result = session.exec(statement).first()
+    return result is not None
+
+
+def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> None:
+    """
+    Validate that a user is a channel manager for a specific channel, raise exception if not.
+    
+    Args:
+        user_id: The ID of the user
+        channel_id: The ID of the channel
+        session: Database session
+        
+    Raises:
+        HTTPException: If user is not a channel manager for the channel
+    """
+    if not check_user_is_channel_manager(user_id, channel_id, session):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only channel managers can perform this action"
+        )
 
 
 def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:
@@ -46,7 +88,7 @@ def validate_user_channel_access(user_id: int, channel_id: int, session: Session
 
 def get_project_with_validation(project_id: int, user_id: int, session: Session) -> Project:
     """
-    Get a project by ID with validation that the user has access to it.
+    Get a project by ID with validation that the user is a channel manager.
 
     Args:
         project_id: The ID of the project
@@ -57,12 +99,8 @@ def get_project_with_validation(project_id: int, user_id: int, session: Session)
         Project: The project details object with related data populated
     
     Raises:
-        HTTPException: If project not found or user doesn't have access
+        HTTPException: If project not found or user is not a channel manager
     """
-    from sqlmodel import select
-    from src.ideas.models import Idea
-    from src.workspaceChannels.models import WorkspaceChannel
-    from src.users.models import User
     
     project = session.get(Project, project_id)
     if not project:
@@ -73,14 +111,17 @@ def get_project_with_validation(project_id: int, user_id: int, session: Session)
     if not idea:
         raise HTTPException(status_code=404, detail="Idea not found for this project")
     
-    validate_user_channel_access(user_id, idea.channel_id, session)
+    validate_user_is_channel_manager(user_id, idea.channel_id, session)
     
     # Populate relationships for response
     project.idea = idea
+
     channel = session.get(WorkspaceChannel, project.channel_id)
     project.channel = channel
+
     creator = session.get(User, project.created_by)
     project.creator = creator
+    
     status = session.get(ProjectStatus, project.status_id)
     project.status = status
     
@@ -128,24 +169,26 @@ def filter_projects(
             query = query.where(Project.idea_id.in_(idea_ids))
         else:
             return []
+        
     projects = session.exec(query).all()
     if not projects:
         return []
     
     result = []
     for project in projects:
-        from src.workspaceChannels.models import WorkspaceChannel
-        from src.users.models import User
-        
         idea = session.exec(select(Idea).where(Idea.id == project.idea_id)).first()
-        if idea and check_user_channel_access(user_id, idea.channel_id, session):
+        if idea and check_user_is_channel_manager(user_id, idea.channel_id, session):
             project.idea = idea
+
             channel = session.get(WorkspaceChannel, project.channel_id)
             project.channel = channel
+
             creator = session.get(User, project.created_by)
             project.creator = creator
+
             status = session.get(ProjectStatus, project.status_id)
             project.status = status
+
             result.append(project)
     return result
 

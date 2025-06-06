@@ -3,6 +3,47 @@ from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from src.ideas.models import Idea, IdeaState, IdeaStateEnum
 from src.workspaceChannels.models import ChannelUser
+from src.roles.models import Role, RoleEnum
+
+
+def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
+    """
+    Check if a user is a channel manager for a specific channel.
+    
+    Args:
+        user_id: The ID of the user
+        channel_id: The ID of the channel
+        session: Database session
+        
+    Returns:
+        bool: True if user is a channel manager, False otherwise
+    """
+    statement = select(ChannelUser).join(Role).where(
+        ChannelUser.user_id == user_id,
+        ChannelUser.channel_id == channel_id,
+        Role.name == RoleEnum.CHANNEL_MANAGER
+    )
+    result = session.exec(statement).first()
+    return result is not None
+
+
+def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> None:
+    """
+    Validate that a user is a channel manager for a specific channel, raise exception if not.
+    
+    Args:
+        user_id: The ID of the user
+        channel_id: The ID of the channel
+        session: Database session
+        
+    Raises:
+        HTTPException: If user is not a channel manager for the channel
+    """
+    if not check_user_is_channel_manager(user_id, channel_id, session):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only channel managers can perform this action"
+        )
 
 
 def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:
@@ -124,10 +165,10 @@ def create_idea_with_validation(
         Idea: The created idea
         
     Raises:
-        HTTPException: If user doesn't have access to the channel
+        HTTPException: If user is not a channel manager
     """
-    # Validate user access
-    validate_user_channel_access(user_id, channel_id, session)
+    # Validate user is channel manager
+    validate_user_is_channel_manager(user_id, channel_id, session)
     
     # Create the idea
     idea = Idea(**idea_data, created_by=user_id, channel_id=channel_id)
@@ -157,10 +198,20 @@ def update_idea_with_validation(
         Idea: The updated idea
         
     Raises:
-        HTTPException: If idea not found or user doesn't have permission
+        HTTPException: If idea not found or user is not a channel manager
     """
-    # Get the idea with validation
-    idea = get_idea_with_validation(idea_id, user_id, session)
+    # Get the idea first to check channel access
+    statement = select(Idea).where(Idea.id == idea_id)
+    idea = session.exec(statement).first()
+    
+    if not idea:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Idea not found"
+        )
+    
+    # Validate user is channel manager
+    validate_user_is_channel_manager(user_id, idea.channel_id, session)
     
     # Update the idea
     for key, value in update_data.items():
@@ -187,10 +238,20 @@ def convert_idea_to_project(idea_id: int, user_id: int, session: Session) -> Ide
         Idea: The updated idea (now a project)
         
     Raises:
-        HTTPException: If idea not found, already a project, or user doesn't have permission
+        HTTPException: If idea not found, already a project, or user is not a channel manager
     """
-    # Get the idea with validation
-    idea = get_idea_with_validation(idea_id, user_id, session)
+    # Get the idea first to check channel access
+    statement = select(Idea).where(Idea.id == idea_id)
+    idea = session.exec(statement).first()
+    
+    if not idea:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Idea not found"
+        )
+    
+    # Validate user is channel manager
+    validate_user_is_channel_manager(user_id, idea.channel_id, session)
     
     # Get the ID of the 'project' state from the idea_states table
     project_state_id = session.exec(
@@ -229,7 +290,7 @@ def soft_delete_idea(idea_id: int, user_id: int, session: Session) -> None:
         session: Database session
         
     Raises:
-        HTTPException: If idea not found or user doesn't have permission
+        HTTPException: If idea not found or user is not a channel manager
     """
     # Get the status ID for scrapped state
     scrapped_state_id = session.exec(
@@ -242,8 +303,18 @@ def soft_delete_idea(idea_id: int, user_id: int, session: Session) -> None:
             detail="Scrapped state not configured in idea_states table"
         )
     
-    # Get the idea with validation
-    idea = get_idea_with_validation(idea_id, user_id, session)
+    # Get the idea first to check channel access
+    statement = select(Idea).where(Idea.id == idea_id)
+    idea = session.exec(statement).first()
+    
+    if not idea:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Idea not found"
+        )
+    
+    # Validate user is channel manager
+    validate_user_is_channel_manager(user_id, idea.channel_id, session)
 
     # Set the state to scrapped
     idea.state_id = scrapped_state_id

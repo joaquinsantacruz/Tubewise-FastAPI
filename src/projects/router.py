@@ -1,16 +1,15 @@
-from fastapi import File
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
-from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Optional
 from sqlmodel import Session
 from datetime import date
 
 from src.db import get_session
-from src.projects.models import Project, ProjectCreate, ProjectUpdate, ProjectPublic, ProjectWithDetails
+from src.projects.models import Project, ProjectCreate, ProjectUpdate, ProjectPublic
 from src.projects.utils import (
     get_project_with_validation,
     filter_projects,
     mark_project_complete,
-    validate_user_channel_access,
+    validate_user_is_channel_manager,
     project_to_details_response
 )
 from src.auth.utils import get_current_user
@@ -27,13 +26,14 @@ def create_project(
 ):
     """
     Create a new project details entry for an previously existing idea.
-    User must have access to the channel.
+    User must be a channel manager.
     """
     
     idea = session.get(Idea, project_details.idea_id)
     if not idea:
         raise HTTPException(status_code=404, detail="Idea not found")
-    validate_user_channel_access(current_user.id, idea.channel_id, session)
+    
+    validate_user_is_channel_manager(current_user.id, idea.channel_id, session)
     
     # Create project with created_by field set to current user
     project_data = project_details.model_dump()
