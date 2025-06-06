@@ -11,7 +11,7 @@ class WorkspaceBase(SQLModel):
 
 class Workspace(WorkspaceBase, table=True):
     """Model for workspaces"""
-    __tablename__ = "workspaces"
+    __tablename__ = "workspaces" 
     
     id: Optional[int] = Field(default=None, primary_key=True)
     owner_id: int = Field(foreign_key="users.id", index=True)
