@@ -37,8 +37,6 @@ class WorkspaceChannelInviteCreate(SQLModel):
     """Schema for creating a workspace invite"""
     user_invited_email: str
     workspace_channel_id: int
-    invite_token: str
-    expires_at: datetime
 
 
 class WorkspaceChannelInvitePublic(SQLModel):
