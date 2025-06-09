@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 from sqlmodel import Field, SQLModel, Relationship, Text
 from enum import Enum
+from src.priorities.models import Priority
 
 class IdeaStateEnum(str, Enum):
     scrapped = "scrapped"

@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 from typing import List
-
+from collections import defaultdict
 from src.auth.utils import get_current_user
+from src.workspaces.models import Workspace, WorkspacePublic
 from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, ChannelUser
 from src.db import get_session
 from src.users.models import User
@@ -16,7 +17,18 @@ def get_channel(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """Get information about a specific channel"""
+    """
+    Get information about a specific channel.
+
+    @route GET /{channel_id}
+    @param {int} channel_id - ID of the channel to retrieve.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {WorkspaceChannelPublic} - Channel information.
+    @throws {404} - If the channel is not found.
+    @throws {403} - If the user is not a member of the channel.
+    
+    """
     channel = session.get(WorkspaceChannel, channel_id)
     if not channel:
         raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
@@ -32,6 +44,59 @@ def get_channel(
     return channel
 
 
+@router.get("/all/user", status_code=status.HTTP_200_OK)
+def get_workspace_channels_user_joined(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Get all workspace channels the current user has joined, grouped by workspace.
+
+    @route GET /all/user
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {dict} - Dictionary of workspaces with their channels.
+    """
+    stmt = select(ChannelUser).where(ChannelUser.user_id == current_user.id)
+    user_channels = session.exec(stmt).all()
+    
+    if not user_channels:
+        return {}
+
+    channel_ids = [uc.channel_id for uc in user_channels]
+    
+    stmt = select(WorkspaceChannel).where(WorkspaceChannel.id.in_(channel_ids))
+    channels = session.exec(stmt).all()
+
+    if not channels:
+        return {}
+    
+    workspaces_channels = defaultdict(list)
+    workspace_ids = set()
+    
+    for channel in channels:
+        workspaces_channels[channel.workspace_id].append({
+            "id": channel.id,
+            "name": channel.channel_name
+        })
+        workspace_ids.add(channel.workspace_id)
+        
+    stmt = select(Workspace).where(Workspace.id.in_(workspace_ids))
+    workspaces = session.exec(stmt).all()
+
+    result = {}
+    
+    for workspace in workspaces:
+        result[f"{workspace.name}"] = {
+            "id": workspace.id,
+            "name": workspace.name,
+            "owner_id": workspace.owner_id,
+            "channels_user": workspaces_channels[workspace.id]
+        }
+
+    return result
+
+
 @router.patch("/{channel_id}", response_model=WorkspaceChannelPublic, status_code=status.HTTP_200_OK)
 def update_channel(
     channel_id: int,
@@ -39,7 +104,18 @@ def update_channel(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """Update channel information. Only the creator can update."""
+    """
+    Update channel information. Only the creator can update it.
+
+    @route PATCH /{channel_id}
+    @param {int} channel_id - ID of the channel to update.
+    @param {WorkspaceChannelUpdate} channel - Fields to update.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {WorkspaceChannelPublic} - Updated channel information.
+    @throws {404} - If the channel is not found.
+    @throws {403} - If the user is not the creator of the channel.
+    """
     # Check if the channel exists
     db_channel = session.get(WorkspaceChannel, channel_id)
     if not db_channel:
@@ -71,7 +147,18 @@ def delete_channel(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """Delete a channel. Only the creator can delete it."""
+    """
+    Delete a channel. Only the creator can delete it.
+
+    @route DELETE /{channel_id}
+    @param {int} channel_id - ID of the channel to delete.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {None}
+    @throws {404} - If the channel is not found.
+    @throws {403} - If the user is not the creator of the channel.
+    """
+
     # Check if the channel exists
     db_channel = session.get(WorkspaceChannel, channel_id)
     if not db_channel:
@@ -109,8 +196,19 @@ def remove_user_from_channel(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """Remove a user from a channel. A user can remove themselves,
-    or a creator can remove other users."""
+    """
+    Remove a user from a channel. Users can remove themselves,
+    or the creator can remove other users.
+
+    @route DELETE /{channel_id}/users/{user_id}
+    @param {int} channel_id - ID of the channel.
+    @param {int} user_id - ID of the user to remove.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {None}
+    @throws {404} - If the channel or user is not found.
+    @throws {403} - If the user lacks permission or attempts to remove the creator.
+    """
     # Check if the channel exists
     db_channel = session.get(WorkspaceChannel, channel_id)
     if not db_channel:
@@ -162,7 +260,17 @@ def get_channel_users(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """Get all users of a channel."""
+    """
+    Get all users of a channel.
+
+    @route GET /{channel_id}/users
+    @param {int} channel_id - ID of the channel.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {List[dict]} - List of users and their roles in the channel.
+    @throws {404} - If the channel is not found.
+    @throws {403} - If the user does not have access to the channel.
+    """
     # Check if the channel exists
     db_channel = session.get(WorkspaceChannel, channel_id)
     if not db_channel:
@@ -191,34 +299,31 @@ def get_channel_users(
     return result
 
 
-@router.post("/", response_model=WorkspaceChannelPublic, status_code=status.HTTP_201_CREATED)
+@router.post("/create", response_model=WorkspaceChannelPublic, status_code=status.HTTP_201_CREATED)
 def create_channel(
     channel: WorkspaceChannelCreate,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """Create a new channel. The creator is automatically added as a member."""
-    
-    channel_data = channel.model_dump()
+    """
+    Create a new channel. The creator is automatically added as a member.
 
-    db_channel = WorkspaceChannel(
-        workspace_id=channel_data['workspace_id'],
-        channel_name=channel_data['channel_name'],
-    )
-
+    @route POST /create
+    @param {WorkspaceChannelCreate} channel - Channel creation data.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {WorkspaceChannelPublic} - Newly created channel.
+    """
+    new_channel = WorkspaceChannel(**channel.model_dump()) 
     # Add the channel to the database
-    session.add(db_channel)
+    session.add(new_channel)
     session.flush()
     
     # Add the creator as a member of the channel
-    channel_user = ChannelUser(
-        channel_id=db_channel.id, 
-        user_id=current_user.id, 
-        role_id=1
-    )
+    channel_user = ChannelUser(channel_id=new_channel.id, user_id=current_user.id, role_id=1)
     session.add(channel_user)
 
     session.commit()
-    session.refresh(db_channel)
-    
-    return db_channel
+    session.refresh(new_channel)
+
+    return new_channel
