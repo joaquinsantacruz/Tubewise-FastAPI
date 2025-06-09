@@ -1,14 +1,14 @@
 from datetime import datetime, timezone, date
 from enum import Enum
-from typing import Optional
+from typing import List, Optional
 from sqlmodel import Field, SQLModel, Relationship
 
 
 class ProjectStatusEnum(str, Enum):
     """Enum for project status"""
-    PENDING = "pending"
-    IN_PROGRESS = "in_progress"
-    COMPLETED = "completed"
+    pending = "pending"
+    in_progress = "in_progress"
+    completed = "completed"
 
 
 class ProjectStatusBase(SQLModel):
@@ -37,14 +37,14 @@ class Project(ProjectBase, table=True):
     channel_id: int = Field(foreign_key="workspace_channels.id", index=True)
     created_by: int = Field(foreign_key="users.id", index=True)
     status_id: int = Field(foreign_key="project_statuses.id", index=True)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))    
     
-    # Relationships
+    #Relationships
     idea: "Idea" = Relationship()
     channel: "WorkspaceChannel" = Relationship()
     creator: "User" = Relationship()
     status: ProjectStatus = Relationship()
-    tasks: list["Task"] = Relationship(back_populates="project")
+    tasks: List["Task"] = Relationship(back_populates="project")
 
 
 # Request/Response models

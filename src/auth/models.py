@@ -6,8 +6,9 @@ from typing import Optional
 class Token(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     access_token: str
-    user_id: int
+    user_id: int = Field(foreign_key="users.id", index=True)
 
+    __tablename__ = "tokens"
 
 class PasswordResetRequest(BaseModel):
     email: EmailStr
@@ -31,3 +32,5 @@ class PasswordReset(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     expires_at: datetime
     used: bool = Field(default=False)
+
+    __tablename__ = "password_resets"

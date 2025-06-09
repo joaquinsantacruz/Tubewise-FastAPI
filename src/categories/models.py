@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 from sqlmodel import Field, SQLModel, Relationship
 
 
@@ -20,7 +20,7 @@ class Category(CategoryBase, table=True):
     # Relationships
     workspace: "Workspace" = Relationship(back_populates="categories")
     creator: "User" = Relationship()
-    idea_categories: list["IdeaCategory"] = Relationship(back_populates="category")
+    idea_categories: List["IdeaCategory"] = Relationship(back_populates="category")
 
 
 class IdeaCategory(SQLModel, table=True):

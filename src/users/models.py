@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import List
 from sqlmodel import Field, SQLModel, Relationship
 from pydantic import EmailStr
 from typing import List
@@ -19,9 +20,8 @@ class User(UserBase, table=True):
                               sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
     
     # Relationships
-    owned_workspaces: list["Workspace"] = Relationship(back_populates="owner")
+    owned_workspaces: List["Workspace"] = Relationship(back_populates="owner")
     invites: List["WorkspaceChannelInvite"] = Relationship(back_populates="user_owner")
-
     
     def to_dict(self):
         return {
@@ -52,4 +52,4 @@ class UserUpdate(SQLModel):
     name: str | None = None
     email: str | None = None
     profile_picture: str | None = None
-    admin: str | None = None
+    admin: str | None = None 

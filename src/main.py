@@ -4,19 +4,21 @@ from contextlib import asynccontextmanager
 from src.users.router import router as users_router
 from src.auth.router import router as auth_router
 from src.workspaceChannels.router import router as channels_router
+from src.projects.router import router as projects_router
 from src.workspaceChannelInvites.router import router as workspace_channel_invites_router
 from src.workspaces.router import router as workspaces_router
 from src.ideas.router import router as ideas_router
-from src.db import init_db
 import os
 from dotenv import load_dotenv
 from starlette.middleware.sessions import SessionMiddleware
+
+# Import all models to ensure they are registered with SQLModel
+import src.models
 
 load_dotenv()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
     yield
 
 app = FastAPI(
@@ -38,6 +40,7 @@ app.add_middleware(SessionMiddleware, secret_key=os.getenv("SECRET_KEY"))
 
 app.include_router(users_router, prefix="/users", tags=["users"])
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
+app.include_router(projects_router, prefix="/projects", tags=["projects"])
 app.include_router(channels_router, prefix="/workspace-channels", tags=["workspace-channels"])
 app.include_router(workspace_channel_invites_router, prefix="/workspace-channel-invites", tags=["workspace-channel-invites"])
 app.include_router(workspaces_router, prefix="/workspaces", tags=["workspaces"])

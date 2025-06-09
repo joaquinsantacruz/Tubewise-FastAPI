@@ -1,6 +1,7 @@
+from typing import List
 from sqlmodel import Session, select
 from fastapi import HTTPException, status
-from src.ideas.models import Idea
+from src.ideas.models import Idea, IdeaState, IdeaStateEnum
 from src.workspaceChannels.models import ChannelUser
 
 
@@ -74,7 +75,7 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
     return idea
 
 
-def get_ideas_for_channel(channel_id: int, user_id: int, session: Session) -> list[Idea]:
+def get_ideas_for_channel(channel_id: int, user_id: int, session: Session) -> List[Idea]:
     """
     Get all ideas for a specific channel with user access validation.
     
@@ -84,7 +85,7 @@ def get_ideas_for_channel(channel_id: int, user_id: int, session: Session) -> li
         session: Database session
         
     Returns:
-        list[Idea]: List of ideas in the channel
+        List[Idea]: List of ideas in the channel
         
     Raises:
         HTTPException: If user doesn't have access to the channel
@@ -92,8 +93,13 @@ def get_ideas_for_channel(channel_id: int, user_id: int, session: Session) -> li
     # Validate user has access to the channel
     validate_user_channel_access(user_id, channel_id, session)
     
+    # Get state ID for ideas
+    idea_state_id = session.exec(
+        select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.idea)
+    ).first()
+
     # Get all ideas for the channel
-    statement = select(Idea).where(Idea.channel_id == channel_id).order_by(Idea.created_at.desc())
+    statement = select(Idea).where(Idea.channel_id == channel_id, Idea.state_id == idea_state_id).order_by(Idea.created_at.desc())
     ideas = session.exec(statement).all()
     
     return list(ideas)
@@ -124,7 +130,7 @@ def create_idea_with_validation(
     validate_user_channel_access(user_id, channel_id, session)
     
     # Create the idea
-    idea = Idea(**idea_data, user_id=user_id, channel_id=channel_id)
+    idea = Idea(**idea_data, created_by=user_id, channel_id=channel_id)
     session.add(idea)
     session.commit()
     session.refresh(idea)
@@ -170,7 +176,7 @@ def update_idea_with_validation(
 
 def convert_idea_to_project(idea_id: int, user_id: int, session: Session) -> Idea:
     """
-    Convert an idea to a project by setting project=True.
+    Convert an idea to a project by setting status=project.
     
     Args:
         idea_id: The ID of the idea to convert
@@ -186,17 +192,63 @@ def convert_idea_to_project(idea_id: int, user_id: int, session: Session) -> Ide
     # Get the idea with validation
     idea = get_idea_with_validation(idea_id, user_id, session)
     
+    # Get the ID of the 'project' state from the idea_states table
+    project_state_id = session.exec(
+        select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.project)
+    ).first()
+
+    if project_state_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Project state not configured in idea_states table"
+        )
+
     # Check if already a project
-    if idea.project:
+    if idea.state_id == project_state_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Idea is already converted to a project"
         )
     
     # Convert to project
-    idea.project = True
+    idea.state_id = project_state_id
     session.add(idea)
     session.commit()
     session.refresh(idea)
     
     return idea
+
+
+def soft_delete_idea(idea_id: int, user_id: int, session: Session) -> None:
+    """
+    Soft delete an idea by setting its deleted_at timestamp.
+    
+    Args:
+        idea_id: The ID of the idea to delete
+        user_id: The ID of the user deleting the idea
+        session: Database session
+        
+    Raises:
+        HTTPException: If idea not found or user doesn't have permission
+    """
+    # Get the status ID for scrapped state
+    scrapped_state_id = session.exec(
+        select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.scrapped)
+    ).first()
+
+    if scrapped_state_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Scrapped state not configured in idea_states table"
+        )
+    
+    # Get the idea with validation
+    idea = get_idea_with_validation(idea_id, user_id, session)
+
+    # Set the state to scrapped
+    idea.state_id = scrapped_state_id
+
+    # Commit the changes
+    session.add(idea)
+    session.commit()
+    session.refresh(idea)
