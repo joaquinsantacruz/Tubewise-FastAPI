@@ -1,5 +1,4 @@
-from fastapi import APIRouter, Depends, status
-from httpx import delete
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session
 from typing import List
 from src.db import get_session
@@ -19,6 +18,7 @@ from src.ideas.utils import (
     get_ideas_for_channel,
     validate_user_is_channel_manager
 )
+from src.projects.models import Project, ProjectPublic
 
 router = APIRouter()
 
@@ -34,7 +34,7 @@ def create_idea(
     User must be a channel manager.
     """
     # Extract idea data
-    idea_data = idea.model_dump(exclude={"channel_id", "created_by"})
+    idea_data = idea.model_dump(exclude={"channel_id", "created_by", "state_id"})
     
     # Create idea with validation
     created_idea = create_idea_with_validation(
@@ -86,7 +86,7 @@ def update_idea(
     return updated_idea
 
 
-@router.put("/{idea_id}/convert-to-project", response_model=IdeaPublic)
+@router.put("/{idea_id}/convert-to-project", response_model=ProjectPublic)
 def convert_to_project(
     idea_id: int,
     current_user: User = Depends(get_current_user),
@@ -97,8 +97,19 @@ def convert_to_project(
     User must have access to the channel containing the idea.
     """
     converted_idea = convert_idea_to_project(idea_id, current_user.id, session)
-    return converted_idea
 
+    project = Project(
+        idea_id=converted_idea.id,
+        channel_id=converted_idea.channel_id,
+        created_by=current_user.id,
+    )
+
+    session.add(project)
+    session.commit()
+
+    session.refresh(project)
+    return project
+    
 
 @router.get("/channel/{channel_id}", response_model=List[IdeaPublic])
 def get_channel_ideas(

@@ -46,6 +46,15 @@ class Project(ProjectBase, table=True):
     status: ProjectStatus = Relationship()
     tasks: List["Task"] = Relationship(back_populates="project")
 
+    def __init__(self, idea_id: int, channel_id: int, created_by: int):
+        """Initialize project with default values"""
+        self.idea_id = idea_id
+        self.channel_id = channel_id
+        self.created_by = created_by
+        self.status_id = 1
+        self.created_at = datetime.now(timezone.utc)
+        
+
 
 # Request/Response models
 class ProjectStatusCreate(ProjectStatusBase):

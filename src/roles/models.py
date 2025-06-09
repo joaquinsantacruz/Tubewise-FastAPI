@@ -5,8 +5,8 @@ from sqlmodel import Field, SQLModel
 
 class RoleEnum(str, Enum):
     """Enum for user roles in channels"""
-    CHANNEL_MANAGER = "channel_manager"
-    COLLABORATOR = "collaborator"
+    channel_manager = "channel_manager"
+    collaborator = "collaborator"
 
 
 class RoleBase(SQLModel):
