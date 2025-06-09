@@ -115,8 +115,18 @@ def test_channel_fixture(session, test_user):
     return channel
 
 
+@pytest.fixture(name="test_idea_state")
+def test_idea_state_fixture(session):
+    from src.ideas.models import IdeaState
+    state = IdeaState(name="idea")
+    session.add(state)
+    session.commit()
+    session.refresh(state)
+    return state
+
+
 @pytest.fixture(name="test_idea")
-def test_idea_fixture(session, test_user, test_channel):
+def test_idea_fixture(session, test_user, test_channel, test_idea_state):
     """Create a test idea"""
     from src.ideas.models import Idea
     from src.priorities.models import Priority, PriorityEnum
@@ -126,11 +136,12 @@ def test_idea_fixture(session, test_user, test_channel):
     session.add(priority)
     session.commit()
     session.refresh(priority)
-    
+
     idea = Idea(
         title="Test Idea",
         summary="Test idea description",
         priority_id=priority.id,
+        state_id=test_idea_state.id,
         created_by=test_user.id,
         channel_id=test_channel.id
     )
@@ -163,7 +174,7 @@ def test_project_status_fixture(session):
     """Create a test project status"""
     from src.projects.models import ProjectStatus, ProjectStatusEnum
     
-    status = ProjectStatus(name=ProjectStatusEnum.PENDING)
+    status = ProjectStatus(name=ProjectStatusEnum.pending)
     session.add(status)
     session.commit()
     session.refresh(status)
