@@ -8,7 +8,7 @@ from src.projects.models import Project, ProjectStatus, ProjectStatusEnum
 from src.roles.models import Role, RoleEnum
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
-
+ 
 
 def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
     """
