@@ -33,4 +33,4 @@ class PasswordReset(SQLModel, table=True):
     expires_at: datetime
     used: bool = Field(default=False)
 
-    __tablename__ = "password_resets"
+    __tablename__ = "password_reset"

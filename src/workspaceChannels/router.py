@@ -86,15 +86,16 @@ def get_workspace_channels_user_joined(
 
     result = {}
     
-    for workspace in workspaces:
-        result[f"{workspace.name}"] = {
-            "id": workspace.id,
-            "name": workspace.name,
-            "owner_id": workspace.owner_id,
-            "channels_user": workspaces_channels[workspace.id]
-        }
+    return [
+    {
+        "id": workspace.id,
+        "name": workspace.name,
+        "owner_id": workspace.owner_id,
+        "channels_user": workspaces_channels[workspace.id]
+    }
+    for workspace in workspaces
+    ]
 
-    return result
 
 
 @router.patch("/{channel_id}", response_model=WorkspaceChannelPublic, status_code=status.HTTP_200_OK)
