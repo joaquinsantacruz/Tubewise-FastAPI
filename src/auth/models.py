@@ -4,11 +4,11 @@ from sqlmodel import Field, SQLModel
 from typing import Optional
 
 class Token(SQLModel, table=True):
+    __tablename__ = "tokens"
+    
     id: int | None = Field(default=None, primary_key=True)
     access_token: str
     user_id: int = Field(foreign_key="users.id", index=True)
-
-    __tablename__ = "tokens"
 
 class PasswordResetRequest(BaseModel):
     email: EmailStr
