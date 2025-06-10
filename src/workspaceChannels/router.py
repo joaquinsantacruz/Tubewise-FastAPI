@@ -307,14 +307,29 @@ def create_channel(
     session: Session = Depends(get_session)
 ):
     """
-    Create a new channel. The creator is automatically added as a member.
+    Create a new channel. Only workspace owners can create channels.
+    The creator is automatically added as a member.
 
     @route POST /create
     @param {WorkspaceChannelCreate} channel - Channel creation data.
     @param {User} current_user - Authenticated user.
     @param {Session} session - Database session.
     @returns {WorkspaceChannelPublic} - Newly created channel.
+    @throws {404} - If the workspace is not found.
+    @throws {403} - If the user is not the owner of the workspace.
     """
+    # Check if the workspace exists
+    workspace = session.get(Workspace, channel.workspace_id)
+    if not workspace:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    
+    # Check if the current user is the owner of the workspace
+    if workspace.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=403, 
+            detail="Only workspace owners can create channels"
+        )
+    
     new_channel = WorkspaceChannel(**channel.model_dump()) 
     # Add the channel to the database
     session.add(new_channel)
