@@ -5,9 +5,9 @@ from sqlmodel import Field, SQLModel
 
 class PriorityEnum(str, Enum):
     """Enum for priority levels"""
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
+    low = "low"
+    medium = "medium"
+    high = "high"
 
 
 class PriorityBase(SQLModel):

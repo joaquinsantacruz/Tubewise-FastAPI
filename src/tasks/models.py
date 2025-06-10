@@ -6,12 +6,12 @@ from sqlmodel import Field, SQLModel, Relationship, Text
 
 class TaskStatusEnum(str, Enum):
     """Enum for task status"""
-    NOT_STARTED = "not_started"
-    IN_PROGRESS = "in_progress"
-    SUBMITTED = "submitted"
-    APPROVED = "approved"
-    MODIFICATION_REQUESTED = "modification_requested"
-    COMPLETED = "completed"
+    not_started = "not_started"
+    in_progress = "in_progress"
+    submitted = "submitted"
+    approved = "approved"
+    modification_requested = "modification_requested"
+    completed = "completed"
 
 
 class TaskStatusBase(SQLModel):
