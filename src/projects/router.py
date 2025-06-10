@@ -18,33 +18,6 @@ from src.ideas.models import Idea
 
 router = APIRouter()
 
-@router.post("/", status_code=status.HTTP_201_CREATED, response_model=ProjectPublic)
-def create_project(
-    project_details: ProjectCreate,
-    current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_session)
-):
-    """
-    Create a new project details entry for an previously existing idea.
-    User must be a channel manager.
-    """
-    
-    idea = session.get(Idea, project_details.idea_id)
-    if not idea:
-        raise HTTPException(status_code=404, detail="Idea not found")
-    
-    validate_user_is_channel_manager(current_user.id, idea.channel_id, session)
-    
-    # Create project with created_by field set to current user
-    project_data = project_details.model_dump()
-    project_data["created_by"] = current_user.id
-    
-    db_project_details = Project.model_validate(project_data)
-    session.add(db_project_details)
-    session.commit()
-    session.refresh(db_project_details)
-    
-    return db_project_details
 
 @router.get("/", status_code=status.HTTP_200_OK)
 def list_projects(

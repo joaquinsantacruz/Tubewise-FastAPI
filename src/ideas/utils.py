@@ -21,7 +21,7 @@ def check_user_is_channel_manager(user_id: int, channel_id: int, session: Sessio
     statement = select(ChannelUser).join(Role).where(
         ChannelUser.user_id == user_id,
         ChannelUser.channel_id == channel_id,
-        Role.name == RoleEnum.CHANNEL_MANAGER
+        Role.name == RoleEnum.channel_manager
     )
     result = session.exec(statement).first()
     return result is not None
@@ -274,7 +274,7 @@ def convert_idea_to_project(idea_id: int, user_id: int, session: Session) -> Ide
     # Convert to project
     idea.state_id = project_state_id
     session.add(idea)
-    session.commit()
+    session.flush()
     session.refresh(idea)
     
     return idea

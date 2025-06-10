@@ -25,7 +25,7 @@ def check_user_is_channel_manager(user_id: int, channel_id: int, session: Sessio
     statement = select(ChannelUser).join(Role).where(
         ChannelUser.user_id == user_id,
         ChannelUser.channel_id == channel_id,
-        Role.name == RoleEnum.CHANNEL_MANAGER
+        Role.name == RoleEnum.channel_manager
     )
     result = session.exec(statement).first()
     return result is not None

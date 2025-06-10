@@ -54,11 +54,20 @@ class Idea(IdeaBase, table=True):
     creator: "User" = Relationship()
     idea_categories: List["IdeaCategory"] = Relationship(back_populates="idea")
 
+    def __init__(self, title: str, summary: str,priority_id: int, channel_id: int, created_by: int):
+        """Initialize idea with default values"""
+        self.title = title
+        self.summary = summary
+        self.state_id = 2  # Default state is 'idea'
+        self.priority_id = priority_id
+        self.channel_id = channel_id
+        self.created_by = created_by
+        self.created_at = datetime.now(timezone.utc)
+
 
 # Request/Response models
 class IdeaCreate(IdeaBase):
     """Schema for creating a new idea"""
-    state_id: int
     priority_id: int
     channel_id: int
 
