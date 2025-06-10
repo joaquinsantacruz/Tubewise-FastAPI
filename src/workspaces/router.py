@@ -84,7 +84,7 @@ def update_workspace(
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace not found")
     
-    if workspace.user_id != current_user.id:
+    if workspace.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to update this workspace")
 
     for key, value in workspace_data.dict(exclude_unset=True).items():
@@ -118,7 +118,7 @@ def delete_workspace(
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace not found")
     
-    if workspace.user_id != current_user.id:
+    if workspace.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to delete this workspace")
 
     session.delete(workspace)
