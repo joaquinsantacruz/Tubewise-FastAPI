@@ -1,9 +1,11 @@
-from typing import List
+from typing import List, Optional
 from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from src.ideas.models import Idea, IdeaState, IdeaStateEnum
 from src.workspaceChannels.models import ChannelUser
 from src.roles.models import Role, RoleEnum
+from src.categories.utils import apply_category_filter 
+from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 
 
 def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
@@ -116,7 +118,16 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
     return idea
 
 
-def get_ideas_for_channel(channel_id: int, user_id: int, session: Session) -> List[Idea]:
+from typing import Optional, List
+from sqlmodel import select
+
+def get_ideas_for_channel(
+    channel_id: int,
+    user_id: int,
+    session: Session,
+    category_ids: Optional[List[int]] = None,
+    priority_id: Optional[int] = None
+) -> List[Idea]:
     """
     Get all ideas for a specific channel with user access validation.
     
@@ -124,26 +135,41 @@ def get_ideas_for_channel(channel_id: int, user_id: int, session: Session) -> Li
         channel_id: The ID of the channel
         user_id: The ID of the user requesting the ideas
         session: Database session
-        
+        category_ids: List of category IDs to filter by
+        priority_id: Filter by priority level
+
     Returns:
-        List[Idea]: List of ideas in the channel
-        
+        List[Idea]: Filtered list of ideas
+    
     Raises:
         HTTPException: If user doesn't have access to the channel
     """
-    # Validate user has access to the channel
+    # Validate access
     validate_user_channel_access(user_id, channel_id, session)
-    
-    # Get state ID for ideas
+
+    # Get state ID
     idea_state_id = session.exec(
         select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.idea)
     ).first()
 
-    # Get all ideas for the channel
-    statement = select(Idea).where(Idea.channel_id == channel_id, Idea.state_id == idea_state_id).order_by(Idea.created_at.desc())
-    ideas = session.exec(statement).all()
-    
-    return list(ideas)
+    # Build base query
+    statement = select(Idea).where(
+        Idea.channel_id == channel_id,
+        Idea.state_id == idea_state_id
+    )
+
+    statement = apply_category_filter(statement, category_ids)
+
+
+    if priority_id:
+        statement = statement.where(Idea.priority_id == priority_id)
+
+
+    statement = statement.order_by(Idea.created_at.desc())
+
+    return session.exec(statement).all()
+
+
 
 
 def create_idea_with_validation(

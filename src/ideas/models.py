@@ -70,6 +70,7 @@ class IdeaCreate(IdeaBase):
     """Schema for creating a new idea"""
     priority_id: int
     channel_id: int
+    categories: List[str] = []
 
 
 class IdeaUpdate(SQLModel):

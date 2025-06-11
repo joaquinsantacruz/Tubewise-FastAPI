@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlmodel import Session
-from typing import List
+from typing import List, Optional
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.users.models import User
@@ -18,6 +18,8 @@ from src.ideas.utils import (
     get_ideas_for_channel,
     validate_user_is_channel_manager
 )
+from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
+from src.categories.utils import add_or_create_category_to_idea
 from src.projects.models import Project, ProjectPublic
 
 router = APIRouter()
@@ -34,7 +36,7 @@ def create_idea(
     User must be a channel manager.
     """
     # Extract idea data
-    idea_data = idea.model_dump(exclude={"channel_id", "created_by", "state_id"})
+    idea_data = idea.model_dump(exclude={"channel_id", "created_by", "state_id", "categories"})
     
     # Create idea with validation
     created_idea = create_idea_with_validation(
@@ -43,6 +45,20 @@ def create_idea(
         channel_id=idea.channel_id,
         session=session
     )
+    
+    workspace_id = get_workspace_id_by_workspacechannel(
+        channel_id=idea.channel_id,
+        session=session
+    )
+    
+    for category_name in idea.categories:
+        add_or_create_category_to_idea(
+            idea_id=created_idea.id,
+            category_name=category_name,
+            workspace_id=workspace_id,
+            user_id=current_user.id,
+            session=session
+        )
     
     return created_idea
 
@@ -114,6 +130,8 @@ def convert_to_project(
 @router.get("/channel/{channel_id}", response_model=List[IdeaPublic])
 def get_channel_ideas(
     channel_id: int,
+    category: Optional[List[int]] = Query(None),
+    priority: Optional[int] = None,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
@@ -121,11 +139,15 @@ def get_channel_ideas(
     Get all ideas for a specific channel.
     User must be a channel manager.
     """
-    # Validate user is channel manager
     validate_user_is_channel_manager(current_user.id, channel_id, session)
     
-    # Get ideas for the channel
-    ideas = get_ideas_for_channel(channel_id, current_user.id, session)
+    ideas = get_ideas_for_channel(
+        channel_id,
+        current_user.id,
+        session,
+        category_ids=category,
+        priority_id=priority,
+    )
     return ideas
 
 
