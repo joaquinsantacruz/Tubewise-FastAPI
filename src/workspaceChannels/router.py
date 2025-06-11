@@ -234,25 +234,24 @@ def remove_user_from_channel(
     is_self = current_user.id == user_id
     
     if not is_self:
-        # Check if the current user is creator of the channel
+        # Get the channel manager role ID
+        channel_manager_role_id = session.exec(
+            select(Role.id).where(Role.name == "channel_manager")
+        ).first()
+        
+        # Check if the current user is channel manager
         query = select(ChannelUser).where(
             (ChannelUser.channel_id == channel_id) & 
             (ChannelUser.user_id == current_user.id) &
-            (ChannelUser.creator == True)
+            (ChannelUser.role_id == channel_manager_role_id)
         )
         has_permission = session.exec(query).first()
         if not has_permission:
             raise HTTPException(status_code=403, detail="You do not have permission to remove users from this channel")
         
-        # Do not allow removing the original creator
-        query = select(ChannelUser).where(
-            (ChannelUser.channel_id == channel_id) & 
-            (ChannelUser.creator == True)
-        )
-        creator = session.exec(query).first()
-        
-        if creator and creator.user_id == user_id:
-            raise HTTPException(status_code=403, detail="Cannot remove the original creator of the channel")
+        # Do not allow removing the channel manager
+        if user_to_remove.role_id == channel_manager_role_id:
+            raise HTTPException(status_code=403, detail="Cannot remove the channel manager")
     
     # Remove the user from the channel
     session.delete(user_to_remove)
