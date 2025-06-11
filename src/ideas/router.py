@@ -19,6 +19,7 @@ from src.ideas.utils import (
     validate_user_is_channel_manager
 )
 from src.projects.models import Project, ProjectPublic
+from workspaceChannels.models import WorkspaceChannel
 
 router = APIRouter()
 
@@ -121,6 +122,15 @@ def get_channel_ideas(
     Get all ideas for a specific channel.
     User must be a channel manager.
     """
+
+    # Check if channel exists
+    channel = session.get(WorkspaceChannel, channel_id)
+    if not channel:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Channel not found"
+       )
+
     # Validate user is channel manager
     validate_user_is_channel_manager(current_user.id, channel_id, session)
     
