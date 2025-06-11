@@ -19,7 +19,7 @@ from src.ideas.utils import (
     validate_user_is_channel_manager
 )
 from src.projects.models import Project, ProjectPublic
-from workspaceChannels.models import WorkspaceChannel
+from src.workspaceChannels.models import WorkspaceChannel
 
 router = APIRouter()
 
