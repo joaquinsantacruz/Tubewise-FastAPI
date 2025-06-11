@@ -155,7 +155,7 @@ def delete_channel(
     session: Session = Depends(get_session)
 ):
     """
-    Delete a channel. Only the creator can delete it.
+    Delete a channel. Only the channel manager can delete it.
 
     @route DELETE /{channel_id}
     @param {int} channel_id - ID of the channel to delete.
@@ -163,7 +163,7 @@ def delete_channel(
     @param {Session} session - Database session.
     @returns {None}
     @throws {404} - If the channel is not found.
-    @throws {403} - If the user is not the creator of the channel.
+    @throws {403} - If the user is not the channel manager of the channel.
     """
 
     # Check if the channel exists
@@ -171,15 +171,20 @@ def delete_channel(
     if not db_channel:
         raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
     
-    # Check if the user is the creator of the channel
+    # Get the channel manager role ID
+    channel_manager_role_id = session.exec(
+        select(Role.id).where(Role.name == "channel_manager")
+    ).first()
+
+    # Check if the user is the channel manager of the channel
     query = select(ChannelUser).where(
         (ChannelUser.channel_id == channel_id) & 
         (ChannelUser.user_id == current_user.id) &
-        (ChannelUser.creator == True)
+        (ChannelUser.role_id == channel_manager_role_id)
     )
-    is_creator = session.exec(query).first()
-    if not is_creator:
-        raise HTTPException(status_code=403, detail="Only the creator can delete the channel")
+    is_channel_manager = session.exec(query).first()
+    if not is_channel_manager:
+        raise HTTPException(status_code=403, detail="Only the channel manager can delete the channel")
     
     # Delete user-channel relationships first (due to foreign key constraint)
     user_channel_query = select(ChannelUser).where(ChannelUser.channel_id == channel_id)
@@ -204,8 +209,8 @@ def remove_user_from_channel(
     session: Session = Depends(get_session)
 ):
     """
-    Remove a user from a channel. Users can remove themselves,
-    or the creator can remove other users.
+    Remove a user from a channel. Users can remove themselves (except workspace creators who are channel managers),
+    or the creator can remove other users. Channel managers can only be removed by workspace creators.
 
     @route DELETE /{channel_id}/users/{user_id}
     @param {int} channel_id - ID of the channel.
@@ -230,29 +235,39 @@ def remove_user_from_channel(
     if not user_to_remove:
         raise HTTPException(status_code=404, detail="User not found in the channel")
     
+    # Get the channel manager role ID
+    channel_manager_role_id = session.exec(
+        select(Role.id).where(Role.name == "channel_manager")
+    ).first()
+    
+    # Get the workspace to check ownership
+    workspace = session.get(Workspace, db_channel.workspace_id)
+    if not workspace:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    
     # Check permissions: self-removal or having appropriate permissions
     is_self = current_user.id == user_id
+    is_workspace_creator = workspace.owner_id == current_user.id
     
-    if not is_self:
-        # Check if the current user is creator of the channel
+    if is_self:
+        # Only workspace creators who are channel managers cannot remove themselves
+        if user_to_remove.role_id == channel_manager_role_id and is_workspace_creator:
+            raise HTTPException(status_code=403, detail="Workspace creators who are channel managers cannot remove themselves")
+    else:
+        # Check if the current user is channel manager
         query = select(ChannelUser).where(
             (ChannelUser.channel_id == channel_id) & 
             (ChannelUser.user_id == current_user.id) &
-            (ChannelUser.creator == True)
+            (ChannelUser.role_id == channel_manager_role_id)
         )
         has_permission = session.exec(query).first()
         if not has_permission:
             raise HTTPException(status_code=403, detail="You do not have permission to remove users from this channel")
         
-        # Do not allow removing the original creator
-        query = select(ChannelUser).where(
-            (ChannelUser.channel_id == channel_id) & 
-            (ChannelUser.creator == True)
-        )
-        creator = session.exec(query).first()
-        
-        if creator and creator.user_id == user_id:
-            raise HTTPException(status_code=403, detail="Cannot remove the original creator of the channel")
+        # If trying to remove another channel manager, only workspace creator can do it
+        if user_to_remove.role_id == channel_manager_role_id:
+            if not is_workspace_creator:
+                raise HTTPException(status_code=403, detail="Only the workspace creator can remove channel managers")
     
     # Remove the user from the channel
     session.delete(user_to_remove)
@@ -292,15 +307,16 @@ def get_channel_users(
     if not user_member:
         raise HTTPException(status_code=403, detail="You do not have access to this channel")
     
-    # Get all users of the channel with their roles
-    query = select(User, ChannelUser.role).join(
+    query = select(User, Role.name).join(
         ChannelUser, User.id == ChannelUser.user_id
+    ).join(
+        Role, ChannelUser.role_id == Role.id
     ).where(ChannelUser.channel_id == channel_id)
     
     result = []
-    for user, role in session.exec(query):
+    for user, role_name in session.exec(query):
         user_dict = user.to_dict()
-        user_dict["role"] = role
+        user_dict["role"] = role_name
         result.append(user_dict)
     
     return result
