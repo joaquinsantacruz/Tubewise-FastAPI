@@ -292,15 +292,16 @@ def get_channel_users(
     if not user_member:
         raise HTTPException(status_code=403, detail="You do not have access to this channel")
     
-    # Get all users of the channel with their roles
-    query = select(User, ChannelUser.role).join(
+    query = select(User, Role.name).join(
         ChannelUser, User.id == ChannelUser.user_id
+    ).join(
+        Role, ChannelUser.role_id == Role.id
     ).where(ChannelUser.channel_id == channel_id)
     
     result = []
-    for user, role in session.exec(query):
+    for user, role_name in session.exec(query):
         user_dict = user.to_dict()
-        user_dict["role"] = role
+        user_dict["role"] = role_name
         result.append(user_dict)
     
     return result
