@@ -155,7 +155,7 @@ def delete_channel(
     session: Session = Depends(get_session)
 ):
     """
-    Delete a channel. Only the creator can delete it.
+    Delete a channel. Only the channel manager can delete it.
 
     @route DELETE /{channel_id}
     @param {int} channel_id - ID of the channel to delete.
@@ -163,7 +163,7 @@ def delete_channel(
     @param {Session} session - Database session.
     @returns {None}
     @throws {404} - If the channel is not found.
-    @throws {403} - If the user is not the creator of the channel.
+    @throws {403} - If the user is not the channel manager of the channel.
     """
 
     # Check if the channel exists
@@ -171,15 +171,20 @@ def delete_channel(
     if not db_channel:
         raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
     
-    # Check if the user is the creator of the channel
+    # Get the channel manager role ID
+    channel_manager_role_id = session.exec(
+        select(Role.id).where(Role.name == "channel_manager")
+    ).first()
+
+    # Check if the user is the channel manager of the channel
     query = select(ChannelUser).where(
         (ChannelUser.channel_id == channel_id) & 
         (ChannelUser.user_id == current_user.id) &
-        (ChannelUser.creator == True)
+        (ChannelUser.role_id == channel_manager_role_id)
     )
-    is_creator = session.exec(query).first()
-    if not is_creator:
-        raise HTTPException(status_code=403, detail="Only the creator can delete the channel")
+    is_channel_manager = session.exec(query).first()
+    if not is_channel_manager:
+        raise HTTPException(status_code=403, detail="Only the channel manager can delete the channel")
     
     # Delete user-channel relationships first (due to foreign key constraint)
     user_channel_query = select(ChannelUser).where(ChannelUser.channel_id == channel_id)
