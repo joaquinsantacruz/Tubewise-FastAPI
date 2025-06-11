@@ -282,7 +282,8 @@ def convert_idea_to_project(idea_id: int, user_id: int, session: Session) -> Ide
 
 def soft_delete_idea(idea_id: int, user_id: int, session: Session) -> None:
     """
-    Soft delete an idea by setting its deleted_at timestamp.
+    Soft delete an idea by setting its state to scrapped.
+    Only ideas in 'idea' state can be deleted.
     
     Args:
         idea_id: The ID of the idea to delete
@@ -290,19 +291,9 @@ def soft_delete_idea(idea_id: int, user_id: int, session: Session) -> None:
         session: Database session
         
     Raises:
-        HTTPException: If idea not found or user is not a channel manager
+        HTTPException: If idea not found, user is not a channel manager, 
+                      or idea is not in 'idea' state
     """
-    # Get the status ID for scrapped state
-    scrapped_state_id = session.exec(
-        select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.scrapped)
-    ).first()
-
-    if scrapped_state_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Scrapped state not configured in idea_states table"
-        )
-    
     # Get the idea first to check channel access
     statement = select(Idea).where(Idea.id == idea_id)
     idea = session.exec(statement).first()
@@ -315,6 +306,28 @@ def soft_delete_idea(idea_id: int, user_id: int, session: Session) -> None:
     
     # Validate user is channel manager
     validate_user_is_channel_manager(user_id, idea.channel_id, session)
+
+    # Get the state IDs
+    idea_state_id = session.exec(
+        select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.idea)
+    ).first()
+    
+    scrapped_state_id = session.exec(
+        select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.scrapped)
+    ).first()
+
+    if idea_state_id is None or scrapped_state_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Scrapped and Idea states are not configured in idea_states table"
+        )
+
+    # Check if idea is in 'idea' state
+    if idea.state_id != idea_state_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only ideas in 'idea' state can be deleted. Ideas that are projects or already scrapped cannot be deleted."
+        )
 
     # Set the state to scrapped
     idea.state_id = scrapped_state_id
