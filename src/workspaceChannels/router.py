@@ -204,8 +204,8 @@ def remove_user_from_channel(
     session: Session = Depends(get_session)
 ):
     """
-    Remove a user from a channel. Users can remove themselves,
-    or the creator can remove other users.
+    Remove a user from a channel. Users can remove themselves (except workspace creators who are channel managers),
+    or the creator can remove other users. Channel managers can only be removed by workspace creators.
 
     @route DELETE /{channel_id}/users/{user_id}
     @param {int} channel_id - ID of the channel.
@@ -230,15 +230,25 @@ def remove_user_from_channel(
     if not user_to_remove:
         raise HTTPException(status_code=404, detail="User not found in the channel")
     
+    # Get the channel manager role ID
+    channel_manager_role_id = session.exec(
+        select(Role.id).where(Role.name == "channel_manager")
+    ).first()
+    
+    # Get the workspace to check ownership
+    workspace = session.get(Workspace, db_channel.workspace_id)
+    if not workspace:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    
     # Check permissions: self-removal or having appropriate permissions
     is_self = current_user.id == user_id
+    is_workspace_creator = workspace.owner_id == current_user.id
     
-    if not is_self:
-        # Get the channel manager role ID
-        channel_manager_role_id = session.exec(
-            select(Role.id).where(Role.name == "channel_manager")
-        ).first()
-        
+    if is_self:
+        # Only workspace creators who are channel managers cannot remove themselves
+        if user_to_remove.role_id == channel_manager_role_id and is_workspace_creator:
+            raise HTTPException(status_code=403, detail="Workspace creators who are channel managers cannot remove themselves")
+    else:
         # Check if the current user is channel manager
         query = select(ChannelUser).where(
             (ChannelUser.channel_id == channel_id) & 
@@ -249,9 +259,10 @@ def remove_user_from_channel(
         if not has_permission:
             raise HTTPException(status_code=403, detail="You do not have permission to remove users from this channel")
         
-        # Do not allow removing the channel manager
+        # If trying to remove another channel manager, only workspace creator can do it
         if user_to_remove.role_id == channel_manager_role_id:
-            raise HTTPException(status_code=403, detail="Cannot remove the channel manager")
+            if not is_workspace_creator:
+                raise HTTPException(status_code=403, detail="Only the workspace creator can remove channel managers")
     
     # Remove the user from the channel
     session.delete(user_to_remove)
