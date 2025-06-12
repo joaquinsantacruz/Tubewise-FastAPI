@@ -296,6 +296,7 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
             expires_delta=access_token_expires
         )
 
+        logger.info(f"access_token: {access_token}, \n user {user.to_dict()}")
         return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
 
     except HTTPException as e:
