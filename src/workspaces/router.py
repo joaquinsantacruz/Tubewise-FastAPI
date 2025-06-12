@@ -6,7 +6,7 @@ from src.auth.utils import get_current_user
 from src.workspaces.models import Workspace, WorkspacePublic, WorkspaceCreate
 from src.db import get_session
 from src.users.models import User
-from common.mail.mail_service import send_email
+from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelPublic, ChannelUser
 
 router = APIRouter()
 
@@ -125,6 +125,99 @@ def delete_workspace(
     session.commit()
 
     return {"detail": "Workspace deleted successfully"}
+
+
+@router.get("/{workspace_id}/workspace_channels", response_model=dict, status_code=status.HTTP_200_OK)
+def get_workspace_channels(
+    workspace_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Get workspace info and all channels in a workspace.
+
+    @route GET /{workspace_id}/workspace_channels
+    @param {int} workspace_id - ID of the workspace.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {dict} - Workspace info with channels.
+    @throws {404} - If the workspace is not found.
+    """
+    workspace = session.get(Workspace, workspace_id)
+    if not workspace:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+
+    channels = session.exec(select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace_id)).all()
+    
+    channels_data = []
+    for channel in channels:
+        channels_data.append({
+            "id": channel.id,
+            "channel_name": channel.channel_name,
+            "logo": channel.logo
+        })
+    
+    return {
+        "workspace": {
+            "id": workspace.id,
+            "name": workspace.name
+        },
+        "channels": channels_data
+    }
+
+
+@router.get("/{workspace_id}/workspace_channels/users", response_model=dict, status_code=status.HTTP_200_OK)
+def get_workspace_channels_users(
+    workspace_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Get workspace info, all channels and their users.
+
+    @route GET /workspace-channel/{workspace_id}/workspace_channels/users
+    @param {int} workspace_id - ID of the workspace.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {dict} - Workspace info with channels and their users.
+    @throws {404} - If the workspace is not found.
+    """
+    workspace = session.get(Workspace, workspace_id)
+    if not workspace:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+
+    channels = session.exec(select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace_id)).all()
+    
+    channels_data = []
+    for channel in channels:
+        # Get users for this channel through the ChannelUser relationship
+        users_query = select(User).join(
+            ChannelUser, User.id == ChannelUser.user_id
+        ).where(ChannelUser.channel_id == channel.id)
+        
+        channel_users = session.exec(users_query).all()
+        
+        channels_data.append({
+            "id": channel.id,
+            "channel_name": channel.channel_name,
+            "logo": channel.logo,
+            "users": [
+                {
+                    "id": user.id,
+                    "name": user.name,
+                    "email": user.email,
+                    "profile_picture": user.profile_picture
+                } for user in channel_users
+            ]
+        })
+    
+    return {
+        "workspace": {
+            "id": workspace.id,
+            "name": workspace.name
+        },
+        "channels": channels_data
+    }
 
 
 

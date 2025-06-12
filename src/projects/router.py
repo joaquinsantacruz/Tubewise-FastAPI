@@ -22,12 +22,13 @@ router = APIRouter()
 def list_projects(
     phase: Optional[str] = None,
     owner_id: Optional[int] = None,
+    channel_id: Optional[int] = None,
     category_id: Optional[int] = None,
     publish_date: Optional[date] = None,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    projects = filter_projects(session, current_user.id, phase, owner_id, category_id, publish_date)
+    projects = filter_projects(session, current_user.id, phase, owner_id, channel_id, category_id, publish_date)
     return [project_to_details_response(project) for project in projects]
 
 @router.get("/{project_details_id}", status_code=status.HTTP_200_OK)
