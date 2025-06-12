@@ -292,7 +292,7 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
 
         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
         access_token = create_access_token(
-            data={"sub": user.email},
+            data={"sub": email},
             expires_delta=access_token_expires
         )
 
