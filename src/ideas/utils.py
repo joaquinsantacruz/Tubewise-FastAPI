@@ -6,7 +6,7 @@ from src.workspaceChannels.models import ChannelUser
 from src.roles.models import Role, RoleEnum
 from src.categories.utils import apply_category_filter 
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
-
+from src.categories.models import IdeaCategory
 
 def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
     """
@@ -121,53 +121,59 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
 from typing import Optional, List
 from sqlmodel import select
 
+from sqlalchemy.orm import selectinload
+
 def get_ideas_for_channel(
     channel_id: int,
     user_id: int,
     session: Session,
     category_ids: Optional[List[int]] = None,
     priority_id: Optional[int] = None
-) -> List[Idea]:
+) -> List[dict]:
     """
-    Get all ideas for a specific channel with user access validation.
-    
-    Args:
-        channel_id: The ID of the channel
-        user_id: The ID of the user requesting the ideas
-        session: Database session
-        category_ids: List of category IDs to filter by
-        priority_id: Filter by priority level
-
-    Returns:
-        List[Idea]: Filtered list of ideas
-    
-    Raises:
-        HTTPException: If user doesn't have access to the channel
+    Get all ideas for a specific channel with categories (as strings) and user access validation.
     """
-    # Validate access
+  
     validate_user_channel_access(user_id, channel_id, session)
 
-    # Get state ID
     idea_state_id = session.exec(
         select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.idea)
     ).first()
 
-    # Build base query
-    statement = select(Idea).where(
-        Idea.channel_id == channel_id,
-        Idea.state_id == idea_state_id
+ 
+    statement = (
+        select(Idea)
+        .where(
+            Idea.channel_id == channel_id,
+            Idea.state_id == idea_state_id
+        )
+        .options(
+            selectinload(Idea.idea_categories).selectinload(IdeaCategory.category)
+        )
+        .order_by(Idea.created_at.desc())
     )
+
 
     statement = apply_category_filter(statement, category_ids)
 
-
+  
     if priority_id:
         statement = statement.where(Idea.priority_id == priority_id)
 
+    ideas = session.exec(statement).all()
 
-    statement = statement.order_by(Idea.created_at.desc())
+    
+    result = []
+    for idea in ideas:
+        category_names = [
+            ic.category.name for ic in idea.idea_categories if ic.category
+        ]
+        idea_dict = idea.dict()
+        idea_dict["categories"] = category_names
+        result.append(idea_dict)
 
-    return session.exec(statement).all()
+    return result
+
 
 
 

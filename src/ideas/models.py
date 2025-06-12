@@ -90,6 +90,7 @@ class IdeaPublic(IdeaBase):
     channel_id: int
     created_by: int
     created_at: datetime
+    categories: List[str] = []
 
 
 class IdeaWithDetails(IdeaPublic):
