@@ -288,7 +288,7 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
             session.refresh(user)
             logger.info(f"User created successfully: {user.id}")
         else:
-            logger.info(f"User authenticated with Google: {email}")
+            logger.info(f"User authenticated with Google: {user.to_dict()}")
 
         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
         access_token = create_access_token(
