@@ -80,7 +80,7 @@ class IdeaUpdate(SQLModel):
     state_id: Optional[int] = None
     priority_id: Optional[int] = None
     channel_id: Optional[int] = None
-
+    categories: Optional[List[str]] = None 
 
 class IdeaPublic(IdeaBase):
     """Public schema for ideas"""

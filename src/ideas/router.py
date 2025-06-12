@@ -19,7 +19,7 @@ from src.ideas.utils import (
     validate_user_is_channel_manager
 )
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
-from src.categories.utils import add_or_create_category_to_idea
+from src.categories.utils import add_or_create_category_to_idea, remove_all_categories_from_idea
 from src.projects.models import Project, ProjectPublic
 
 router = APIRouter()
@@ -89,8 +89,12 @@ def update_idea(
     User must have access to the channel containing the idea.
     """
     # Get update data, excluding None values
-    update_data = idea_update.model_dump(exclude_unset=True)
-    
+    update_data = idea_update.model_dump(
+    exclude_unset=True,
+    exclude={"categories"}
+    )
+
+ 
     # Update idea with validation
     updated_idea = update_idea_with_validation(
         idea_id=idea_id,
@@ -98,6 +102,23 @@ def update_idea(
         user_id=current_user.id,
         session=session
     )
+    
+    
+    if idea_update.categories:
+        remove_all_categories_from_idea(idea_id, session)
+
+        workspace_id = get_workspace_id_by_workspacechannel(idea_update.channel_id, session)
+
+        for category_name in idea_update.categories:
+            add_or_create_category_to_idea(
+                idea_id=idea_id,
+                category_name=category_name,
+                workspace_id=workspace_id,
+                user_id=current_user.id,
+                session=session
+            )
+
+    
     
     return updated_idea
 

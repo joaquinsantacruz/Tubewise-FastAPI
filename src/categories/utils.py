@@ -109,3 +109,28 @@ def add_or_create_category_to_idea(
     session.refresh(new_link)
 
     return new_link
+
+
+def remove_all_categories_from_idea(
+    idea_id: int,
+    session: Session
+) -> None:
+    """
+    Remove all category links from a given idea.
+
+    Args:
+        idea_id: ID of the idea.
+        session: SQLModel session.
+
+    Returns:
+        None
+    """
+    
+    stmt = select(IdeaCategory).where(IdeaCategory.idea_id == idea_id)
+    idea_categories = session.exec(stmt).all()
+    
+    for link in idea_categories:
+        session.delete(link)
+    
+    session.commit()
+    
