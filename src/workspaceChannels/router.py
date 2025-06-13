@@ -1,13 +1,19 @@
+import json
+import os
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import RedirectResponse
 from sqlmodel import Session, select
 from typing import List
 from collections import defaultdict
 from src.roles.models import Role
 from src.auth.utils import get_current_user
-from src.workspaces.models import Workspace, WorkspacePublic
+from src.workspaces.models import Workspace
 from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, ChannelUser
 from src.db import get_session
 from src.users.models import User
+
+import googleapiclient.discovery
+from google_auth_oauthlib.flow import Flow
 
 router = APIRouter()
 
@@ -365,3 +371,123 @@ def create_channel(
     session.refresh(new_channel)
 
     return new_channel
+
+SCOPES = ["https://www.googleapis.com/auth/youtube.readonly"]
+REDIRECT_URI = os.getenv("FRONTEND_URL") + "/workspace-channels/link-youtube-channel/callback"
+CLIENT_CONFIG = {
+    "web": {
+        "client_id": os.getenv("GOOGLE_CLIENT_ID"),
+        "client_secret": os.getenv("GOOGLE_CLIENT_SECRET"),
+        "auth_uri":     "https://accounts.google.com/o/oauth2/auth",
+        "token_uri":    "https://oauth2.googleapis.com/token",
+        "redirect_uris":[REDIRECT_URI],
+    }
+}
+
+@router.get("/link-youtube-channel", status_code=status.HTTP_302_FOUND)
+def link_youtube_channel(
+    workspace_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Redirect to the YouTube channel linking page for the specified workspace.
+    @route GET /link-youtube-channel
+    @param {int} workspace_id - ID of the workspace.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {RedirectResponse} - Redirects to the YouTube channel linking page.
+    @throws {404} - If the workspace is not found.
+    @throws {403} - If the user is not the owner of the workspace.
+    """
+
+    workspace = session.get(Workspace, workspace_id)
+    if not workspace:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    
+    if workspace.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=403, 
+            detail="Only workspace owners can link YouTube channels"
+        )
+    
+
+    flow = Flow.from_client_config(
+        client_config=CLIENT_CONFIG,
+        scopes=SCOPES,
+        redirect_uri=REDIRECT_URI
+    )
+
+    state = json.dumps({
+        "workspace_id": workspace_id,
+    })
+
+    auth_url, _ = flow.authorization_url(
+        access_type='online',
+        include_granted_scopes='true',
+        state=state
+    )
+
+    return RedirectResponse(auth_url)
+
+
+@router.get("/link-youtube-channel/callback", response_model=WorkspaceChannelPublic, status_code=status.HTTP_201_CREATED)
+def youtube_channel_callback(
+    code: str,
+    state: str,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Callback endpoint for YouTube channel linking.
+    @route GET /link-youtube-channel/callback
+    @param {str} code - Authorization code from Google.
+    @param {str} state - State parameter containing workspace ID.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {RedirectResponse} - Redirects to the workspace channels page.
+    """
+    
+    try:
+        info = json.loads(state)
+        workspace_id = info["workspace_id"]
+    except:
+        raise HTTPException(400, "State inválido")
+
+    flow = Flow.from_client_config(
+        client_config=CLIENT_CONFIG,
+        scopes=SCOPES,
+        redirect_uri=REDIRECT_URI
+    )
+    flow.fetch_token(code=code)
+    creds = flow.credentials
+
+    youtube = googleapiclient.discovery.build("youtube", "v3", credentials=creds)
+    resp = youtube.channels().list(part="snippet", mine=True).execute()
+
+    items = resp.get("items", [])
+    if not items:
+        raise HTTPException(400, "No YouTube channel found for the authenticated user.")
+    selected = items[0]  
+
+    snippet = selected["snippet"]
+    yc_id = selected["id"]
+    name = snippet["title"]
+    logo = snippet["thumbnails"]["default"]["url"]
+
+    exists = session.exec(WorkspaceChannel).filter_by(
+        workspace_id=workspace_id,
+        youtube_channel_id=yc_id
+    ).first()
+    if not exists:
+        workspace_channel = WorkspaceChannel(
+            workspace_id=workspace_id,
+            channel_name=name,
+            youtube_channel_id=yc_id,
+            logo=logo
+        )
+        session.add(workspace_channel)
+        session.commit()
+        session.refresh(workspace_channel)
+
+    return workspace_channel
