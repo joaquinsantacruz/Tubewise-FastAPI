@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import List, Optional
 from sqlmodel import Field, SQLModel, Relationship
+from src.ideas.models import Idea
 
 
 class CategoryBase(SQLModel):

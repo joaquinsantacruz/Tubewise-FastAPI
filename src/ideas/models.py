@@ -70,6 +70,7 @@ class IdeaCreate(IdeaBase):
     """Schema for creating a new idea"""
     priority_id: int
     channel_id: int
+    categories: List[str] = []
 
 
 class IdeaUpdate(SQLModel):
@@ -79,7 +80,7 @@ class IdeaUpdate(SQLModel):
     state_id: Optional[int] = None
     priority_id: Optional[int] = None
     channel_id: Optional[int] = None
-
+    categories: Optional[List[str]] = None 
 
 class IdeaPublic(IdeaBase):
     """Public schema for ideas"""
@@ -89,6 +90,7 @@ class IdeaPublic(IdeaBase):
     channel_id: int
     created_by: int
     created_at: datetime
+    categories: List[str] = []
 
 
 class IdeaWithDetails(IdeaPublic):

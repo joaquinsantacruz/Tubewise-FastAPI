@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlmodel import Session
-from typing import List
+from typing import List, Optional
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.users.models import User
@@ -18,6 +18,8 @@ from src.ideas.utils import (
     get_ideas_for_channel,
     validate_user_is_channel_manager
 )
+from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
+from src.categories.utils import add_or_create_category_to_idea, remove_all_categories_from_idea
 from src.projects.models import Project, ProjectPublic
 from src.workspaceChannels.models import WorkspaceChannel
 
@@ -35,7 +37,7 @@ def create_idea(
     User must be a channel manager.
     """
     # Extract idea data
-    idea_data = idea.model_dump(exclude={"channel_id", "created_by", "state_id"})
+    idea_data = idea.model_dump(exclude={"channel_id", "created_by", "state_id", "categories"})
     
     # Create idea with validation
     created_idea = create_idea_with_validation(
@@ -44,6 +46,20 @@ def create_idea(
         channel_id=idea.channel_id,
         session=session
     )
+    
+    workspace_id = get_workspace_id_by_workspacechannel(
+        channel_id=idea.channel_id,
+        session=session
+    )
+    
+    for category_name in idea.categories:
+        add_or_create_category_to_idea(
+            idea_id=created_idea.id,
+            category_name=category_name,
+            workspace_id=workspace_id,
+            user_id=current_user.id,
+            session=session
+        )
     
     return created_idea
 
@@ -74,8 +90,12 @@ def update_idea(
     User must have access to the channel containing the idea.
     """
     # Get update data, excluding None values
-    update_data = idea_update.model_dump(exclude_unset=True)
-    
+    update_data = idea_update.model_dump(
+    exclude_unset=True,
+    exclude={"categories"}
+    )
+
+ 
     # Update idea with validation
     updated_idea = update_idea_with_validation(
         idea_id=idea_id,
@@ -83,6 +103,23 @@ def update_idea(
         user_id=current_user.id,
         session=session
     )
+    
+    
+    if idea_update.categories:
+        remove_all_categories_from_idea(idea_id, session)
+
+        workspace_id = get_workspace_id_by_workspacechannel(idea_update.channel_id, session)
+
+        for category_name in idea_update.categories:
+            add_or_create_category_to_idea(
+                idea_id=idea_id,
+                category_name=category_name,
+                workspace_id=workspace_id,
+                user_id=current_user.id,
+                session=session
+            )
+
+    
     
     return updated_idea
 
@@ -115,6 +152,8 @@ def convert_to_project(
 @router.get("/channel/{channel_id}", response_model=List[IdeaPublic])
 def get_channel_ideas(
     channel_id: int,
+    category: Optional[List[int]] = Query(None),
+    priority: Optional[int] = None,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
@@ -123,19 +162,15 @@ def get_channel_ideas(
     User must be a channel manager.
     """
 
-    # Check if channel exists
-    channel = session.get(WorkspaceChannel, channel_id)
-    if not channel:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Channel not found"
-       )
-
-    # Validate user is channel manager
     validate_user_is_channel_manager(current_user.id, channel_id, session)
     
-    # Get ideas for the channel
-    ideas = get_ideas_for_channel(channel_id, current_user.id, session)
+    ideas = get_ideas_for_channel(
+        channel_id,
+        current_user.id,
+        session,
+        category_ids=category,
+        priority_id=priority,
+    )
     return ideas
 
 

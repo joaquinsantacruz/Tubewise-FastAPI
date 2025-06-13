@@ -8,6 +8,7 @@ from src.projects.router import router as projects_router
 from src.workspaceChannelInvites.router import router as workspace_channel_invites_router
 from src.workspaces.router import router as workspaces_router
 from src.ideas.router import router as ideas_router
+from src.categories.router import router as categories_router
 import os
 from dotenv import load_dotenv
 from starlette.middleware.sessions import SessionMiddleware
@@ -45,6 +46,7 @@ app.include_router(channels_router, prefix="/workspace-channels", tags=["workspa
 app.include_router(workspace_channel_invites_router, prefix="/workspace-channel-invites", tags=["workspace-channel-invites"])
 app.include_router(workspaces_router, prefix="/workspaces", tags=["workspaces"])
 app.include_router(ideas_router, prefix="/ideas", tags=["ideas"])
+app.include_router(categories_router, prefix="/categories", tags=["categories"])
 
 @app.get("/")
 def root():
