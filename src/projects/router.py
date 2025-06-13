@@ -1,15 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from typing import Optional
 from sqlmodel import Session
 from datetime import date
 
 from src.db import get_session
-from src.projects.models import Project, ProjectCreate, ProjectUpdate, ProjectPublic
+from src.projects.models import ProjectUpdate, ProjectPublic
 from src.projects.utils import (
     get_project_with_validation,
     filter_projects,
     mark_project_complete,
-    validate_user_is_channel_manager,
     project_to_details_response
 )
 from src.auth.utils import get_current_user
@@ -23,12 +22,13 @@ router = APIRouter()
 def list_projects(
     phase: Optional[str] = None,
     owner_id: Optional[int] = None,
+    channel_id: Optional[int] = None,
     category_id: Optional[int] = None,
     publish_date: Optional[date] = None,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    projects = filter_projects(session, current_user.id, phase, owner_id, category_id, publish_date)
+    projects = filter_projects(session, current_user.id, phase, owner_id, channel_id, category_id, publish_date)
     return [project_to_details_response(project) for project in projects]
 
 @router.get("/{project_details_id}", status_code=status.HTTP_200_OK)
@@ -40,7 +40,7 @@ def get_project(
     project = get_project_with_validation(project_details_id, current_user.id, session)
     return project_to_details_response(project)
 
-@router.put("/{project_details_id}", status_code=status.HTTP_200_OK, response_model=ProjectPublic)
+@router.patch("/{project_details_id}", status_code=status.HTTP_200_OK, response_model=ProjectPublic)
 def update_project(
     project_details_id: int, 
     project_update: ProjectUpdate, 
@@ -71,7 +71,7 @@ def delete_project(
     session.commit()
     return None
 
-@router.post("/{project_details_id}/complete", status_code=status.HTTP_200_OK, response_model=ProjectPublic)
+@router.patch("/{project_details_id}/complete", status_code=status.HTTP_200_OK, response_model=ProjectPublic)
 def complete_project(
     project_details_id: int, 
     current_user: User = Depends(get_current_user), 

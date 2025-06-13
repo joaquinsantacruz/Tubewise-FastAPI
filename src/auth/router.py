@@ -286,16 +286,17 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
             session.add(user)
             session.commit()
             session.refresh(user)
-            logger.info(f"User created successfully: {user.id}")
+            logger.info(f"User created successfully: {user.to_dict()}")
         else:
             logger.info(f"User authenticated with Google: {email}")
 
         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
         access_token = create_access_token(
-            data={"sub": user.email},
+            data={"sub": email},
             expires_delta=access_token_expires
         )
 
+        logger.info(f"access_token: {access_token}, \n user {user.to_dict()}")
         return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
 
     except HTTPException as e:

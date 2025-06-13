@@ -132,6 +132,7 @@ def filter_projects(
     user_id: int,
     phase: Optional[str] = None,
     owner_id: Optional[int] = None,
+    channel_id: Optional[int] = None,
     category_id: Optional[int] = None,
     publish_date: Optional[date] = None
 ) -> List[Project]:
@@ -156,6 +157,9 @@ def filter_projects(
     query = select(Project)
     if owner_id:
         query = query.where(Project.idea.has(user_id=owner_id))
+
+    if channel_id:
+        query = query.where(Project.channel_id == channel_id)
 
     if publish_date:
         query = query.where(Project.publish_date == publish_date)

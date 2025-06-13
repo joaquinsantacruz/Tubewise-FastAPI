@@ -21,6 +21,7 @@ from src.ideas.utils import (
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.categories.utils import add_or_create_category_to_idea, remove_all_categories_from_idea
 from src.projects.models import Project, ProjectPublic
+from src.workspaceChannels.models import WorkspaceChannel
 
 router = APIRouter()
 
@@ -160,6 +161,7 @@ def get_channel_ideas(
     Get all ideas for a specific channel.
     User must be a channel manager.
     """
+
     validate_user_is_channel_manager(current_user.id, channel_id, session)
     
     ideas = get_ideas_for_channel(
