@@ -84,7 +84,8 @@ def get_workspace_channels_user_joined(
     for channel in channels:
         workspaces_channels[channel.workspace_id].append({
             "id": channel.id,
-            "name": channel.channel_name
+            "name": channel.channel_name,
+            "logo": channel.logo
         })
         workspace_ids.add(channel.workspace_id)
         
@@ -485,8 +486,18 @@ def youtube_channel_callback(
             youtube_channel_id=yc_id,
             logo=logo
         )
+        
+      
         session.add(workspace_channel)
         session.commit()
         session.refresh(workspace_channel)
+        
+        channel_user = ChannelUser(
+            channel_id=workspace_channel.id,
+            user_id=current_user.id,
+            role_id=1
+        )
+        session.add(channel_user)
+        session.commit()
 
     return workspace_channel
