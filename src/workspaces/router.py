@@ -11,6 +11,45 @@ from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelPubli
 router = APIRouter()
 
 
+@router.get("/my-workspaces", response_model=dict, status_code=status.HTTP_200_OK)
+def get_my_workspace_channels(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Get all workspaces owned by the current user, along with their channels.
+
+    @route GET /my-workspaces
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {dict} - List of workspaces with their channels.
+    """
+    workspaces = session.exec(select(Workspace).where(Workspace.owner_id == current_user.id)).all()
+
+    if not workspaces:
+        return {"workspaces": []}
+
+    data = []
+    for workspace in workspaces:
+        channels = session.exec(
+            select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace.id)
+        ).all()
+
+        channels_data = [{
+            "id": channel.id,
+            "channel_name": channel.channel_name,
+            "logo": channel.logo
+        } for channel in channels]
+
+       
+
+        return {
+            "id": workspace.id,
+            "name": workspace.name,
+            "channels": channels_data
+            }
+
+
 @router.get("/{workspace_id}", response_model=WorkspacePublic, status_code=status.HTTP_200_OK)
 def get_workspace(
         workspace_id: int,
@@ -164,6 +203,9 @@ def get_workspace_channels(
         },
         "channels": channels_data
     }
+    
+    
+
 
 
 @router.get("/{workspace_id}/workspace_channels/users", response_model=dict, status_code=status.HTTP_200_OK)
