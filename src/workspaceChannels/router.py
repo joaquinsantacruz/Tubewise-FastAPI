@@ -174,7 +174,7 @@ def delete_channel(
 
     # Check if the channel exists
     db_channel = session.get(WorkspaceChannel, channel_id)
-    if not db_channel:
+    if db_channel is None:
         raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
     
     # Get the channel manager role ID
@@ -192,16 +192,20 @@ def delete_channel(
     if not is_channel_manager:
         raise HTTPException(status_code=403, detail="Only the channel manager can delete the channel")
     
-    # Delete user-channel relationships first (due to foreign key constraint)
-    user_channel_query = select(ChannelUser).where(ChannelUser.channel_id == channel_id)
-    user_channel_records = session.exec(user_channel_query).all()
-    for record in user_channel_records:
-        session.delete(record)
-    
-    # Now delete the channel
-    session.delete(db_channel)
-    session.commit()
-    
+    try:
+        # Delete user-channel relationships first (due to foreign key constraint)
+        user_channel_query = select(ChannelUser).where(ChannelUser.channel_id == channel_id)
+        user_channel_records = session.exec(user_channel_query).all()
+        for record in user_channel_records:
+            session.delete(record)
+        
+        # Now delete the channel
+        session.delete(db_channel)
+        session.commit()
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail="Error deleting channel: " + str(e))
+
     return None
 
 
