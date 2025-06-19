@@ -52,4 +52,3 @@ class UserUpdate(SQLModel):
     name: str | None = None
     email: str | None = None
     profile_picture: str | None = None
-    admin: str | None = None 
