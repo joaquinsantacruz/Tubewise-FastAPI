@@ -177,7 +177,7 @@ def filter_projects(
     projects = session.exec(query).all()
     if not projects:
         return []
-    
+     
     result = []
     for project in projects:
         idea = session.exec(select(Idea).where(Idea.id == project.idea_id)).first()
