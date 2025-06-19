@@ -22,7 +22,7 @@ from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.categories.utils import add_or_create_category_to_idea, remove_all_categories_from_idea
 from src.projects.models import Project, ProjectPublic
 from src.workspaceChannels.models import WorkspaceChannel
-
+from src.models import Idea 
 router = APIRouter()
 
 
@@ -134,6 +134,17 @@ def convert_to_project(
     Convert an idea to a project by setting project=True.
     User must have access to the channel containing the idea.
     """
+    idea = session.get(Idea, idea_id)
+
+    if not idea:
+        raise HTTPException(status_code=404, detail="Idea not found")
+
+    if idea.state_id == 1: 
+        raise HTTPException(
+            status_code=400,
+            detail="Scrapped ideas cannot be converted to projects"
+        )
+
     converted_idea = convert_idea_to_project(idea_id, current_user.id, session)
 
     project = Project(
