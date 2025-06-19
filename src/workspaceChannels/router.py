@@ -1,6 +1,6 @@
 import json
 import os
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from fastapi.responses import RedirectResponse
 from sqlmodel import Session, select
 from typing import List
@@ -84,7 +84,8 @@ def get_workspace_channels_user_joined(
     for channel in channels:
         workspaces_channels[channel.workspace_id].append({
             "id": channel.id,
-            "name": channel.channel_name
+            "name": channel.channel_name,
+            "logo": channel.logo
         })
         workspace_ids.add(channel.workspace_id)
         
@@ -376,7 +377,14 @@ def create_channel(
 
     return new_channel
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.readonly"]
+
+
+SCOPES = [
+    "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/userinfo.profile",
+    "openid"
+]
 REDIRECT_URI = os.getenv("FRONTEND_URL") + "/workspace-channels/link-youtube-channel/callback"
 CLIENT_CONFIG = {
     "web": {
@@ -388,23 +396,13 @@ CLIENT_CONFIG = {
     }
 }
 
-@router.get("/link-youtube-channel", status_code=status.HTTP_302_FOUND)
+
+@router.get("/link-youtube-channel/redirect", status_code=status.HTTP_200_OK)
 def link_youtube_channel(
-    workspace_id: int,
+    workspace_id: int = Query(...),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """
-    Redirect to the YouTube channel linking page for the specified workspace.
-    @route GET /link-youtube-channel
-    @param {int} workspace_id - ID of the workspace.
-    @param {User} current_user - Authenticated user.
-    @param {Session} session - Database session.
-    @returns {RedirectResponse} - Redirects to the YouTube channel linking page.
-    @throws {404} - If the workspace is not found.
-    @throws {403} - If the user is not the owner of the workspace.
-    """
-
     workspace = session.get(Workspace, workspace_id)
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace not found")
@@ -415,7 +413,6 @@ def link_youtube_channel(
             detail="Only workspace owners can link YouTube channels"
         )
     
-
     flow = Flow.from_client_config(
         client_config=CLIENT_CONFIG,
         scopes=SCOPES,
@@ -432,7 +429,8 @@ def link_youtube_channel(
         state=state
     )
 
-    return RedirectResponse(auth_url)
+    return {"url": auth_url}
+
 
 
 @router.get("/link-youtube-channel/callback", response_model=WorkspaceChannelPublic, status_code=status.HTTP_201_CREATED)
@@ -479,9 +477,11 @@ def youtube_channel_callback(
     name = snippet["title"]
     logo = snippet["thumbnails"]["default"]["url"]
 
-    exists = session.exec(WorkspaceChannel).filter_by(
-        workspace_id=workspace_id,
-        youtube_channel_id=yc_id
+    exists = session.exec(
+    select(WorkspaceChannel).where(
+        WorkspaceChannel.workspace_id == workspace_id,
+        WorkspaceChannel.youtube_channel_id == yc_id
+    )
     ).first()
     if not exists:
         workspace_channel = WorkspaceChannel(
@@ -490,8 +490,18 @@ def youtube_channel_callback(
             youtube_channel_id=yc_id,
             logo=logo
         )
+        
+      
         session.add(workspace_channel)
         session.commit()
         session.refresh(workspace_channel)
+        
+        channel_user = ChannelUser(
+            channel_id=workspace_channel.id,
+            user_id=current_user.id,
+            role_id=1
+        )
+        session.add(channel_user)
+        session.commit()
 
     return workspace_channel

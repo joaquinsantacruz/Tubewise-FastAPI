@@ -146,18 +146,7 @@ def accept_invite(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """
-    Accept an invite to join a workspace channel.
-
-    @route PATCH /invite/{invite_token}/accept
-    @param {str} invite_token - Invite token to accept.
-    @param {User} current_user - Authenticated user.
-    @param {Session} session - Database session.
-    @returns {WorkspaceChannelInvitePublic} - Updated invite with accepted status.
-    @throws {404} - If the invite or user is not found.
-    @throws {403} - If the user is not authorized to accept the invite.
-    """
-    statement = select(WorkspaceChannelInvite).where(WorkspaceChannelInvite.invite_token ==invite_token)
+    statement = select(WorkspaceChannelInvite).where(WorkspaceChannelInvite.invite_token == invite_token)
     invite = session.exec(statement).first()
 
     if not invite:
@@ -168,32 +157,46 @@ def accept_invite(
 
     if not invited_user:
         raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail={
-            "user_id": current_user.id,
-            "user_email": current_user.email,
-            "user": invite.user_invited_email
-        }
-    )
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "user_id": current_user.id,
+                "user_email": current_user.email,
+                "user": invite.user_invited_email
+            }
+        )
 
     if current_user.id != invited_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User not invited")
-    
+
+    # 🔒 Validar que no esté ya en el canal
+    existing = session.exec(
+        select(ChannelUser).where(
+            ChannelUser.channel_id == invite.workspace_channel_id,
+            ChannelUser.user_id == invited_user.id
+        )
+    ).first()
+
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="User is already a member of this channel"
+        )
+
     channel_user = ChannelUser(
         channel_id=invite.workspace_channel_id,
         user_id=invited_user.id,
         role_id=2,
         joined_at=datetime.now(timezone.utc)
     )
-    
+
     session.add(channel_user)
-    
-    invite.status = InviteStatus.Accepted.value 
+    invite.status = InviteStatus.Accepted.value
     session.add(invite)
     session.commit()
     session.refresh(invite)
 
     return invite
+
 
 
 @router.patch("/invite/{invite_token}/decline", response_model=WorkspaceChannelInvitePublic)

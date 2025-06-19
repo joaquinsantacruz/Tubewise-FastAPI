@@ -72,6 +72,21 @@ def get_user(
         raise HTTPException(status_code=404, detail="User not found")
     return user
 
+from sqlmodel import select
+from sqlalchemy import or_
+
+@router.get("/name/{user_name}", response_model=List[UserPublic])
+def get_users_by_name(user_name: str, session: Session = Depends(get_session)):
+    users = session.exec(
+        select(User).where(User.name.ilike(f"%{user_name}%"))
+    ).all()
+
+    if not users:
+        raise HTTPException(status_code=404, detail="No users found with that name")
+    
+    return users
+
+
 @router.get("/", response_model=List[UserPublic])
 def list_users(
     skip: int = 0, 
