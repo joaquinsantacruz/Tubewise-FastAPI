@@ -424,7 +424,7 @@ jobs:
         if: success()
         uses: peter-evans/repository-dispatch@v2
         with:
-          token: ${{ secrets.GH_PAT }}
+          token: ${{ secrets.MONOREPO_DISPATCH_TOKEN }}
           repository: Tubewise-OU/tubewise-backend
           event-type: submodule-update
           client-payload: |
