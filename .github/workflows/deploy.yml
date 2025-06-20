@@ -56,6 +56,9 @@ jobs:
           
       - name: Install dependencies
         run: |
+          # Configure git to use token
+          git config --global url."https://${{ secrets.GH_PAT }}@github.com/".insteadOf "https://github.com/"
+          
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pytest pytest-cov
