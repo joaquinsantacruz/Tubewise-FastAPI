@@ -420,13 +420,19 @@ jobs:
           echo "Deployment verification failed after 5 attempts"
           exit 1
 
-      - name: Create Submodule Update PR
+      - name: Trigger Submodule Update in Monorepo
         if: success()
-        run: |
-          # This step will be implemented in the next workflow
-          echo "Submodule update PR will be created by a separate workflow"
-          # For now, we'll create a simple notification
-          echo "Deployment successful! Submodule update needed in tubewise-backend"
+        uses: peter-evans/repository-dispatch@v2
+        with:
+          token: ${{ secrets.GH_PAT }}
+          repository: Tubewise-OU/tubewise-backend
+          event-type: submodule-update
+          client-payload: |
+            {
+              "submodule_name": "main-backend",
+              "commit_hash": "${{ github.sha }}",
+              "branch": "${{ github.ref_name }}"
+            }
 
       - name: Notify Slack
         if: always()
