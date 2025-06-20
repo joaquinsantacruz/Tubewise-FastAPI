@@ -445,4 +445,4 @@ jobs:
             
             <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Run Details ↗>
         env:
-          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }} 
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
