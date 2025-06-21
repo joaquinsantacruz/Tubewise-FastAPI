@@ -29,7 +29,7 @@ def get_received_invites(
         select(WorkspaceChannelInvite)
         .where(
             WorkspaceChannelInvite.user_invited_email == current_user.email,
-            WorkspaceChannelInvite.status == "pending"  
+            WorkspaceChannelInvite.status == "Pending"  
         )
         .options(selectinload(WorkspaceChannelInvite.workspace_channel))  
     )
@@ -233,7 +233,7 @@ def decline_invite(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User not invited")
 
    
-    invite.status = InviteStatus.DECLINED.value
+    invite.status = InviteStatus.Denied.value
     session.add(invite)
     session.commit()
     session.refresh(invite)
