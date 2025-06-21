@@ -62,7 +62,12 @@ class ChannelUserPublic(SQLModel):
     user_id: int
     role_id: int
     joined_at: datetime
-
+    
+    
+class WorkspaceChannelMinimal(SQLModel):
+    id: int
+    channel_name: str
+    logo: Optional[str] = None
 
 class WorkspaceChannelCreate(WorkspaceChannelBase):
     """Schema for creating a workspace channel"""

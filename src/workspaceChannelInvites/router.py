@@ -13,6 +13,10 @@ from common.mail.mail_service import send_email
 
 router = APIRouter()
 
+from sqlmodel import select
+from sqlalchemy.orm import selectinload  
+
+
 @router.get("/invite/received", response_model=List[WorkspaceChannelInvitePublic])
 def get_received_invites(
     current_user: User = Depends(get_current_user),
@@ -20,19 +24,19 @@ def get_received_invites(
 ):
     """
     Get all invites received by the current user based on their email.
-
-    @route GET /invite/received
-    @param {User} current_user - Authenticated user.
-    @param {Session} session - Database session.
-    @returns {List[WorkspaceChannelInvitePublic]} - List of received invites.
     """
-    statement = select(WorkspaceChannelInvite).where(
-        WorkspaceChannelInvite.user_invited_email == current_user.email
+    statement = (
+        select(WorkspaceChannelInvite)
+        .where(
+            WorkspaceChannelInvite.user_invited_email == current_user.email,
+            WorkspaceChannelInvite.status == "pending"  
+        )
+        .options(selectinload(WorkspaceChannelInvite.workspace_channel))  
     )
 
     invites = session.exec(statement).all()
-
     return invites
+
 
 
 @router.get("/invite/channel/send/", response_model=List[WorkspaceChannelInvitePublic])

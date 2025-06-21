@@ -3,6 +3,7 @@ from typing import Optional
 from sqlmodel import Field, SQLModel, Relationship
 import sqlalchemy as sa
 from enum import Enum
+from src.workspaceChannels.models import WorkspaceChannelMinimal
 
 
 class InviteStatus(str, Enum):
@@ -44,6 +45,8 @@ class WorkspaceChannelInvitePublic(SQLModel):
     id: int
     user_invited_email: str
     workspace_channel_id: int
+    invite_token: str
+    workspace_channel: WorkspaceChannelMinimal
     status: InviteStatus
     created_at: datetime
     expires_at: datetime
