@@ -20,10 +20,10 @@ from src.ideas.utils import (
 )
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.categories.utils import add_or_create_category_to_idea, remove_all_categories_from_idea
-from src.projects.models import Project, ProjectPublic
+from src.projects.models import ProjectPublic
 from src.projects.utils import create_project
-from src.workspaceChannels.models import WorkspaceChannel
 from src.models import Idea 
+
 router = APIRouter()
 
 
