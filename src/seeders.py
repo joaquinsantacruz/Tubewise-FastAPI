@@ -13,7 +13,8 @@ from src.projects.models import ProjectStatus, ProjectStatusEnum
 from src.priorities.models import Priority, PriorityEnum
 from src.roles.models import Role, RoleEnum
 from src.ideas.models import IdeaState, IdeaStateEnum
-from src.tasks.models import TaskStatus, TaskStatusEnum
+from src.project_tasks.models import TaskStatus, TaskStatusEnum
+from src.project_templates.models import ProjectTemplate, TemplateTask
 
 
 def seed_project_statuses(session: Session):
@@ -171,6 +172,100 @@ def seed_task_statuses(session: Session):
         print("All task statuses already exist")
 
 
+def seed_project_templates(session: Session):
+    """Seed project templates with default template"""
+    print("Seeding project templates...")
+    
+    # Check if Floris's template already exists
+    existing_template = session.exec(
+        select(ProjectTemplate).where(ProjectTemplate.name == "Floris's Template")
+    ).first()
+    
+    if not existing_template:
+        # Create the template (we'll use created_by=1 assuming there's a user with ID 1)
+        template = ProjectTemplate(
+            name="Floris's Template",
+            channel_id=None,  # Global template, not tied to specific channel
+            created_by=1  # Assuming user ID 1 exists
+        )
+        session.add(template)
+        session.commit()
+        session.refresh(template)  # Get the ID after commit
+        
+        print(f"  Created template: {template.name} (ID: {template.id})")
+        
+        # Now create the template tasks
+        template_tasks = [
+            "Write video script",
+            "Write voiceover script", 
+            "Voiceover recording",
+            "Video editing",
+            "Thumbnail design",
+            "Upload and schedule"
+        ]
+        
+        for task_name in template_tasks:
+            template_task = TemplateTask(
+                name=task_name,
+                template_id=template.id
+            )
+            session.add(template_task)
+            print(f"    Added template task: {task_name}")
+        
+        session.commit()
+        print(f"Created template with {len(template_tasks)} tasks")
+    else:
+        print("Floris's Template already exists")
+
+
+def seed_template_tasks(session: Session):
+    """Seed template tasks for existing templates"""
+    print("Seeding template tasks...")
+    
+    # Get Floris's template
+    template = session.exec(
+        select(ProjectTemplate).where(ProjectTemplate.name == "Floris's Template")
+    ).first()
+    
+    if not template:
+        print("  Warning: Floris's Template not found, skipping template tasks")
+        return
+    
+    # Check existing template tasks
+    existing_tasks = session.exec(
+        select(TemplateTask).where(TemplateTask.template_id == template.id)
+    ).all()
+    existing_names = [task.name for task in existing_tasks]
+    
+    # Define required template tasks
+    required_tasks = [
+        "Write video script",
+        "Write voiceover script", 
+        "Voiceover recording",
+        "Video editing",
+        "Thumbnail design",
+        "Upload and schedule"
+    ]
+    
+    # Add missing tasks
+    added_count = 0
+    for task_name in required_tasks:
+        if task_name not in existing_names:
+            template_task = TemplateTask(
+                name=task_name,
+                template_id=template.id
+            )
+            session.add(template_task)
+            added_count += 1
+            print(f"  Adding template task: {task_name}")
+    
+    if added_count > 0:
+        session.commit()
+        print(f"Created {added_count} template tasks")
+    else:
+        print("All template tasks already exist")
+
+
 def run_seeders():
     """Run all seeders"""
     print("Starting database seeding...")
@@ -183,6 +278,8 @@ def run_seeders():
             seed_roles(session)
             seed_idea_states(session)
             seed_task_statuses(session)
+            seed_project_templates(session)
+            seed_template_tasks(session)
             
             print("Database seeding completed successfully!")
             

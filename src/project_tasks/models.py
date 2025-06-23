@@ -54,7 +54,7 @@ class ProjectTask(SQLModel, table=True):
     assignee: Optional["User"] = Relationship(sa_relationship_kwargs={"foreign_keys": "[ProjectTask.assignee_id]"})
     creator: Optional["User"] = Relationship(sa_relationship_kwargs={"foreign_keys": "[ProjectTask.created_by]"})
     priority: "Priority" = Relationship()
-    status: "TaskStatus" = Relationship()
+    status: TaskStatus = Relationship()
     attachments: List["ProjectTaskAttachment"] = Relationship(back_populates="task")
     external_links: List["ProjectTaskExternalLink"] = Relationship(back_populates="task")
 
@@ -92,6 +92,21 @@ class ProjectTaskExternalLink(SQLModel, table=True):
 
 
 # Request/Response models
+class TaskStatusCreate(TaskStatusBase):
+    """Schema for creating a new task status"""
+    pass
+
+
+class TaskStatusUpdate(SQLModel):
+    """Schema for updating a task status"""
+    name: Optional[TaskStatusEnum] = None
+
+
+class TaskStatusPublic(TaskStatusBase):
+    """Public schema for task statuses"""
+    id: int
+
+
 class ProjectTaskCreate(SQLModel):
     """Schema for creating a new project task"""
     project_id: int

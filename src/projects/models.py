@@ -1,7 +1,14 @@
 from datetime import datetime, timezone, date
 from enum import Enum
-from typing import List, Optional
+from typing import List, Optional, TYPE_CHECKING
 from sqlmodel import Field, SQLModel, Relationship
+
+if TYPE_CHECKING:
+    from src.ideas.models import Idea
+    from src.workspaceChannels.models import WorkspaceChannel
+    from src.users.models import User
+    from src.project_tasks.models import ProjectTask
+    from src.project_templates.models import ProjectTemplate
 
 
 class ProjectStatusEnum(str, Enum):
@@ -46,7 +53,7 @@ class Project(ProjectBase, table=True):
     creator: "User" = Relationship()
     status: ProjectStatus = Relationship()
     template: Optional["ProjectTemplate"] = Relationship()
-    tasks: List["Task"] = Relationship(back_populates="project")
+    tasks: List["ProjectTask"] = Relationship(back_populates="project")
 
     def __init__(self, idea_id: int, channel_id: int, created_by: int):
         """Initialize project with default values"""

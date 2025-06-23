@@ -23,21 +23,18 @@ from src.projects.models import (
     Project, ProjectCreate, ProjectUpdate, ProjectPublic, ProjectWithDetails,
     ProjectStatus, ProjectStatusCreate, ProjectStatusUpdate, ProjectStatusPublic
 )
-from src.tasks.models import (
-    Task, TaskCreate, TaskUpdate, TaskPublic, TaskWithDetails,
-    TaskStatus, TaskStatusCreate, TaskStatusUpdate, TaskStatusPublic,
-    TaskAttachment, TaskAttachmentCreate, TaskAttachmentUpdate, TaskAttachmentPublic,
-    TaskNote, TaskNoteCreate, TaskNoteUpdate, TaskNotePublic
-)
 from src.workspaceChannelInvites.models import (
     WorkspaceChannelInvite, WorkspaceChannelInviteCreate, WorkspaceChannelInvitePublic
 )
 from src.project_templates.models import (
     ProjectTemplate, ProjectTemplateCreate, ProjectTemplateUpdate, ProjectTemplatePublic, ProjectTemplateWithDetails,
-    TemplateTask, TemplateTaskCreate, TemplateTaskUpdate, TemplateTaskPublic,
+    TemplateTask, TemplateTaskCreate, TemplateTaskUpdate, TemplateTaskPublic
+)
+from src.project_tasks.models import (
     ProjectTask, ProjectTaskCreate, ProjectTaskUpdate, ProjectTaskPublic, ProjectTaskWithDetails,
     ProjectTaskAttachment, ProjectTaskAttachmentCreate, ProjectTaskAttachmentUpdate, ProjectTaskAttachmentPublic,
-    ProjectTaskExternalLink, ProjectTaskExternalLinkCreate, ProjectTaskExternalLinkUpdate, ProjectTaskExternalLinkPublic
+    ProjectTaskExternalLink, ProjectTaskExternalLinkCreate, ProjectTaskExternalLinkUpdate, ProjectTaskExternalLinkPublic,
+    TaskStatus, TaskStatusCreate, TaskStatusUpdate, TaskStatusPublic
 )
 
 __all__ = [
@@ -78,11 +75,13 @@ __all__ = [
     "TaskAttachment", "TaskAttachmentCreate", "TaskAttachmentUpdate", "TaskAttachmentPublic",
     "TaskNote", "TaskNoteCreate", "TaskNoteUpdate", "TaskNotePublic",
       # Workspace Channel Invites
-    "WorkspaceChannelInvite", "WorkspaceChannelInviteCreate", "WorkspaceChannelInvitePublic",
-      # Project Templates
+    "WorkspaceChannelInvite", "WorkspaceChannelInviteCreate", "WorkspaceChannelInvitePublic",    # Project Templates
     "ProjectTemplate", "ProjectTemplateCreate", "ProjectTemplateUpdate", "ProjectTemplatePublic", "ProjectTemplateWithDetails",
     "TemplateTask", "TemplateTaskCreate", "TemplateTaskUpdate", "TemplateTaskPublic",
+    
+    # Project Tasks
     "ProjectTask", "ProjectTaskCreate", "ProjectTaskUpdate", "ProjectTaskPublic", "ProjectTaskWithDetails",
     "ProjectTaskAttachment", "ProjectTaskAttachmentCreate", "ProjectTaskAttachmentUpdate", "ProjectTaskAttachmentPublic",
     "ProjectTaskExternalLink", "ProjectTaskExternalLinkCreate", "ProjectTaskExternalLinkUpdate", "ProjectTaskExternalLinkPublic",
+    "TaskStatus", "TaskStatusCreate", "TaskStatusUpdate", "TaskStatusPublic",
 ]
