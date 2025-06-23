@@ -2,6 +2,8 @@ from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from typing import Optional, List
 from datetime import date
+from src.project_tasks.models import ProjectTask
+from src.project_tasks.utils import assign_tasks_to_project_from_template
 from src.categories.models import IdeaCategory
 from src.ideas.models import Idea
 from src.projects.models import Project, ProjectStatus, ProjectStatusEnum
@@ -267,3 +269,69 @@ def project_to_details_response(project: Project) -> dict:
         "creator_name": project.creator.name if project.creator else "",
         "status_name": project.status.name.value if project.status else ""
     }
+
+
+def create_project(
+    idea_id: int,
+    channel_id: int,
+    created_by: int,
+    session: Session,
+    template_id: Optional[int] = 1
+) -> Project:
+    """
+    Create a new project with default values.
+    
+    Args:
+        idea_id: The ID of the idea this project is based on
+        channel_id: The ID of the channel where the project belongs
+        created_by: The ID of the user creating the project
+        
+    Returns:
+        Project: The created project object
+    """
+    project = Project(
+        idea_id=idea_id,
+        channel_id=channel_id,
+        created_by=created_by,
+        template_id=template_id,
+    )
+
+    session.add(project)
+    session.flush()
+    session.refresh(project)    
+
+    if template_id:
+        assign_tasks_to_project_from_template(project.id, template_id, session)
+
+    return project
+
+
+def get_tasks_by_project_id(
+    project_id: int,
+    session: Session,
+    current_user_id: int
+) -> List[dict]:
+    """
+    Get all tasks associated with a project by project ID.
+    
+    Args:
+        project_id: The ID of the project to get tasks for
+        session: Database session
+        current_user_id: The ID of the current user requesting the tasks
+        
+    Returns:
+        List[dict]: List of task details for the project
+
+    Raises:
+        HTTPException: If project not found or user is not a channel manager
+    """
+    project = session.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    validate_user_is_channel_manager(current_user_id, project.channel_id, session)
+    tasks = session.exec(
+        select(ProjectTask).where(ProjectTask.project_id == project_id)
+    ).all()
+    
+    return [task.model_dump() for task in tasks]

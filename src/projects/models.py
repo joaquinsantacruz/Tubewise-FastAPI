@@ -55,13 +55,13 @@ class Project(ProjectBase, table=True):
     template: Optional["ProjectTemplate"] = Relationship()
     tasks: List["ProjectTask"] = Relationship(back_populates="project")
 
-    def __init__(self, idea_id: int, channel_id: int, created_by: int):
+    def __init__(self, idea_id: int, channel_id: int, created_by: int, template_id: Optional[int] = 1):
         """Initialize project with default values"""
         self.idea_id = idea_id
         self.channel_id = channel_id
         self.created_by = created_by
         self.status_id = 1
-        self.template_id = 1
+        self.template_id = template_id
         self.created_at = datetime.now(timezone.utc)
         
 

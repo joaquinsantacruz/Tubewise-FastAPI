@@ -1,13 +1,15 @@
 from fastapi import APIRouter, Depends, status
-from typing import Optional
+from typing import List, Optional
 from sqlmodel import Session
 from datetime import date
 
+from src.project_tasks.models import ProjectTaskPublic
 from src.db import get_session
 from src.projects.models import ProjectUpdate, ProjectPublic
 from src.projects.utils import (
     get_project_with_validation,
     filter_projects,
+    get_tasks_by_project_id,
     mark_project_complete,
     project_to_details_response
 )
@@ -81,3 +83,16 @@ def complete_project(
     mark_project_complete(project, session)
     session.refresh(project)
     return project
+
+
+@router.get("/{project_id}/tasks", response_model=List[ProjectTaskPublic])
+def get_tasks_by_project(
+    project_id: int,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Get all tasks associated with a specific project.
+    """
+    tasks = get_tasks_by_project_id(project_id, session, current_user.id)
+    return tasks
