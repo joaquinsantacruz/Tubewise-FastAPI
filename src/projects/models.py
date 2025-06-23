@@ -37,13 +37,15 @@ class Project(ProjectBase, table=True):
     channel_id: int = Field(foreign_key="workspace_channels.id", index=True)
     created_by: int = Field(foreign_key="users.id", index=True)
     status_id: int = Field(foreign_key="project_statuses.id", index=True)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))    
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    template_id: Optional[int] = Field(default=None, foreign_key="project_templates.id", index=True)
     
     #Relationships
     idea: "Idea" = Relationship()
     channel: "WorkspaceChannel" = Relationship()
     creator: "User" = Relationship()
     status: ProjectStatus = Relationship()
+    template: Optional["ProjectTemplate"] = Relationship()
     tasks: List["Task"] = Relationship(back_populates="project")
 
     def __init__(self, idea_id: int, channel_id: int, created_by: int):
@@ -77,12 +79,14 @@ class ProjectCreate(ProjectBase):
     idea_id: int
     channel_id: int
     status_id: int
+    template_id: Optional[int] = None
 
 
 class ProjectUpdate(SQLModel):
     """Schema for updating a project"""
     publish_date: Optional[date] = None
     status_id: Optional[int] = None
+    template_id: Optional[int] = None
 
 
 class ProjectPublic(ProjectBase):
@@ -92,6 +96,7 @@ class ProjectPublic(ProjectBase):
     channel_id: int
     created_by: int
     status_id: int
+    template_id: Optional[int]
     created_at: datetime
 
 

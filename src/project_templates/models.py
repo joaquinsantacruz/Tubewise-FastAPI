@@ -1,0 +1,87 @@
+from datetime import datetime, timezone
+from typing import List, Optional, TYPE_CHECKING
+from sqlmodel import Field, SQLModel, Relationship
+
+if TYPE_CHECKING:
+    from src.users.models import User
+    from src.workspaceChannels.models import WorkspaceChannel
+    from src.projects.models import Project
+    from src.project_tasks.models import ProjectTask, TemplateTask
+
+
+class ProjectTemplateBase(SQLModel):
+    """Base model for project templates"""
+    name: str = Field(min_length=1, max_length=200)
+
+class ProjectTemplate(ProjectTemplateBase, table=True):
+    """Model for project templates"""
+    __tablename__ = "project_templates"
+    
+    id: Optional[int] = Field(default=None, primary_key=True)
+    channel_id: Optional[int] = Field(default=None, foreign_key="workspace_channels.id", index=True)
+    created_by: int = Field(foreign_key="users.id", index=True)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    
+    # Relationships
+    channel: Optional["WorkspaceChannel"] = Relationship()
+    creator: "User" = Relationship()
+    template_tasks: List["TemplateTask"] = Relationship(back_populates="template")
+    projects: List["Project"] = Relationship()
+
+
+class TemplateTask(SQLModel, table=True):
+    """Model for template tasks"""
+    __tablename__ = "template_tasks"
+    
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(min_length=1, max_length=200)
+    template_id: int = Field(foreign_key="project_templates.id", index=True)
+    
+    # Relationships
+    template: ProjectTemplate = Relationship(back_populates="template_tasks")
+    project_tasks: List["ProjectTask"] = Relationship(back_populates="template_task")
+
+
+# Request/Response models
+class ProjectTemplateCreate(ProjectTemplateBase):
+    """Schema for creating a new project template"""
+    channel_id: Optional[int] = None
+
+
+class ProjectTemplateUpdate(SQLModel):
+    """Schema for updating a project template"""
+    name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    channel_id: Optional[int] = None
+
+
+class ProjectTemplatePublic(ProjectTemplateBase):
+    """Public schema for project templates"""
+    id: int
+    channel_id: Optional[int]
+    created_by: int
+    created_at: datetime
+
+
+class ProjectTemplateWithDetails(ProjectTemplatePublic):
+    """Extended project template schema with related details"""
+    channel_name: Optional[str]
+    creator_name: str
+    task_count: int
+
+
+class TemplateTaskCreate(SQLModel):
+    """Schema for creating a new template task"""
+    name: str = Field(min_length=1, max_length=200)
+    template_id: int
+
+
+class TemplateTaskUpdate(SQLModel):
+    """Schema for updating a template task"""
+    name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+
+
+class TemplateTaskPublic(SQLModel):
+    """Public schema for template tasks"""
+    id: int
+    name: str
+    template_id: int

@@ -51,7 +51,7 @@ def upgrade() -> None:
         sa.Column('deadline', sa.Date, nullable=True),
         sa.Column('priority_id', sa.Integer, sa.ForeignKey('priorities.id'), nullable=False),
         sa.Column('status_id', sa.Integer, sa.ForeignKey('task_statuses.id'), nullable=False),
-        sa.Column('created_by', sa.Integer, sa.ForeignKey('users.id'), nullable=False),
+        sa.Column('created_by', sa.Integer, sa.ForeignKey('users.id'), nullable=True),
         sa.Column('created_at', sa.DateTime, nullable=False)
     )
     
