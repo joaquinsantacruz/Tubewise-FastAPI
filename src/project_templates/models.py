@@ -26,7 +26,7 @@ class ProjectTemplate(ProjectTemplateBase, table=True):
     channel: Optional["WorkspaceChannel"] = Relationship()
     creator: "User" = Relationship()
     template_tasks: List["TemplateTask"] = Relationship(back_populates="template")
-    projects: List["Project"] = Relationship(overlaps="template")
+    projects: List["Project"] = Relationship(back_populates="template")
 
 
 class TemplateTask(SQLModel, table=True):

@@ -61,6 +61,7 @@ class Project(ProjectBase, table=True):
         self.channel_id = channel_id
         self.created_by = created_by
         self.status_id = 1
+        self.template_id = 1
         self.created_at = datetime.now(timezone.utc)
         
 
