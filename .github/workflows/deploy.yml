@@ -59,7 +59,7 @@ jobs:
           repository: Tubewise-OU/tubewise-backend
           token: ${{ secrets.GH_PAT }}
           path: tubewise-monorepo
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
+          ref: ${{ (github.base_ref == 'main' && 'main') || (github.base_ref == 'develop' && 'develop') || (github.ref_name == 'main' && 'main') || (github.ref_name == 'develop' && 'develop') }}
           submodules: false
           fetch-depth: 0
           
