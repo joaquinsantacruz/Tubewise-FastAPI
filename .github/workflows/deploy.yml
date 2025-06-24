@@ -45,13 +45,27 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
+          
+      - name: Checkout full tubewise-backend monorepo
+        uses: actions/checkout@v4
+        with:
+          repository: Tubewise-OU/tubewise-backend
+          token: ${{ secrets.GH_PAT }}
+          path: tubewise-monorepo
+          ref: ${{ github.ref_name }}
+          submodules: false
+          fetch-depth: 0
+          
+      - name: Install tubewise-common from monorepo
+        run: |
+          pip install -e ./tubewise-monorepo/common
           
       - name: Install dependencies
         run: |
@@ -108,7 +122,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -245,6 +259,12 @@ jobs:
               python3.11 -m venv venv
               source venv/bin/activate
               pip install --upgrade pip
+              
+              # Install tubewise-common from monorepo first
+              git clone --depth 1 --branch ${{ github.ref_name }} https://github.com/Tubewise-OU/tubewise-backend.git /tmp/tubewise-monorepo
+              pip install -e /tmp/tubewise-monorepo/common
+              
+              # Install other dependencies
               pip install -r requirements.txt
             }
             
