@@ -451,8 +451,6 @@ jobs:
             echo "SLACK_STATUS=❌ Failed" >> $GITHUB_ENV
           fi
       - name: Notify Slack
-        run: |
-          echo "Sending Slack notification..."
         uses: slackapi/slack-github-action@v1.25.0
         with:
           channel-id: ${{ secrets.SLACK_CHANNEL_ID }}
