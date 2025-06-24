@@ -466,7 +466,7 @@ jobs:
       - name: Set build status for Slack
         if: always()
         run: |
-          if [ "$GITHUB_JOB" == "success" ]; then
+          if [ "${{ job.status }}" == "success" ]; then
             echo "SLACK_STATUS=✅ Success" >> $GITHUB_ENV
           else
             echo "SLACK_STATUS=❌ Failed" >> $GITHUB_ENV
