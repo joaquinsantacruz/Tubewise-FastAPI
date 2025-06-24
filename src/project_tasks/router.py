@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 
+from src.project_tasks.utils import validate_user_is_channel_manager
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.project_tasks.models import ProjectTask, ProjectTaskPublic
@@ -16,10 +17,10 @@ router = APIRouter()
 def assign_collaborator_to_task(
     task_id: int,
     assignee_id: int,
-    instructions: str = None,
+    instruction: str = None,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
-):
+):    
     task = session.get(ProjectTask, task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Project task not found")
@@ -27,6 +28,8 @@ def assign_collaborator_to_task(
     project = session.get(Project, task.project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
+    
+    validate_user_is_channel_manager(current_user.id, project.channel_id, session)
     
     statement = select(ChannelUser).where(
         ChannelUser.user_id == assignee_id,
@@ -38,7 +41,7 @@ def assign_collaborator_to_task(
         raise HTTPException(status_code=403, detail="Assignee must be a member of the project channel")
     
     task.assignee_id = assignee_id
-    task.instructions = instructions if instructions else task.instructions
+    task.instruction = instruction if instruction else task.instruction
     session.add(task)
     session.commit()
     session.refresh(task)

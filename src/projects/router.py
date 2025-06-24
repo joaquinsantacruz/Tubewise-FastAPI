@@ -11,7 +11,8 @@ from src.projects.utils import (
     filter_projects,
     get_tasks_by_project_id,
     mark_project_complete,
-    project_to_details_response
+    project_to_details_response,
+    project_to_details_response_with_actions
 )
 from src.auth.utils import get_current_user
 from src.users.models import User
@@ -31,7 +32,7 @@ def list_projects(
     session: Session = Depends(get_session)
 ):
     projects = filter_projects(session, current_user.id, phase, owner_id, channel_id, category_id, publish_date)
-    return [project_to_details_response(project, session) for project in projects]
+    return [project_to_details_response_with_actions(project, session) for project in projects]
 
 @router.get("/{project_details_id}", status_code=status.HTTP_200_OK)
 def get_project(
@@ -40,7 +41,7 @@ def get_project(
     session: Session = Depends(get_session)
 ):
     project = get_project_with_validation(project_details_id, current_user.id, session)
-    return project_to_details_response(project, session)
+    return project_to_details_response(project)
 
 @router.patch("/{project_details_id}", status_code=status.HTTP_200_OK, response_model=ProjectPublic)
 def update_project(

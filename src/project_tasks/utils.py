@@ -1,8 +1,12 @@
 from typing import Optional
+from fastapi import HTTPException
 from sqlmodel import Session, select
+from datetime import datetime, timezone
+
+from src.roles.models import Role, RoleEnum
 from src.project_templates.models import TemplateTask
 from src.project_tasks.models import ProjectTask
-from datetime import datetime, timezone
+from src.workspaceChannels.models import ChannelUser
 
 
 def assign_tasks_to_project_from_template(
@@ -44,3 +48,29 @@ def assign_tasks_to_project_from_template(
         session.add(project_task)
 
     session.flush()
+
+
+def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> None:
+    """
+    Validate that a user is a channel manager for a specific channel, raise exception if not.
+    
+    Args:
+        user_id: The ID of the user
+        channel_id: The ID of the channel
+        session: Database session
+        
+    Raises:
+        HTTPException: If user is not a channel manager for the channel
+    """
+    statement = select(ChannelUser).join(Role).where(
+        ChannelUser.user_id == user_id,
+        ChannelUser.channel_id == channel_id,
+        Role.name == RoleEnum.channel_manager
+    )
+    result = session.exec(statement).first()
+    
+    if not result:
+        raise HTTPException(
+            status_code=403,
+            detail="Only channel managers can perform this action"
+        )

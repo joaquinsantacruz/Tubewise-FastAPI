@@ -246,7 +246,32 @@ def create_project_details_with_validation(
     
     return project_details
 
-def project_to_details_response(project: Project, session: Session) -> dict:
+def project_to_details_response(project: Project) -> dict:
+    """
+    Convert a Project model to ProjectWithDetails response format
+    
+    Args:
+        project: Project model with populated relationships
+        session: Database session for getting project actions
+        
+    Returns:
+        dict: Response data with all required fields including actions
+    """
+    return {
+        "id": project.id,
+        "idea_id": project.idea_id,
+        "channel_id": project.channel_id,
+        "created_by": project.created_by,
+        "status_id": project.status_id,
+        "created_at": project.created_at,
+        "publish_date": project.publish_date,
+        "idea_title": project.idea.title if project.idea else "",
+        "channel_name": project.channel.channel_name if project.channel else "",
+        "creator_name": project.creator.name if project.creator else "",
+        "status_name": project.status.name.value if project.status else ""
+    }
+
+def project_to_details_response_with_actions(project: Project, session: Session) -> dict:
     """
     Convert a Project model to ProjectWithDetails response format
     
