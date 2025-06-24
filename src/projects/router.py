@@ -31,7 +31,7 @@ def list_projects(
     session: Session = Depends(get_session)
 ):
     projects = filter_projects(session, current_user.id, phase, owner_id, channel_id, category_id, publish_date)
-    return [project_to_details_response(project) for project in projects]
+    return [project_to_details_response(project, session) for project in projects]
 
 @router.get("/{project_details_id}", status_code=status.HTTP_200_OK)
 def get_project(
@@ -40,7 +40,7 @@ def get_project(
     session: Session = Depends(get_session)
 ):
     project = get_project_with_validation(project_details_id, current_user.id, session)
-    return project_to_details_response(project)
+    return project_to_details_response(project, session)
 
 @router.patch("/{project_details_id}", status_code=status.HTTP_200_OK, response_model=ProjectPublic)
 def update_project(

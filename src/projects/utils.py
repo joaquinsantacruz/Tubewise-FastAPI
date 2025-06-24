@@ -246,15 +246,16 @@ def create_project_details_with_validation(
     
     return project_details
 
-def project_to_details_response(project: Project) -> dict:
+def project_to_details_response(project: Project, session: Session) -> dict:
     """
     Convert a Project model to ProjectWithDetails response format
     
     Args:
         project: Project model with populated relationships
+        session: Database session for getting project actions
         
     Returns:
-        dict: Response data with all required fields
+        dict: Response data with all required fields including actions
     """
     return {
         "id": project.id,
@@ -267,7 +268,8 @@ def project_to_details_response(project: Project) -> dict:
         "idea_title": project.idea.title if project.idea else "",
         "channel_name": project.channel.channel_name if project.channel else "",
         "creator_name": project.creator.name if project.creator else "",
-        "status_name": project.status.name.value if project.status else ""
+        "status_name": project.status.name.value if project.status else "",
+        "actions": get_project_actions(project.id, session)
     }
 
 
@@ -335,3 +337,52 @@ def get_tasks_by_project_id(
     ).all()
     
     return [task.model_dump() for task in tasks]
+
+def get_project_actions(project_id: int, session: Session) -> str:
+    """
+    Determine project actions based on the status of its tasks.
+    
+    Args:
+        project_id: The ID of the project to analyze
+        session: Database session
+        
+    Returns:
+        str: Action string based on task status:
+            - "Assign tasks": No tasks have assigned users
+            - "Project contains unassigned tasks": Some tasks unassigned, some assigned
+            - "Delivery pending review": Any task is in submitted status (status_id = 3)
+            - "No actions": All tasks are in progress (status_id = 2)
+    """
+    # Get all tasks for the project
+    tasks = session.exec(
+        select(ProjectTask).where(ProjectTask.project_id == project_id)
+    ).all()
+    
+    # If no tasks exist, return "Assign tasks"
+    if not tasks:
+        return "Assign tasks"
+    
+    # Check for submitted tasks first (highest priority)
+    submitted_tasks = [task for task in tasks if task.status_id == 3]
+    if submitted_tasks:
+        return "Delivery pending review"
+    
+    # Check assignment status
+    unassigned_tasks = [task for task in tasks if task.assignee_id is None]
+    assigned_tasks = [task for task in tasks if task.assignee_id is not None]
+    
+    # If no tasks are assigned
+    if len(unassigned_tasks) == len(tasks):
+        return "Assign tasks"
+    
+    # If some tasks are unassigned but others are assigned
+    if unassigned_tasks and assigned_tasks:
+        return "Project contains unassigned tasks"
+    
+    # Check if all assigned tasks are in progress (status_id = 2)
+    in_progress_tasks = [task for task in tasks if task.status_id == 2]
+    if len(in_progress_tasks) == len(tasks):
+        return "No actions"
+    
+    # Default fallback for any other scenario
+    return "No actions"
