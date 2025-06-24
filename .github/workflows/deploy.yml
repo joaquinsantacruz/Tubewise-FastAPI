@@ -1,0 +1,454 @@
+name: FastAPI Backend
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [ main, develop ]
+
+# Add permissions for PRs and deployments
+permissions:
+  contents: read
+  pull-requests: write
+  deployments: write
+
+env:
+  AWS_REGION: us-east-2
+  PYTHON_VERSION: '3.11'
+
+jobs:
+  set-env:
+    name: Set Environment Variables
+    runs-on: ubuntu-latest
+    outputs:
+      env_name: ${{ steps.set-vars.outputs.env_name }}
+      env_prefix: ${{ steps.set-vars.outputs.env_prefix }}
+      deploy_target: ${{ steps.set-vars.outputs.deploy_target }}
+    steps:
+      - id: set-vars
+        run: |
+          if [[ "${GITHUB_REF_NAME}" == "main" ]]; then
+            echo "env_name=production" >> "$GITHUB_OUTPUT"
+            echo "env_prefix=PROD" >> "$GITHUB_OUTPUT"
+            echo "deploy_target=prod" >> "$GITHUB_OUTPUT"
+          else
+            echo "env_name=development" >> "$GITHUB_OUTPUT"
+            echo "env_prefix=DEV" >> "$GITHUB_OUTPUT"
+            echo "deploy_target=dev" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ needs.set-env.outputs.env_name }}
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+          
+      - name: Install dependencies
+        run: |
+          # Configure git to use token
+          git config --global url."https://${{ secrets.GH_PAT }}@github.com/".insteadOf "https://github.com/"
+          
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest pytest-cov
+      
+      - name: Create .env for tests
+        run: |
+          cat > .env <<EOL
+          DATABASE_URL=sqlite://
+          SECRET_KEY=test_secret
+          ACCESS_TOKEN_EXPIRE_MINUTES=30
+          CORS_ORIGINS=http://localhost
+          ALGORITHM=HS256
+          GOOGLE_CLIENT_ID=dummy
+          GOOGLE_CLIENT_SECRET=dummy
+          FRONTEND_URL=http://localhost:3000
+          MAIL_USERNAME=test@example.com
+          MAIL_PASSWORD=testpassword
+          MAIL_FROM=test@example.com
+          MAIL_PORT=587
+          MAIL_SERVER=smtp.example.com
+          MAIL_FROM_NAME=Test App
+          MAIL_STARTTLS=True
+          MAIL_SSL_TLS=False
+          EOL
+      
+      - name: Run tests with coverage
+        run: |
+          pytest --cov=src --cov-report=xml --cov-report=term-missing
+      
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v3
+        with:
+          file: ./coverage.xml
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: false
+
+  deploy-backend:
+    name: Deploy Backend
+    needs: [set-env, test]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    runs-on: ubuntu-latest
+    environment: ${{ needs.set-env.outputs.env_name }}
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Set Environment Variables
+        id: set-secrets
+        run: |
+          echo "DATABASE_URL=${{ secrets.DATABASE_URL }}" >> "$GITHUB_ENV"
+          echo "SECRET_KEY=${{ secrets.SECRET_KEY }}" >> "$GITHUB_ENV"
+          echo "ALGORITHM=${{ secrets.ALGORITHM }}" >> "$GITHUB_ENV"
+          echo "ACCESS_TOKEN_EXPIRE_MINUTES=${{ secrets.ACCESS_TOKEN_EXPIRE_MINUTES }}" >> "$GITHUB_ENV"
+          echo "CORS_ORIGINS=${{ secrets.CORS_ORIGINS }}" >> "$GITHUB_ENV"
+          echo "FRONTEND_URL=${{ secrets.FRONTEND_URL }}" >> "$GITHUB_ENV"
+          echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> "$GITHUB_ENV"
+          echo "GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}" >> "$GITHUB_ENV"
+          echo "PORT=8000" >> "$GITHUB_ENV"
+          echo "MAIL_USERNAME=${{ secrets.MAIL_USERNAME }}" >> "$GITHUB_ENV"
+          echo "MAIL_PASSWORD=${{ secrets.MAIL_PASSWORD }}" >> "$GITHUB_ENV"
+          echo "MAIL_FROM=${{ secrets.MAIL_FROM }}" >> "$GITHUB_ENV"
+          echo "MAIL_PORT=${{ secrets.MAIL_PORT }}" >> "$GITHUB_ENV"
+          echo "MAIL_SERVER=${{ secrets.MAIL_SERVER }}" >> "$GITHUB_ENV"
+          echo "MAIL_FROM_NAME=${{ secrets.MAIL_FROM_NAME }}" >> "$GITHUB_ENV"
+          echo "MAIL_STARTTLS=${{ secrets.MAIL_STARTTLS }}" >> "$GITHUB_ENV"
+          echo "MAIL_SSL_TLS=${{ secrets.MAIL_SSL_TLS }}" >> "$GITHUB_ENV"
+          echo "DOMAIN_NAME=${{ secrets.DOMAIN_NAME }}" >> "$GITHUB_ENV"
+          echo "ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}" >> "$GITHUB_ENV"
+
+      - name: Verify System Requirements
+        run: |
+          # Get EC2 instance IP from environment secret
+          INSTANCE_IP=${{ secrets.EC2_INSTANCE_IP }}
+          
+          # Set up SSH key
+          echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" > key.pem
+          chmod 600 key.pem
+          
+          # Check system requirements
+          ssh -i key.pem -o StrictHostKeyChecking=no ubuntu@$INSTANCE_IP << 'EOF'
+            # Check Python version
+            if ! command -v python3.11 &> /dev/null; then
+              echo "Python 3.11 is not installed"
+              exit 1
+            fi
+          EOF
+
+      - name: Deploy Application
+        run: |
+          set -euo pipefail
+          
+          # Get EC2 instance IP from environment secret
+          INSTANCE_IP=${{ secrets.EC2_INSTANCE_IP }}
+          
+          # Set up SSH key
+          echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" > key.pem
+          chmod 600 key.pem
+          
+          # Function to handle errors
+          handle_error() {
+            local exit_code=$1
+            local error_message=$2
+            echo "Error: $error_message"
+            # Cleanup
+            rm -f key.pem
+            # Notify about failure
+            curl -X POST -H 'Content-type: application/json' \
+              --data "{\"text\":\"Deployment failed: $error_message\"}" \
+              ${{ secrets.SLACK_WEBHOOK_URL }}
+            exit $exit_code
+          }
+          
+          # Test SSH connection
+          if ! ssh -i key.pem -o StrictHostKeyChecking=no -o ConnectTimeout=10 ubuntu@$INSTANCE_IP echo "SSH connection successful"; then
+            handle_error 1 "Failed to connect to EC2 instance"
+          fi
+          
+          # Create deployment directories
+          if ! ssh -i key.pem -o StrictHostKeyChecking=no ubuntu@$INSTANCE_IP << 'EOF'
+            # Create app directory structure
+            mkdir -p /home/ubuntu/app/{active,backup}
+            
+            # Backup current active if it exists
+            if [ -d /home/ubuntu/app/active ]; then
+              echo "Backing up current active deployment..."
+              rsync -a --exclude='.venv' --exclude='.git' /home/ubuntu/app/active/ /home/ubuntu/app/backup/
+            fi
+          EOF
+          then
+            handle_error 1 "Failed to create deployment directories"
+          fi
+          
+          # Print current commit for verification
+          echo "Deploying commit:"
+          git log -1 --pretty=format:"%h - %s (%cr) <%an>"
+          
+          # Deploy application files
+          echo "Deploying application files..."
+          scp -i key.pem -o StrictHostKeyChecking=no -r . ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
+          
+          # Prepare environment variables
+          cat > env_vars << 'ENV_EOF'
+          DATABASE_URL=${{ secrets.DATABASE_URL }}
+          SECRET_KEY=${{ secrets.SECRET_KEY }}
+          ALGORITHM=${{ secrets.ALGORITHM }}
+          ACCESS_TOKEN_EXPIRE_MINUTES=${{ secrets.ACCESS_TOKEN_EXPIRE_MINUTES }}
+          CORS_ORIGINS=${{ secrets.CORS_ORIGINS }}
+          FRONTEND_URL=${{ secrets.FRONTEND_URL }}
+          GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
+          PORT=8000
+          MAIL_USERNAME=${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD=${{ secrets.MAIL_PASSWORD }}
+          MAIL_FROM=${{ secrets.MAIL_FROM }}
+          MAIL_PORT=${{ secrets.MAIL_PORT }}
+          MAIL_SERVER=${{ secrets.MAIL_SERVER }}
+          MAIL_FROM_NAME=${{ secrets.MAIL_FROM_NAME }}
+          MAIL_STARTTLS=${{ secrets.MAIL_STARTTLS }}
+          MAIL_SSL_TLS=${{ secrets.MAIL_SSL_TLS }}
+          DOMAIN_NAME=${{ secrets.DOMAIN_NAME }}
+          ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}
+          ENV_EOF
+
+          # Copy env file to active
+          scp -i key.pem env_vars ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/.env
+          
+          # Deploy and start application
+          ssh -i key.pem -o StrictHostKeyChecking=no ubuntu@$INSTANCE_IP << 'EOF'
+            # Define functions
+            setup_venv() {
+              local dir=$1
+              cd "$dir"
+              python3.11 -m venv venv
+              source venv/bin/activate
+              pip install --upgrade pip
+              pip install -r requirements.txt
+            }
+            
+            check_health() {
+              local port=$1
+              local name=$2
+              for i in {1..10}; do
+                if curl -s "http://127.0.0.1:$port/health" > /dev/null; then
+                  echo "$name is running successfully"
+                  return 0
+                fi
+                if [ $i -eq 10 ]; then
+                  echo "$name failed to start"
+                  return 1
+                fi
+                sleep 2
+              done
+            }
+            
+            # Enhanced process cleanup function
+            cleanup_uvicorn_processes() {
+              echo "🧹 Cleaning up Uvicorn processes..."
+              
+              # Kill all uvicorn processes more aggressively
+              sudo pkill -f "uvicorn" || true
+              sudo pkill -f "python.*uvicorn" || true
+              sudo pkill -f "python3.*uvicorn" || true
+              
+              # Wait for processes to terminate
+              sleep 3
+              
+              # Force kill any remaining processes
+              sudo pkill -9 -f "uvicorn" || true
+              sudo pkill -9 -f "python.*uvicorn" || true
+              sudo pkill -9 -f "python3.*uvicorn" || true
+              
+              # Verify no uvicorn processes are running
+              if pgrep -f "uvicorn" > /dev/null; then
+                echo "❌ Warning: Some Uvicorn processes are still running"
+                pgrep -af "uvicorn"
+                return 1
+              else
+                echo "✅ All Uvicorn processes cleaned up"
+                return 0
+              fi
+            }
+            
+            # Clear Python cache function
+            clear_python_cache() {
+              local dir=$1
+              echo "🗑️ Clearing Python cache in $dir..."
+              
+              # Remove __pycache__ directories
+              find "$dir" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+              
+              # Remove .pyc files
+              find "$dir" -name "*.pyc" -delete 2>/dev/null || true
+              
+              # Remove .pyo files
+              find "$dir" -name "*.pyo" -delete 2>/dev/null || true
+              
+              echo "✅ Python cache cleared"
+            }
+            
+            cd /home/ubuntu/app/active
+            
+            # Setup environment
+            setup_venv "/home/ubuntu/app/active"
+            
+            # Clear Python cache to ensure fresh code
+            clear_python_cache "/home/ubuntu/app/active"
+            
+            # Enhanced cleanup of existing processes
+            if ! cleanup_uvicorn_processes; then
+              echo "❌ Failed to clean up existing Uvicorn processes"
+              exit 1
+            fi
+            
+            # Verify port 8000 is free
+            if lsof -i :8000 > /dev/null 2>&1; then
+              echo "❌ Port 8000 is still in use after cleanup"
+              lsof -i :8000
+              exit 1
+            fi
+            
+            # Write or update the systemd service file
+            sudo tee /etc/systemd/system/tubewise-backend.service > /dev/null <<EOF
+            [Unit]
+            Description=Tubewise FastAPI Backend
+            After=network.target
+
+            [Service]
+            User=ubuntu
+            Group=ubuntu
+            WorkingDirectory=/home/ubuntu/app/active
+            EnvironmentFile=/home/ubuntu/app/active/.env
+            Environment=PYTHONPATH=/home/ubuntu/app/active
+            ExecStartPre=/bin/bash -c 'pkill -f "uvicorn" || true'
+            ExecStartPre=/bin/bash -c 'sleep 2'
+            ExecStartPre=/bin/bash -c 'pkill -9 -f "uvicorn" || true'
+            ExecStart=/home/ubuntu/app/active/venv/bin/python3.11 -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --log-level debug
+            Restart=always
+            RestartSec=3
+            TimeoutStopSec=10
+            StandardOutput=journal
+            StandardError=journal
+            KillMode=mixed
+            KillSignal=SIGTERM
+
+            [Install]
+            WantedBy=multi-user.target
+            EOF
+
+            # Reload systemd and restart the backend service
+            sudo systemctl daemon-reload
+            sudo systemctl enable tubewise-backend
+            sudo systemctl restart tubewise-backend
+            
+            # Wait a bit for the service to start
+            sleep 5
+            
+            # Check active health
+            if ! check_health 8000 "Active"; then
+              echo "Active deployment failed to start, checking logs..."
+              sudo journalctl -u tubewise-backend --since "2 minutes ago" --no-pager
+              echo "Rolling back..."
+              cd /home/ubuntu/app
+              rm -rf active
+              mv backup active
+              cd active
+              source venv/bin/activate
+              sudo systemctl restart tubewise-backend
+              exit 1
+            fi
+            
+            # Verify the new process is actually running the new code
+            echo "🔍 Verifying new code is running..."
+            NEW_PID=$(pgrep -f "uvicorn.*8000")
+            if [ -n "$NEW_PID" ]; then
+              echo "✅ New Uvicorn process running with PID: $NEW_PID"
+              echo "Process details:"
+              ps -p $NEW_PID -o pid,ppid,cmd
+            else
+              echo "❌ No Uvicorn process found on port 8000"
+              exit 1
+            fi
+            
+            # Clean up backup if everything is successful
+            rm -rf /home/ubuntu/app/backup
+          EOF
+
+      - name: Cleanup
+        if: always()
+        run: |
+          rm -f key.pem
+          rm -f env_vars
+
+      - name: Verify Deployment
+        run: |
+          DOMAIN=${{ secrets.DOMAIN_NAME }}
+          for i in {1..5}; do
+            if curl --retry 5 --retry-delay 5 https://$DOMAIN/docs; then
+              echo "Deployment verified successfully"
+              exit 0
+            fi
+            echo "Attempt $i failed, retrying in 5 seconds..."
+            sleep 5
+          done
+          echo "Deployment verification failed after 5 attempts"
+          exit 1
+
+      - name: Trigger Submodule Update in Monorepo
+        if: success()
+        uses: peter-evans/repository-dispatch@v2
+        with:
+          token: ${{ secrets.MONOREPO_DISPATCH_TOKEN }}
+          repository: Tubewise-OU/tubewise-backend
+          event-type: submodule-update
+          client-payload: |
+            {
+              "submodule_name": "main-backend",
+              "commit_hash": "${{ github.sha }}",
+              "branch": "${{ github.ref_name }}"
+            }
+
+      - name: Notify Slack
+        if: always()
+        uses: slackapi/slack-github-action@v1.25.0
+        with:
+          channel-id: ${{ secrets.SLACK_CHANNEL_ID }}
+          slack-message: |
+            *🚀 Backend Deployment Status*
+            ─────────────────────────────
+            *Environment:* `${{ needs.set-env.outputs.env_name }}`
+            *Branch:* `${{ github.ref_name }}`
+            *Commit:* `${{ github.sha }}`
+            *Deployed by:* `${{ github.actor }}`
+            *Status:* `${{ job.status }}`
+            *Result:* `${{ job.status == 'success' && '✅ Success' || '❌ Failed' }}`
+            
+            <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Run Details ↗>
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
