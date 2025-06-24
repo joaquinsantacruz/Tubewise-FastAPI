@@ -229,8 +229,9 @@ jobs:
           fi
           
           # Print current commit for verification
-          echo "Deploying commit:"
-          git log -1 --pretty=format:"%h - %s (%cr) <%an>"
+          echo "Deploying commit from main-backend repository"
+          echo "Commit SHA: ${{ github.sha }}"
+          echo "Branch: ${{ github.ref_name }}"
           
           # Deploy application files
           echo "Deploying application files..."
