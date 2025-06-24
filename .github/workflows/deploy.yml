@@ -54,6 +54,10 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
           
+      - name: Remove existing tubewise-common directory if present
+        run: |
+          rm -rf src/tubewise-common
+      
       - name: Install dependencies
         run: |
           # Configure git to use token
