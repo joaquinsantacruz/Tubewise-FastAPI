@@ -58,12 +58,16 @@ jobs:
         run: |
           rm -rf src/tubewise-common
       
+      - name: Configure git to use token for private repos
+        run: |
+          git config --global url."https://${{ secrets.GH_PAT }}@github.com/".insteadOf "https://github.com/"
+      
       - name: Install dependencies
         run: |
-          # Configure git to use token
-          git config --global url."https://${{ secrets.GH_PAT }}@github.com/".insteadOf "https://github.com/"
-          
           python -m pip install --upgrade pip
+          # Install tubewise-common first to avoid submodule conflicts
+          pip install --no-deps git+https://github.com/Tubewise-OU/tubewise-backend.git@${{ github.ref_name }}#egg=tubewise_common&subdirectory=common
+          # Install remaining dependencies
           pip install -r requirements.txt
           pip install pytest pytest-cov
       
@@ -274,7 +278,7 @@ jobs:
             
             # Enhanced process cleanup function
             cleanup_uvicorn_processes() {
-              echo "🧹 Cleaning up Uvicorn processes..."
+              echo "Cleaning up Uvicorn processes..."
               
               # Kill all uvicorn processes more aggressively
               sudo pkill -f "uvicorn" || true
@@ -291,11 +295,11 @@ jobs:
               
               # Verify no uvicorn processes are running
               if pgrep -f "uvicorn" > /dev/null; then
-                echo "❌ Warning: Some Uvicorn processes are still running"
+                echo "Warning: Some Uvicorn processes are still running"
                 pgrep -af "uvicorn"
                 return 1
               else
-                echo "✅ All Uvicorn processes cleaned up"
+                echo "All Uvicorn processes cleaned up"
                 return 0
               fi
             }
@@ -303,7 +307,7 @@ jobs:
             # Clear Python cache function
             clear_python_cache() {
               local dir=$1
-              echo "🗑️ Clearing Python cache in $dir..."
+              echo "Clearing Python cache in $dir..."
               
               # Remove __pycache__ directories
               find "$dir" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
@@ -314,7 +318,7 @@ jobs:
               # Remove .pyo files
               find "$dir" -name "*.pyo" -delete 2>/dev/null || true
               
-              echo "✅ Python cache cleared"
+              echo "Python cache cleared"
             }
             
             cd /home/ubuntu/app/active
@@ -327,13 +331,13 @@ jobs:
             
             # Enhanced cleanup of existing processes
             if ! cleanup_uvicorn_processes; then
-              echo "❌ Failed to clean up existing Uvicorn processes"
+              echo "Failed to clean up existing Uvicorn processes"
               exit 1
             fi
             
             # Verify port 8000 is free
             if lsof -i :8000 > /dev/null 2>&1; then
-              echo "❌ Port 8000 is still in use after cleanup"
+              echo "Port 8000 is still in use after cleanup"
               lsof -i :8000
               exit 1
             fi
@@ -389,14 +393,14 @@ jobs:
             fi
             
             # Verify the new process is actually running the new code
-            echo "🔍 Verifying new code is running..."
+            echo "Verifying new code is running..."
             NEW_PID=$(pgrep -f "uvicorn.*8000")
             if [ -n "$NEW_PID" ]; then
-              echo "✅ New Uvicorn process running with PID: $NEW_PID"
+              echo "New Uvicorn process running with PID: $NEW_PID"
               echo "Process details:"
               ps -p $NEW_PID -o pid,ppid,cmd
             else
-              echo "❌ No Uvicorn process found on port 8000"
+              echo "No Uvicorn process found on port 8000"
               exit 1
             fi
             
@@ -438,8 +442,17 @@ jobs:
               "branch": "${{ github.ref_name }}"
             }
 
-      - name: Notify Slack
+      - name: Set build status for Slack
         if: always()
+        run: |
+          if [ "$GITHUB_JOB" == "success" ]; then
+            echo "SLACK_STATUS=✅ Success" >> $GITHUB_ENV
+          else
+            echo "SLACK_STATUS=❌ Failed" >> $GITHUB_ENV
+          fi
+      - name: Notify Slack
+        run: |
+          echo "Sending Slack notification..."
         uses: slackapi/slack-github-action@v1.25.0
         with:
           channel-id: ${{ secrets.SLACK_CHANNEL_ID }}
@@ -451,8 +464,7 @@ jobs:
             *Commit:* `${{ github.sha }}`
             *Deployed by:* `${{ github.actor }}`
             *Status:* `${{ job.status }}`
-            *Result:* `${{ job.status == 'success' && '✅ Success' || '❌ Failed' }}`
-            
+            *Result:* `${{ env.SLACK_STATUS }}`
             <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Run Details ↗>
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
