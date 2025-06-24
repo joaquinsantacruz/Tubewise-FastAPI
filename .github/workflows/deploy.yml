@@ -59,7 +59,7 @@ jobs:
           repository: Tubewise-OU/tubewise-backend
           token: ${{ secrets.GH_PAT }}
           path: tubewise-monorepo
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
           submodules: false
           fetch-depth: 0
           
@@ -339,7 +339,7 @@ jobs:
               
               # Remove __pycache__ directories
               find "$dir" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-              
+              \\\
               # Remove .pyc files
               find "$dir" -name "*.pyc" -delete 2>/dev/null || true
               
