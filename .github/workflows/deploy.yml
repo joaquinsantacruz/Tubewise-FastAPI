@@ -47,36 +47,32 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
-        with:
-          submodules: true
-          fetch-depth: 0
-        
+
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
-          
-      - name: Remove existing tubewise-common directory if present
-        run: |
-          rm -rf src/tubewise-common
-      
-      - name: Configure git to use token for private repos
-        run: |
-          git config --global url."https://${{ secrets.GH_PAT }}@github.com/".insteadOf "https://github.com/"
-          # Disable submodule initialization during pip install
-          git config --global submodule.recurse false
-          git config --global submodule.active false
-      
+
       - name: Install dependencies
         run: |
+          # Configure git to use token
+          git config --global url."https://${{ secrets.GH_PAT }}@github.com/".insteadOf "https://github.com/"
           python -m pip install --upgrade pip
+          
           # Install tubewise-common from the current branch
-          GIT_SUBMODULE_SKIP=1 pip install -e git+https://github.com/Tubewise-OU/tubewise-backend.git@${{ github.ref_name }}#egg=tubewise-common&subdirectory=common
+          BRANCH=${{ github.ref_name }}
+          # fallback to main if not develop/main
+          if [[ "$BRANCH" != "main" && "$BRANCH" != "develop" ]]; then
+            BRANCH="main"
+          fi
+          echo "Installing tubewise-common from branch: $BRANCH"
+          pip install -e git+https://github.com/Tubewise-OU/tubewise-backend.git@$BRANCH#egg=tubewise_common&subdirectory=common
+          
           # Install remaining dependencies
           pip install -r requirements.txt
           pip install pytest pytest-cov
-      
+
       - name: Create .env for tests
         run: |
           cat > .env <<EOL
@@ -124,9 +120,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
-        with:
-          submodules: true
-          fetch-depth: 0
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v2
