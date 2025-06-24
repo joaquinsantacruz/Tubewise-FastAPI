@@ -455,10 +455,9 @@ jobs:
         with:
           token: ${{ secrets.MONOREPO_DISPATCH_TOKEN }}
           repository: Tubewise-OU/tubewise-backend
-          event-type: submodule-update
+          event-type: main-backend-update
           client-payload: |
             {
-              "submodule_name": "main-backend",
               "commit_hash": "${{ github.sha }}",
               "branch": "${{ github.ref_name }}"
             }
