@@ -37,7 +37,6 @@ jobs:
             echo "env_prefix=DEV" >> "$GITHUB_OUTPUT"
             echo "deploy_target=dev" >> "$GITHUB_OUTPUT"
           fi
-
   test:
     name: Run Tests
     runs-on: ubuntu-latest
@@ -47,32 +46,22 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
-
+        
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
-
+          
       - name: Install dependencies
         run: |
           # Configure git to use token
           git config --global url."https://${{ secrets.GH_PAT }}@github.com/".insteadOf "https://github.com/"
+          
           python -m pip install --upgrade pip
-          
-          # Install tubewise-common from the current branch
-          BRANCH=${{ github.ref_name }}
-          # fallback to main if not develop/main
-          if [[ "$BRANCH" != "main" && "$BRANCH" != "develop" ]]; then
-            BRANCH="main"
-          fi
-          echo "Installing tubewise-common from branch: $BRANCH"
-          pip install -e git+https://github.com/Tubewise-OU/tubewise-backend.git@$BRANCH#egg=tubewise_common&subdirectory=common
-          
-          # Install remaining dependencies
           pip install -r requirements.txt
           pip install pytest pytest-cov
-
+      
       - name: Create .env for tests
         run: |
           cat > .env <<EOL
@@ -120,6 +109,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v2
@@ -150,7 +141,6 @@ jobs:
           echo "MAIL_SSL_TLS=${{ secrets.MAIL_SSL_TLS }}" >> "$GITHUB_ENV"
           echo "DOMAIN_NAME=${{ secrets.DOMAIN_NAME }}" >> "$GITHUB_ENV"
           echo "ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}" >> "$GITHUB_ENV"
-
       - name: Verify System Requirements
         run: |
           # Get EC2 instance IP from environment secret
@@ -168,7 +158,6 @@ jobs:
               exit 1
             fi
           EOF
-
       - name: Deploy Application
         run: |
           set -euo pipefail
@@ -244,7 +233,6 @@ jobs:
           DOMAIN_NAME=${{ secrets.DOMAIN_NAME }}
           ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}
           ENV_EOF
-
           # Copy env file to active
           scp -i key.pem env_vars ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/.env
           
@@ -347,7 +335,6 @@ jobs:
             [Unit]
             Description=Tubewise FastAPI Backend
             After=network.target
-
             [Service]
             User=ubuntu
             Group=ubuntu
@@ -365,11 +352,9 @@ jobs:
             StandardError=journal
             KillMode=mixed
             KillSignal=SIGTERM
-
             [Install]
             WantedBy=multi-user.target
             EOF
-
             # Reload systemd and restart the backend service
             sudo systemctl daemon-reload
             sudo systemctl enable tubewise-backend
@@ -407,13 +392,11 @@ jobs:
             # Clean up backup if everything is successful
             rm -rf /home/ubuntu/app/backup
           EOF
-
       - name: Cleanup
         if: always()
         run: |
           rm -f key.pem
           rm -f env_vars
-
       - name: Verify Deployment
         run: |
           DOMAIN=${{ secrets.DOMAIN_NAME }}
@@ -427,7 +410,6 @@ jobs:
           done
           echo "Deployment verification failed after 5 attempts"
           exit 1
-
       - name: Trigger Submodule Update in Monorepo
         if: success()
         uses: peter-evans/repository-dispatch@v2
