@@ -124,6 +124,17 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
+          repository: Tubewise-OU/tubewise-backend
+          token: ${{ secrets.GH_PAT }}
+          path: tubewise-monorepo
+          ref: ${{ github.ref_name }}
+          submodules: false
+          fetch-depth: 0
+          
+      - name: Checkout main-backend
+        uses: actions/checkout@v4
+        with:
+          path: main-backend
           fetch-depth: 0
 
       - name: Configure AWS Credentials
@@ -223,7 +234,11 @@ jobs:
           
           # Deploy application files
           echo "Deploying application files..."
-          scp -i key.pem -o StrictHostKeyChecking=no -r . ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
+          scp -i key.pem -o StrictHostKeyChecking=no -r main-backend ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
+          
+          # Copy common directory from monorepo to EC2
+          echo "Copying common directory to EC2..."
+          scp -i key.pem -o StrictHostKeyChecking=no -r tubewise-monorepo/common ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
           
           # Prepare environment variables
           cat > env_vars << 'ENV_EOF'
@@ -260,9 +275,13 @@ jobs:
               source venv/bin/activate
               pip install --upgrade pip
               
-              # Install tubewise-common from monorepo first
-              git clone --depth 1 --branch ${{ github.ref_name }} https://github.com/Tubewise-OU/tubewise-backend.git /tmp/tubewise-monorepo
-              pip install -e /tmp/tubewise-monorepo/common
+              # Install tubewise-common from local common directory if it exists
+              if [ -d "./common" ] && [ -f "./common/pyproject.toml" ]; then
+                echo "Installing tubewise-common from local directory..."
+                pip install -e ./common
+              else
+                echo "Warning: common directory not found or invalid, skipping local install"
+              fi
               
               # Install other dependencies
               pip install -r requirements.txt
@@ -351,7 +370,7 @@ jobs:
             fi
             
             # Write or update the systemd service file
-            sudo tee /etc/systemd/system/tubewise-backend.service > /dev/null <<EOF
+            sudo tee /etc/systemd/system/tubewise-backend.service > /dev/null << 'SERVICE_EOF'
             [Unit]
             Description=Tubewise FastAPI Backend
             After=network.target
@@ -374,7 +393,7 @@ jobs:
             KillSignal=SIGTERM
             [Install]
             WantedBy=multi-user.target
-            EOF
+            SERVICE_EOF
             # Reload systemd and restart the backend service
             sudo systemctl daemon-reload
             sudo systemctl enable tubewise-backend
