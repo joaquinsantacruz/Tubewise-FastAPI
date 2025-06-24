@@ -16,6 +16,7 @@ router = APIRouter()
 def assign_collaborator_to_task(
     task_id: int,
     assignee_id: int,
+    instructions: str = None,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
@@ -37,6 +38,7 @@ def assign_collaborator_to_task(
         raise HTTPException(status_code=403, detail="Assignee must be a member of the project channel")
     
     task.assignee_id = assignee_id
+    task.instructions = instructions if instructions else task.instructions
     session.add(task)
     session.commit()
     session.refresh(task)
