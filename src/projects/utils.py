@@ -294,6 +294,7 @@ def project_to_details_response_with_actions(project: Project, session: Session)
         "channel_name": project.channel.channel_name if project.channel else "",
         "creator_name": project.creator.name if project.creator else "",
         "status_name": project.status.name.value if project.status else "",
+        "completed_tasks": len([task for task in project.tasks if task.status_id == 6]),
         "actions": get_project_actions(project.id, session)
     }
 

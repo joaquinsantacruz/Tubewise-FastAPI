@@ -304,34 +304,6 @@ jobs:
               done
             }
             
-            # Enhanced process cleanup function
-            cleanup_uvicorn_processes() {
-              echo "Cleaning up Uvicorn processes..."
-              
-              # Kill all uvicorn processes more aggressively
-              sudo pkill -f "uvicorn" || true
-              sudo pkill -f "python.*uvicorn" || true
-              sudo pkill -f "python3.*uvicorn" || true
-              
-              # Wait for processes to terminate
-              sleep 3
-              
-              # Force kill any remaining processes
-              sudo pkill -9 -f "uvicorn" || true
-              sudo pkill -9 -f "python.*uvicorn" || true
-              sudo pkill -9 -f "python3.*uvicorn" || true
-              
-              # Verify no uvicorn processes are running
-              if pgrep -f "uvicorn" > /dev/null; then
-                echo "Warning: Some Uvicorn processes are still running"
-                pgrep -af "uvicorn"
-                return 1
-              else
-                echo "All Uvicorn processes cleaned up"
-                return 0
-              fi
-            }
-            
             # Clear Python cache function
             clear_python_cache() {
               local dir=$1
@@ -348,86 +320,59 @@ jobs:
               echo "Python cache cleared"
             }
             
-            cd /home/ubuntu/app/active
-            
-            # Setup environment
-            setup_venv "/home/ubuntu/app/active"
-            
-            # Clear Python cache to ensure fresh code
-            clear_python_cache "/home/ubuntu/app/active"
-            
-            # Enhanced cleanup of existing processes
-            if ! cleanup_uvicorn_processes; then
-              echo "Failed to clean up existing Uvicorn processes"
-              exit 1
-            fi
-            
+            # Kill any existing Uvicorn processes
+            sudo pkill -f "uvicorn" || true
+            sudo pkill -f "python.*uvicorn" || true
+            sudo pkill -f "python3.*uvicorn" || true
+            sleep 3
+            sudo pkill -9 -f "uvicorn" || true
+            sudo pkill -9 -f "python.*uvicorn" || true
+            sudo pkill -9 -f "python3.*uvicorn" || true
+
             # Verify port 8000 is free
             if lsof -i :8000 > /dev/null 2>&1; then
               echo "Port 8000 is still in use after cleanup"
               lsof -i :8000
               exit 1
             fi
-            
-            # Write or update the systemd service file
-            sudo tee /etc/systemd/system/tubewise-backend.service > /dev/null <<EOF
-            [Unit]
-            Description=Tubewise FastAPI Backend
-            After=network.target
-            [Service]
-            User=ubuntu
-            Group=ubuntu
-            WorkingDirectory=/home/ubuntu/app/active
-            EnvironmentFile=/home/ubuntu/app/active/.env
-            Environment=PYTHONPATH=/home/ubuntu/app/active
-            ExecStartPre=/bin/bash -c 'pkill -f "uvicorn" || true'
-            ExecStartPre=/bin/bash -c 'sleep 2'
-            ExecStartPre=/bin/bash -c 'pkill -9 -f "uvicorn" || true'
-            ExecStart=/home/ubuntu/app/active/venv/bin/python3.11 -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --log-level debug
-            Restart=always
-            RestartSec=3
-            TimeoutStopSec=10
-            StandardOutput=journal
-            StandardError=journal
-            KillMode=mixed
-            KillSignal=SIGTERM
-            [Install]
-            WantedBy=multi-user.target
-            EOF
-            # Reload systemd and restart the backend service
-            sudo systemctl daemon-reload
-            sudo systemctl enable tubewise-backend
-            sudo systemctl restart tubewise-backend
-            
+
+            # Setup environment
+            setup_venv "/home/ubuntu/app/active"
+            clear_python_cache "/home/ubuntu/app/active"
+
+            # Start FastAPI backend with nohup
+            cd /home/ubuntu/app/active
+            nohup venv/bin/python3.11 -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --log-level debug > backend.log 2>&1 &
+
             # Wait a bit for the service to start
             sleep 5
-            
+
             # Check active health
             if ! check_health 8000 "Active"; then
               echo "Active deployment failed to start, checking logs..."
-              sudo journalctl -u tubewise-backend --since "2 minutes ago" --no-pager
+              tail -n 50 backend.log
               echo "Rolling back..."
               cd /home/ubuntu/app
               rm -rf active
               mv backup active
               cd active
               source venv/bin/activate
-              sudo systemctl restart tubewise-backend
+              nohup venv/bin/python3.11 -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --log-level debug > backend.log 2>&1 &
               exit 1
             fi
-            
+
             # Verify the new process is actually running the new code
             echo "Verifying new code is running..."
             NEW_PID=$(pgrep -f "uvicorn.*8000")
             if [ -n "$NEW_PID" ]; then
               echo "New Uvicorn process running with PID: $NEW_PID"
               echo "Process details:"
-              ps -p $NEW_PID -o pid,ppid,cmd
+              ps -p $(echo $NEW_PID | tr ' ' ',') -o pid,ppid,cmd
             else
               echo "No Uvicorn process found on port 8000"
               exit 1
             fi
-            
+
             # Clean up backup if everything is successful
             rm -rf /home/ubuntu/app/backup
           EOF
@@ -440,7 +385,7 @@ jobs:
         run: |
           DOMAIN=${{ secrets.DOMAIN_NAME }}
           for i in {1..5}; do
-            if curl --retry 5 --retry-delay 5 https://$DOMAIN/docs; then
+            if curl --fail --retry 5 --retry-delay 5 https://$DOMAIN/docs; then
               echo "Deployment verified successfully"
               exit 0
             fi

@@ -69,6 +69,11 @@ class ProjectTemplateWithDetails(ProjectTemplatePublic):
     task_count: int
 
 
+class ProjectTemplateWithTasks(ProjectTemplatePublic):
+    """Project template schema with tasks"""
+    tasks: List["TemplateTaskPublic"] = Field(default_factory=list)
+
+
 class TemplateTaskCreate(SQLModel):
     """Schema for creating a new template task"""
     name: str = Field(min_length=1, max_length=200)
