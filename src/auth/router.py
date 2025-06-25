@@ -355,10 +355,7 @@ async def forgot_password( background_tasks: BackgroundTasks, request: PasswordR
             token=token,
             expires_at=expires_at
         )
-<<<<<<< HEAD
         
-=======
->>>>>>> 6f052fd613a2bec24e1e8c31b911ccb28a3a6e03
         session.add(password_reset)
         session.commit()
      
