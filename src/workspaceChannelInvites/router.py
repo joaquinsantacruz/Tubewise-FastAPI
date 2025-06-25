@@ -13,6 +13,10 @@ from common.mail.mail_service import send_email
 
 router = APIRouter()
 
+from sqlmodel import select
+from sqlalchemy.orm import selectinload  
+
+
 @router.get("/invite/received", response_model=List[WorkspaceChannelInvitePublic])
 def get_received_invites(
     current_user: User = Depends(get_current_user),
@@ -20,41 +24,31 @@ def get_received_invites(
 ):
     """
     Get all invites received by the current user based on their email.
-
-    @route GET /invite/received
-    @param {User} current_user - Authenticated user.
-    @param {Session} session - Database session.
-    @returns {List[WorkspaceChannelInvitePublic]} - List of received invites.
     """
-    statement = select(WorkspaceChannelInvite).where(
-        WorkspaceChannelInvite.user_invited_email == current_user.email
+    statement = (
+        select(WorkspaceChannelInvite)
+        .where(
+            WorkspaceChannelInvite.user_invited_email == current_user.email,
+            WorkspaceChannelInvite.status == "Pending"  
+        )
+        .options(selectinload(WorkspaceChannelInvite.workspace_channel))  
     )
 
     invites = session.exec(statement).all()
-
     return invites
 
 
-@router.get("/invite/send/{workspace_owner_id}", response_model=List[WorkspaceChannelInvitePublic])
+
+@router.get("/invite/channel/send/", response_model=List[WorkspaceChannelInvitePublic])
 def get_invites(
-    workspace_owner_id: int,
     channel: Optional[int] = Query(None),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """
     Get all invites sent by a specific workspace owner. Optionally filter by channel.
-
-    @route GET /invite/send/{workspace_owner_id}
-    @param {int} workspace_owner_id - ID of the workspace owner.
-    @param {Optional[int]} channel - Optional ID of the workspace channel to filter.
-    @param {User} current_user - Authenticated user.
-    @param {Session} session - Database session.
-    @returns {List[WorkspaceChannelInvitePublic]} - List of sent invites.
     """
-    statement = select(WorkspaceChannelInvite).where(
-        WorkspaceChannelInvite.workspace_owner_id == workspace_owner_id
-    )
+    statement = select(WorkspaceChannelInvite)
 
     if channel is not None:
         statement = statement.where(
@@ -62,8 +56,8 @@ def get_invites(
         )
 
     invites = session.exec(statement).all()
-
     return invites
+
 
 @router.post("/invite/", response_model=WorkspaceChannelInvitePublic, status_code=status.HTTP_201_CREATED)
 async def invite_user_to_workspace(
@@ -239,7 +233,7 @@ def decline_invite(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User not invited")
 
    
-    invite.status = InviteStatus.DECLINED.value
+    invite.status = InviteStatus.Denied.value
     session.add(invite)
     session.commit()
     session.refresh(invite)

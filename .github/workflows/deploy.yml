@@ -370,7 +370,7 @@ jobs:
             fi
             
             # Write or update the systemd service file
-            sudo tee /etc/systemd/system/tubewise-backend.service > /dev/null << 'SERVICE_EOF'
+            sudo tee /etc/systemd/system/tubewise-backend.service > /dev/null <<EOF
             [Unit]
             Description=Tubewise FastAPI Backend
             After=network.target
@@ -393,7 +393,7 @@ jobs:
             KillSignal=SIGTERM
             [Install]
             WantedBy=multi-user.target
-            SERVICE_EOF
+            EOF
             # Reload systemd and restart the backend service
             sudo systemctl daemon-reload
             sudo systemctl enable tubewise-backend
