@@ -63,6 +63,7 @@ def check_session(
                 "id": user.id,
                 "name": user.name,
                 "email": user.email,
+                "profile_picture": user.profile_picture,
             }
             return {
                 "access_token": token,
