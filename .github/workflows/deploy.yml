@@ -385,7 +385,7 @@ jobs:
         run: |
           DOMAIN=${{ secrets.DOMAIN_NAME }}
           for i in {1..5}; do
-            if curl --retry 5 --retry-delay 5 https://$DOMAIN/docs; then
+            if curl --fail --retry 5 --retry-delay 5 https://$DOMAIN/docs; then
               echo "Deployment verified successfully"
               exit 0
             fi
