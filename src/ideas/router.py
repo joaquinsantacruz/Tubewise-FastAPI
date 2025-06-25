@@ -20,9 +20,10 @@ from src.ideas.utils import (
 )
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.categories.utils import add_or_create_category_to_idea, remove_all_categories_from_idea
-from src.projects.models import Project, ProjectPublic
-from src.workspaceChannels.models import WorkspaceChannel
+from src.projects.models import ProjectPublic
+from src.projects.utils import create_project
 from src.models import Idea 
+
 router = APIRouter()
 
 
@@ -147,15 +148,10 @@ def convert_to_project(
 
     converted_idea = convert_idea_to_project(idea_id, current_user.id, session)
 
-    project = Project(
-        idea_id=converted_idea.id,
-        channel_id=converted_idea.channel_id,
-        created_by=current_user.id,
-    )
+    project = create_project(converted_idea.id, converted_idea.channel_id, current_user.id, session)
 
     session.add(project)
     session.commit()
-
     session.refresh(project)
     return project
     
