@@ -86,7 +86,7 @@ def register(user: UserCreate, session: Session = Depends(get_session)):
         user: The user registration data (name, email, password)
         session: Database session
         
-    Returns:
+    Returns
         UserPublic: The created user data (without password)
         
     Raises:
