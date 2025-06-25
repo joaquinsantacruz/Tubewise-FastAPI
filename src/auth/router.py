@@ -341,20 +341,6 @@ async def forgot_password( background_tasks: BackgroundTasks, request: PasswordR
 
         # Generate a JWT token for password reset
         token, expires_at = create_password_reset_token(request.email)
-
-        # Store the token in the password_resets table
-        password_reset = PasswordReset(
-            email=request.email,
-            token=token,
-            expires_at=expires_at
-        )
-
-        await send_forgot_password_email(
-        email=user.email,
-        token=token,
-        background_tasks=background_tasks
-    )
-        
         # Delete any existing reset tokens for this user
         existing_resets = session.exec(
             select(PasswordReset).where(PasswordReset.email == request.email)
@@ -363,11 +349,23 @@ async def forgot_password( background_tasks: BackgroundTasks, request: PasswordR
         for reset in existing_resets:
             session.delete(reset)
         
+        # Store the token in the password_resets table
+        password_reset = PasswordReset(
+            email=request.email,
+            token=token,
+            expires_at=expires_at
+        )
+        
         session.add(password_reset)
         session.commit()
         
         # Send email with reset link
-        send_password_reset_email(request.email, token)
+        
+        await send_forgot_password_email(
+        email=user.email,
+        token=token,
+        background_tasks=background_tasks
+    )
         
         logger.info(f"Password reset requested for: {request.email}")
         return {"message": "If your email is registered, you will receive a password reset link"}
