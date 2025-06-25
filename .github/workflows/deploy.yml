@@ -213,34 +213,15 @@ jobs:
             handle_error 1 "Failed to connect to EC2 instance"
           fi
           
-          # Create deployment directories
-          if ! ssh -i key.pem -o StrictHostKeyChecking=no ubuntu@$INSTANCE_IP << 'EOF'
-            # Create app directory structure
-            mkdir -p /home/ubuntu/app/{active,backup}
-            
-            # Backup current active if it exists
-            if [ -d /home/ubuntu/app/active ]; then
-              echo "Backing up current active deployment..."
-              rsync -a --exclude='.venv' --exclude='.git' /home/ubuntu/app/active/ /home/ubuntu/app/backup/
-            fi
-          EOF
-          then
-            handle_error 1 "Failed to create deployment directories"
-          fi
-          
-          # Print current commit for verification
-          echo "Deploying commit from main-backend repository"
-          echo "Commit SHA: ${{ github.sha }}"
-          echo "Branch: ${{ github.ref_name }}"
-          
-          # Deploy application files
-          echo "Deploying application files..."
-          scp -i key.pem -o StrictHostKeyChecking=no -r main-backend ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
-          
+          # Backup current active if it exists, then delete and recreate /home/ubuntu/app/active
+          ssh -i key.pem -o StrictHostKeyChecking=no ubuntu@$INSTANCE_IP "mkdir -p /home/ubuntu/app/{active,backup} && if [ -d /home/ubuntu/app/active ]; then echo 'Backing up current active deployment...'; rm -rf /home/ubuntu/app/backup/*; rsync -a --exclude='.venv' --exclude='.git' /home/ubuntu/app/active/ /home/ubuntu/app/backup/; fi && rm -rf /home/ubuntu/app/active && mkdir -p /home/ubuntu/app/active"
+
+          # Copy new main-backend code
+          scp -i key.pem -o StrictHostKeyChecking=no -r main-backend/* ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
+
           # Copy common directory from monorepo to EC2
-          echo "Copying common directory to EC2..."
           scp -i key.pem -o StrictHostKeyChecking=no -r tubewise-monorepo/common ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
-          
+
           # Prepare environment variables
           cat > env_vars << 'ENV_EOF'
           DATABASE_URL=${{ secrets.DATABASE_URL }}
@@ -265,6 +246,11 @@ jobs:
           ENV_EOF
           # Copy env file to active
           scp -i key.pem env_vars ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/.env
+          
+          # Print current commit for verification
+          echo "Deploying commit from main-backend repository"
+          echo "Commit SHA: ${{ github.sha }}"
+          echo "Branch: ${{ github.ref_name }}"
           
           # Deploy and start application
           ssh -i key.pem -o StrictHostKeyChecking=no ubuntu@$INSTANCE_IP << 'EOF'
