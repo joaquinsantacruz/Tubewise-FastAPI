@@ -93,7 +93,7 @@ def upload_task_attachment(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to upload file to S3: {str(e)}")
 
-    s3_url = f"https://{os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")}.s3.amazonaws.com/{s3_key}"
+    s3_url = f"https://{os.getenv('S3_TASK_ATTACHMENTS_BUCKET_NAME')}.s3.amazonaws.com/{s3_key}"
 
     attachment = ProjectTaskAttachment(
         task_id=task_id,
