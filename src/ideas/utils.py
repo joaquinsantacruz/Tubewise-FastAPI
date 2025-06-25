@@ -5,7 +5,6 @@ from src.ideas.models import Idea, IdeaState, IdeaStateEnum
 from src.workspaceChannels.models import ChannelUser
 from src.roles.models import Role, RoleEnum
 from src.categories.utils import apply_category_filter 
-from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.categories.models import IdeaCategory
 
 def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
