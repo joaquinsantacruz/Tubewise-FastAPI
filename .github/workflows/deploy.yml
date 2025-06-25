@@ -367,7 +367,7 @@ jobs:
             if [ -n "$NEW_PID" ]; then
               echo "New Uvicorn process running with PID: $NEW_PID"
               echo "Process details:"
-              ps -p $NEW_PID -o pid,ppid,cmd
+              ps -p $(echo $NEW_PID | tr ' ' ',') -o pid,ppid,cmd
             else
               echo "No Uvicorn process found on port 8000"
               exit 1
