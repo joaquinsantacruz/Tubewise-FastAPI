@@ -86,7 +86,7 @@ def register(user: UserCreate, session: Session = Depends(get_session)):
         user: The user registration data (name, email, password)
         session: Database session
         
-    Returns:
+    Returns
         UserPublic: The created user data (without password)
         
     Raises:
@@ -355,11 +355,17 @@ async def forgot_password( background_tasks: BackgroundTasks, request: PasswordR
             token=token,
             expires_at=expires_at
         )
+        
         session.add(password_reset)
         session.commit()
      
         # Send email with reset link
-        send_password_reset_email(request.email, token)
+        
+        await send_forgot_password_email(
+        email=user.email,
+        token=token,
+        background_tasks=background_tasks
+    )
         
         logger.info(f"Password reset requested for: {request.email}")
         return {"message": "If your email is registered, you will receive a password reset link"}

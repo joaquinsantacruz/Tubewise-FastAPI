@@ -37,7 +37,6 @@ jobs:
             echo "env_prefix=DEV" >> "$GITHUB_OUTPUT"
             echo "deploy_target=dev" >> "$GITHUB_OUTPUT"
           fi
-
   test:
     name: Run Tests
     runs-on: ubuntu-latest
@@ -46,13 +45,27 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
+          
+      - name: Checkout full tubewise-backend monorepo
+        uses: actions/checkout@v4
+        with:
+          repository: Tubewise-OU/tubewise-backend
+          token: ${{ secrets.GH_PAT }}
+          path: tubewise-monorepo
+          ref: ${{ (github.base_ref == 'main' && 'main') || (github.base_ref == 'develop' && 'develop') || (github.ref_name == 'main' && 'main') || (github.ref_name == 'develop' && 'develop') }}
+          submodules: false
+          fetch-depth: 0
+          
+      - name: Install tubewise-common from monorepo
+        run: |
+          pip install -e ./tubewise-monorepo/common
           
       - name: Install dependencies
         run: |
@@ -109,8 +122,19 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
+          repository: Tubewise-OU/tubewise-backend
+          token: ${{ secrets.GH_PAT }}
+          path: tubewise-monorepo
+          ref: ${{ github.ref_name }}
+          submodules: false
+          fetch-depth: 0
+          
+      - name: Checkout main-backend
+        uses: actions/checkout@v4
+        with:
+          path: main-backend
           fetch-depth: 0
 
       - name: Configure AWS Credentials
@@ -142,7 +166,6 @@ jobs:
           echo "MAIL_SSL_TLS=${{ secrets.MAIL_SSL_TLS }}" >> "$GITHUB_ENV"
           echo "DOMAIN_NAME=${{ secrets.DOMAIN_NAME }}" >> "$GITHUB_ENV"
           echo "ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}" >> "$GITHUB_ENV"
-
       - name: Verify System Requirements
         run: |
           # Get EC2 instance IP from environment secret
@@ -160,7 +183,6 @@ jobs:
               exit 1
             fi
           EOF
-
       - name: Deploy Application
         run: |
           set -euo pipefail
@@ -207,12 +229,17 @@ jobs:
           fi
           
           # Print current commit for verification
-          echo "Deploying commit:"
-          git log -1 --pretty=format:"%h - %s (%cr) <%an>"
+          echo "Deploying commit from main-backend repository"
+          echo "Commit SHA: ${{ github.sha }}"
+          echo "Branch: ${{ github.ref_name }}"
           
           # Deploy application files
           echo "Deploying application files..."
-          scp -i key.pem -o StrictHostKeyChecking=no -r . ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
+          scp -i key.pem -o StrictHostKeyChecking=no -r main-backend ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
+          
+          # Copy common directory from monorepo to EC2
+          echo "Copying common directory to EC2..."
+          scp -i key.pem -o StrictHostKeyChecking=no -r tubewise-monorepo/common ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
           
           # Prepare environment variables
           cat > env_vars << 'ENV_EOF'
@@ -236,7 +263,6 @@ jobs:
           DOMAIN_NAME=${{ secrets.DOMAIN_NAME }}
           ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}
           ENV_EOF
-
           # Copy env file to active
           scp -i key.pem env_vars ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/.env
           
@@ -249,6 +275,16 @@ jobs:
               python3.11 -m venv venv
               source venv/bin/activate
               pip install --upgrade pip
+              
+              # Install tubewise-common from local common directory if it exists
+              if [ -d "./common" ] && [ -f "./common/pyproject.toml" ]; then
+                echo "Installing tubewise-common from local directory..."
+                pip install -e ./common
+              else
+                echo "Warning: common directory not found or invalid, skipping local install"
+              fi
+              
+              # Install other dependencies
               pip install -r requirements.txt
             }
             
@@ -270,7 +306,7 @@ jobs:
             
             # Enhanced process cleanup function
             cleanup_uvicorn_processes() {
-              echo "🧹 Cleaning up Uvicorn processes..."
+              echo "Cleaning up Uvicorn processes..."
               
               # Kill all uvicorn processes more aggressively
               sudo pkill -f "uvicorn" || true
@@ -287,11 +323,11 @@ jobs:
               
               # Verify no uvicorn processes are running
               if pgrep -f "uvicorn" > /dev/null; then
-                echo "❌ Warning: Some Uvicorn processes are still running"
+                echo "Warning: Some Uvicorn processes are still running"
                 pgrep -af "uvicorn"
                 return 1
               else
-                echo "✅ All Uvicorn processes cleaned up"
+                echo "All Uvicorn processes cleaned up"
                 return 0
               fi
             }
@@ -299,18 +335,17 @@ jobs:
             # Clear Python cache function
             clear_python_cache() {
               local dir=$1
-              echo "🗑️ Clearing Python cache in $dir..."
+              echo "Clearing Python cache in $dir..."
               
               # Remove __pycache__ directories
               find "$dir" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-              
               # Remove .pyc files
               find "$dir" -name "*.pyc" -delete 2>/dev/null || true
               
               # Remove .pyo files
               find "$dir" -name "*.pyo" -delete 2>/dev/null || true
               
-              echo "✅ Python cache cleared"
+              echo "Python cache cleared"
             }
             
             cd /home/ubuntu/app/active
@@ -323,23 +358,22 @@ jobs:
             
             # Enhanced cleanup of existing processes
             if ! cleanup_uvicorn_processes; then
-              echo "❌ Failed to clean up existing Uvicorn processes"
+              echo "Failed to clean up existing Uvicorn processes"
               exit 1
             fi
             
             # Verify port 8000 is free
             if lsof -i :8000 > /dev/null 2>&1; then
-              echo "❌ Port 8000 is still in use after cleanup"
+              echo "Port 8000 is still in use after cleanup"
               lsof -i :8000
               exit 1
             fi
             
             # Write or update the systemd service file
-            sudo tee /etc/systemd/system/tubewise-backend.service > /dev/null <<EOF
+            sudo tee /etc/systemd/system/tubewise-backend.service > /dev/null << 'SERVICE_EOF'
             [Unit]
             Description=Tubewise FastAPI Backend
             After=network.target
-
             [Service]
             User=ubuntu
             Group=ubuntu
@@ -357,11 +391,9 @@ jobs:
             StandardError=journal
             KillMode=mixed
             KillSignal=SIGTERM
-
             [Install]
             WantedBy=multi-user.target
-            EOF
-
+            SERVICE_EOF
             # Reload systemd and restart the backend service
             sudo systemctl daemon-reload
             sudo systemctl enable tubewise-backend
@@ -385,27 +417,25 @@ jobs:
             fi
             
             # Verify the new process is actually running the new code
-            echo "🔍 Verifying new code is running..."
+            echo "Verifying new code is running..."
             NEW_PID=$(pgrep -f "uvicorn.*8000")
             if [ -n "$NEW_PID" ]; then
-              echo "✅ New Uvicorn process running with PID: $NEW_PID"
+              echo "New Uvicorn process running with PID: $NEW_PID"
               echo "Process details:"
               ps -p $NEW_PID -o pid,ppid,cmd
             else
-              echo "❌ No Uvicorn process found on port 8000"
+              echo "No Uvicorn process found on port 8000"
               exit 1
             fi
             
             # Clean up backup if everything is successful
             rm -rf /home/ubuntu/app/backup
           EOF
-
       - name: Cleanup
         if: always()
         run: |
           rm -f key.pem
           rm -f env_vars
-
       - name: Verify Deployment
         run: |
           DOMAIN=${{ secrets.DOMAIN_NAME }}
@@ -419,23 +449,28 @@ jobs:
           done
           echo "Deployment verification failed after 5 attempts"
           exit 1
-
       - name: Trigger Submodule Update in Monorepo
         if: success()
         uses: peter-evans/repository-dispatch@v2
         with:
           token: ${{ secrets.MONOREPO_DISPATCH_TOKEN }}
           repository: Tubewise-OU/tubewise-backend
-          event-type: submodule-update
+          event-type: main-backend-update
           client-payload: |
             {
-              "submodule_name": "main-backend",
               "commit_hash": "${{ github.sha }}",
               "branch": "${{ github.ref_name }}"
             }
 
-      - name: Notify Slack
+      - name: Set build status for Slack
         if: always()
+        run: |
+          if [ "${{ job.status }}" == "success" ]; then
+            echo "SLACK_STATUS=✅ Success" >> $GITHUB_ENV
+          else
+            echo "SLACK_STATUS=❌ Failed" >> $GITHUB_ENV
+          fi
+      - name: Notify Slack
         uses: slackapi/slack-github-action@v1.25.0
         with:
           channel-id: ${{ secrets.SLACK_CHANNEL_ID }}
@@ -447,8 +482,7 @@ jobs:
             *Commit:* `${{ github.sha }}`
             *Deployed by:* `${{ github.actor }}`
             *Status:* `${{ job.status }}`
-            *Result:* `${{ job.status == 'success' && '✅ Success' || '❌ Failed' }}`
-            
+            *Result:* `${{ env.SLACK_STATUS }}`
             <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Run Details ↗>
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
