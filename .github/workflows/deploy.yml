@@ -339,7 +339,6 @@ jobs:
               
               # Remove __pycache__ directories
               find "$dir" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-              \\\
               # Remove .pyc files
               find "$dir" -name "*.pyc" -delete 2>/dev/null || true
               
