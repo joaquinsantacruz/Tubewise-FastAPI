@@ -2,7 +2,6 @@ from datetime import datetime, timezone
 from typing import List
 from sqlmodel import Field, SQLModel, Relationship
 from pydantic import EmailStr
-from typing import List
 
 
 class UserBase(SQLModel):
