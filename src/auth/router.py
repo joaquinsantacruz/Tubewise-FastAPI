@@ -355,10 +355,13 @@ async def forgot_password( background_tasks: BackgroundTasks, request: PasswordR
             token=token,
             expires_at=expires_at
         )
+<<<<<<< HEAD
         
+=======
+>>>>>>> 6f052fd613a2bec24e1e8c31b911ccb28a3a6e03
         session.add(password_reset)
         session.commit()
-        
+     
         # Send email with reset link
         
         await send_forgot_password_email(
@@ -377,7 +380,6 @@ async def forgot_password( background_tasks: BackgroundTasks, request: PasswordR
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error processing request"
         )
-
 
 @router.post("/reset-password", status_code=status.HTTP_200_OK)
 def reset_password(

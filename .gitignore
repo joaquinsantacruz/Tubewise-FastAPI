@@ -20,6 +20,7 @@ wheels/
 .installed.cfg
 *.egg
 MANIFEST
+**/tubewise-common/*
 
 # Unit test / coverage reports
 htmlcov/
