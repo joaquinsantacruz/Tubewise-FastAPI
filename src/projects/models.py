@@ -106,6 +106,7 @@ class ProjectPublic(ProjectBase):
     status_id: int
     template_id: Optional[int]
     created_at: datetime
+    
 
 
 class ProjectWithDetails(ProjectPublic):

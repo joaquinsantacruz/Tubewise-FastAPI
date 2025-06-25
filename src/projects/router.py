@@ -2,8 +2,8 @@ from fastapi import APIRouter, Depends, status
 from typing import List, Optional
 from sqlmodel import Session
 from datetime import date
-
-from src.project_tasks.models import ProjectTaskPublic
+from pydantic import BaseModel
+from src.project_tasks.models import ProjectTaskPublicWithUser
 from src.db import get_session
 from src.projects.models import ProjectUpdate, ProjectPublic
 from src.projects.utils import (
@@ -19,6 +19,8 @@ from src.users.models import User
 from src.ideas.models import Idea
 
 router = APIRouter()
+
+
 
 
 @router.get("/", status_code=status.HTTP_200_OK)
@@ -86,7 +88,11 @@ def complete_project(
     return project
 
 
-@router.get("/{project_id}/tasks", response_model=List[ProjectTaskPublic])
+
+class TaskWithDetails(BaseModel):
+    tasks: List[ProjectTaskPublicWithUser]
+
+@router.get("/{project_id}/tasks", response_model=TaskWithDetails)
 def get_tasks_by_project(
     project_id: int,
     session: Session = Depends(get_session),

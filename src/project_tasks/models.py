@@ -2,9 +2,9 @@ from datetime import datetime, timezone, date
 from enum import Enum
 from typing import List, Optional, TYPE_CHECKING
 from sqlmodel import Field, SQLModel, Relationship
-
+from src.users.models import User, UserPublic
 if TYPE_CHECKING:
-    from src.users.models import User
+
     from src.projects.models import Project
     from src.project_templates.models import TemplateTask
     from src.priorities.models import Priority
@@ -144,6 +144,23 @@ class ProjectTaskPublic(SQLModel):
     status_id: int
     created_by: Optional[int]
     created_at: datetime
+    
+    
+class ProjectTaskPublicWithUser(SQLModel):
+    """Public schema for project tasks"""
+    id: int
+    project_id: int
+    template_task_id: Optional[int]
+    is_from_template: bool
+    name: str
+    instruction: Optional[str]
+    assignee_id: Optional[int]
+    deadline: Optional[date]
+    priority_id: int
+    status_id: int
+    created_by: Optional[int]
+    created_at: datetime
+    user: Optional[UserPublic]
 
 
 class ProjectTaskWithDetails(ProjectTaskPublic):
