@@ -1,5 +1,3 @@
-import pprint
-import re
 import jwt
 from fastapi import APIRouter, Depends, Header, HTTPException, status, Body, BackgroundTasks
 from sqlmodel import Session, select
@@ -8,7 +6,7 @@ from src.users.models import User, UserCreate, UserLogin, UserPublic
 from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordReset, Token
 from src.auth.utils import (
     create_access_token, hash_password, verify_google_token, verify_password,
-    create_password_reset_token, verify_password_reset_token, send_password_reset_email,
+    create_password_reset_token, verify_password_reset_token
 )
 from datetime import timedelta, datetime, timezone
 import os
@@ -18,7 +16,6 @@ from authlib.integrations.starlette_client import OAuth
 from starlette.config import Config
 from starlette.responses import JSONResponse
 from starlette.requests import Request
-from src.users.utils import get_user_by_email_or_create
 from common.mail.mail_service import send_forgot_password_email
 
 logging.basicConfig(level=logging.INFO)
