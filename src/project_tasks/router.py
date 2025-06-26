@@ -177,4 +177,4 @@ def list_task_attachments(
         select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
     ).all()
 
-    return attachments
+    return attachments 
