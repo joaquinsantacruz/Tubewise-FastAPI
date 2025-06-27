@@ -1,4 +1,3 @@
-from turtle import update
 from pydantic import BaseModel, EmailStr
 from datetime import datetime, timezone
 from sqlmodel import Field, SQLModel
