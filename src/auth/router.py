@@ -137,7 +137,8 @@ async def register(
         try:
             bucket_name, cloudfront_domain = get_profile_picture_bucket_config()
             file_extension = profile_picture.filename.split('.')[-1] if '.' in profile_picture.filename else 'jpg'
-            unique_filename = f"profile-pictures/{db_user.id}/{uuid.uuid4()}.{file_extension}"
+            env = os.getenv("ENV", "dev")
+            unique_filename = f"{env}/{db_user.id}/{uuid.uuid4()}.{file_extension}"
             s3_url = upload_file_to_s3(
                 file_content=file_content,
                 bucket=bucket_name,

@@ -177,8 +177,10 @@ jobs:
           # Set log group based on environment
           if [[ "${{ needs.set-env.outputs.env_name }}" == "production" ]]; then
             echo "CLOUDWATCH_LOG_GROUP=/tubewise/prod-main-backend" >> "$GITHUB_ENV"
+            echo "ENV=prod" >> "$GITHUB_ENV"
           else
             echo "CLOUDWATCH_LOG_GROUP=/tubewise/dev-main-backend" >> "$GITHUB_ENV"
+            echo "ENV=dev" >> "$GITHUB_ENV"
           fi
       - name: Verify System Requirements
         run: |
@@ -265,6 +267,7 @@ jobs:
           ENABLE_LOGGING=true
           ENABLE_CLOUDWATCH_LOGGING=true
           CLOUDWATCH_LOG_GROUP=${{ needs.set-env.outputs.env_name == 'production' && '/tubewise/prod-main-backend' || '/tubewise/dev-main-backend' }}
+          ENV=${{ needs.set-env.outputs.env_name == 'production' && 'prod' || 'dev' }}
           ENV_EOF
           # Copy env file to active
           scp -i key.pem env_vars ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/.env
