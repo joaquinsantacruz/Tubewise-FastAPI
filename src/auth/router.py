@@ -360,10 +360,10 @@ async def forgot_password( background_tasks: BackgroundTasks, request: PasswordR
         # Send email with reset link
         
         await send_forgot_password_email(
-        email=user.email,
-        token=token,
-        background_tasks=background_tasks
-    )
+            email=user.email,
+            token=token,
+            background_tasks=background_tasks
+        )
         
         logger.info(f"Password reset requested for: {request.email}")
         return {"message": "If your email is registered, you will receive a password reset link"}

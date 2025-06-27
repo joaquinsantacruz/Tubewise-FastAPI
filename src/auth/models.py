@@ -1,3 +1,4 @@
+from turtle import update
 from pydantic import BaseModel, EmailStr
 from datetime import datetime, timezone
 from sqlmodel import Field, SQLModel
@@ -33,4 +34,5 @@ class PasswordReset(SQLModel, table=True):
     token: str = Field(index=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     expires_at: datetime
-    used: bool = Field(default=False)
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc),
+                                  sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
