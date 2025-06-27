@@ -29,7 +29,6 @@ class CloudWatchHandler(logging.Handler):
                 aws_secret_access_key=os.getenv('AWS_SECRET_ACCESS_KEY')
             )
         except Exception as e:
-            print(f"Failed to initialize CloudWatch client: {e}")
             self.client = None
         
         # Ensure log group exists
@@ -50,7 +49,6 @@ class CloudWatchHandler(logging.Handler):
             if e.response['Error']['Code'] == 'ResourceNotFoundException':
                 try:
                     self.client.create_log_group(logGroupName=self.log_group_name)
-                    print(f"Created CloudWatch log group: {self.log_group_name}")
                 except ClientError as create_error:
                     print(f"Failed to create log group: {create_error}")
     
@@ -60,20 +58,65 @@ class CloudWatchHandler(logging.Handler):
             return
             
         try:
-            self.client.describe_log_streams(
+            # Check if log stream exists
+            response = self.client.describe_log_streams(
                 logGroupName=self.log_group_name,
                 logStreamNamePrefix=self.log_stream_name
             )
-        except ClientError as e:
-            if e.response['Error']['Code'] == 'ResourceNotFoundException':
+            
+            # Check if our specific log stream exists
+            stream_exists = False
+            for stream in response.get('logStreams', []):
+                if stream['logStreamName'] == self.log_stream_name:
+                    stream_exists = True
+                    # Get the sequence token if it exists
+                    if 'uploadSequenceToken' in stream:
+                        self.sequence_token = stream['uploadSequenceToken']
+                    break
+            
+            if not stream_exists:
+                # Create the log stream
                 try:
                     self.client.create_log_stream(
                         logGroupName=self.log_group_name,
                         logStreamName=self.log_stream_name
                     )
-                    print(f"Created CloudWatch log stream: {self.log_stream_name}")
+                    self.sequence_token = None  # New stream has no sequence token
                 except ClientError as create_error:
-                    print(f"Failed to create log stream: {create_error}")
+                    if create_error.response['Error']['Code'] == 'ResourceAlreadyExistsException':
+                        pass
+                    else:
+                        print(f"Failed to create log stream: {create_error}")
+                
+        except ClientError as e:
+            if e.response['Error']['Code'] == 'ResourceNotFoundException':
+                pass
+            else:
+                print(f"Error checking log stream: {e}")
+        except Exception as e:
+            print(f"Unexpected error in log stream setup: {e}")
+    
+    def _force_create_log_stream(self):
+        """Force create the log stream, ignoring if it already exists"""
+        if not self.client:
+            return False
+            
+        try:
+            self.client.create_log_stream(
+                logGroupName=self.log_group_name,
+                logStreamName=self.log_stream_name
+            )
+            self.sequence_token = None
+            return True
+        except ClientError as e:
+            if e.response['Error']['Code'] == 'ResourceAlreadyExistsException':
+                return True
+            else:
+                print(f"Failed to force create log stream: {e}")
+                return False
+        except Exception as e:
+            print(f"Unexpected error force creating log stream: {e}")
+            return False
     
     def emit(self, record):
         """Emit a log record to CloudWatch"""
@@ -117,11 +160,23 @@ class CloudWatchHandler(logging.Handler):
                         logStreamNamePrefix=self.log_stream_name
                     )
                     if streams['logStreams']:
-                        self.sequence_token = streams['logStreams'][0].get('uploadSequenceToken')
+                        for stream in streams['logStreams']:
+                            if stream['logStreamName'] == self.log_stream_name:
+                                self.sequence_token = stream.get('uploadSequenceToken')
+                                break
                         # Retry the emit
                         self.emit(record)
+                    else:
+                        print(f"No log streams found for {self.log_stream_name}")
                 except Exception as retry_error:
                     print(f"Failed to retry log emission: {retry_error}")
+            elif e.response['Error']['Code'] == 'ResourceNotFoundException':
+                try:
+                    if self._force_create_log_stream():
+                        # Retry the emit after creating the stream
+                        self.emit(record)
+                except Exception as create_error:
+                    print(f"Failed to create log stream: {create_error}")
             else:
                 print(f"CloudWatch logging error: {e}")
         except Exception as e:
@@ -187,7 +242,6 @@ def setup_logging(
         logger.handlers.clear()
         # Add a null handler to suppress all logs
         logger.addHandler(logging.NullHandler())
-        print("Logging disabled via ENABLE_LOGGING environment variable")
         return logger
     
     # Get log group name from environment or use default
@@ -214,7 +268,6 @@ def setup_logging(
             cloudwatch_handler.setFormatter(json_formatter)
             cloudwatch_handler.setLevel(getattr(logging, log_level.upper()))
             logger.addHandler(cloudwatch_handler)
-            print(f"CloudWatch logging enabled for log group: {log_group_name}")
         except Exception as e:
             print(f"Failed to setup CloudWatch logging: {e}")
     

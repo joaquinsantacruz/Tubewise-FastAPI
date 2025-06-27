@@ -16,7 +16,8 @@ from dotenv import load_dotenv
 from starlette.middleware.sessions import SessionMiddleware
 from src.logging_config import setup_logging
 from src.middleware.logging_middleware import LoggingMiddleware, ErrorLoggingMiddleware
- 
+import logging
+
 # Import all models to ensure they are registered with SQLModel
 import src.models
 
@@ -26,7 +27,13 @@ load_dotenv()
 # Disable CloudWatch for local development unless explicitly enabled
 enable_cloudwatch = os.getenv("ENABLE_CLOUDWATCH_LOGGING", "false").lower() == "true"
 enable_logging = os.getenv("ENABLE_LOGGING", "true").lower() == "true"
+
 setup_logging(enable_cloudwatch=enable_cloudwatch, enable_logging=enable_logging)
+
+# Test logging setup
+if enable_logging:
+    test_logger = logging.getLogger("main")
+    test_logger.info("FastAPI application starting up")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
