@@ -166,6 +166,20 @@ jobs:
           echo "MAIL_SSL_TLS=${{ secrets.MAIL_SSL_TLS }}" >> "$GITHUB_ENV"
           echo "DOMAIN_NAME=${{ secrets.DOMAIN_NAME }}" >> "$GITHUB_ENV"
           echo "ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}" >> "$GITHUB_ENV"
+          
+          # CloudWatch Logging Configuration
+          echo "AWS_ACCESS_KEY_ID=${{ secrets.AWS_ACCESS_KEY_ID }}" >> "$GITHUB_ENV"
+          echo "AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }}" >> "$GITHUB_ENV"
+          echo "AWS_REGION=${{ env.AWS_REGION }}" >> "$GITHUB_ENV"
+          echo "ENABLE_LOGGING=true" >> "$GITHUB_ENV"
+          echo "ENABLE_CLOUDWATCH_LOGGING=true" >> "$GITHUB_ENV"
+          
+          # Set log group based on environment
+          if [[ "${{ needs.set-env.outputs.env_name }}" == "production" ]]; then
+            echo "CLOUDWATCH_LOG_GROUP=/tubewise/prod-main-backend" >> "$GITHUB_ENV"
+          else
+            echo "CLOUDWATCH_LOG_GROUP=/tubewise/dev-main-backend" >> "$GITHUB_ENV"
+          fi
       - name: Verify System Requirements
         run: |
           # Get EC2 instance IP from environment secret
@@ -243,6 +257,14 @@ jobs:
           MAIL_SSL_TLS=${{ secrets.MAIL_SSL_TLS }}
           DOMAIN_NAME=${{ secrets.DOMAIN_NAME }}
           ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}
+          
+          # CloudWatch Logging Configuration
+          AWS_ACCESS_KEY_ID=${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION=${{ env.AWS_REGION }}
+          ENABLE_LOGGING=true
+          ENABLE_CLOUDWATCH_LOGGING=true
+          CLOUDWATCH_LOG_GROUP=${{ needs.set-env.outputs.env_name == 'production' && '/tubewise/prod-main-backend' || '/tubewise/dev-main-backend' }}
           ENV_EOF
           # Copy env file to active
           scp -i key.pem env_vars ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/.env
