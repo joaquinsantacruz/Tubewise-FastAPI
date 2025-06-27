@@ -426,6 +426,7 @@ def link_youtube_channel(
     auth_url, _ = flow.authorization_url(
         access_type='online',
         include_granted_scopes='true',
+        prompt='select_account', 
         state=state
     )
 
