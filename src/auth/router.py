@@ -106,19 +106,27 @@ async def register(
     existing = session.exec(select(User).where(User.email == email)).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
-    
-    # Validate profile picture if provided
-    profile_picture_url = None
+
+    # Create user with hashed password (no profile picture yet)
+    hashed_password = hash_password(password)
+    db_user = User(
+        name=name,
+        email=email,
+        hashed_password=hashed_password,
+        profile_picture=None
+    )
+    session.add(db_user)
+    session.commit()
+    session.refresh(db_user)
+
+    # If profile picture is provided, upload it now using the user ID
     if profile_picture:
-        # Validate file type
         allowed_types = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"]
         if profile_picture.content_type not in allowed_types:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Only image files (JPEG, PNG, GIF, WebP) are allowed"
             )
-        
-        # Validate file size (5MB limit)
         max_size = 5 * 1024 * 1024  # 5MB
         file_content = await profile_picture.read()
         if len(file_content) > max_size:
@@ -126,53 +134,30 @@ async def register(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="File size must be less than 5MB"
             )
-        
         try:
-            # Get bucket configuration
             bucket_name, cloudfront_domain = get_profile_picture_bucket_config()
-            
-            # Generate unique filename (we'll use a temporary ID since user doesn't exist yet)
             file_extension = profile_picture.filename.split('.')[-1] if '.' in profile_picture.filename else 'jpg'
-            temp_user_id = f"temp_{uuid.uuid4()}"
-            unique_filename = f"profile-pictures/{temp_user_id}/{uuid.uuid4()}.{file_extension}"
-            
-            # Upload to S3
+            unique_filename = f"profile-pictures/{db_user.id}/{uuid.uuid4()}.{file_extension}"
             s3_url = upload_file_to_s3(
                 file_content=file_content,
                 bucket=bucket_name,
                 key=unique_filename,
                 content_type=profile_picture.content_type
             )
-            
-            # Convert S3 URL to CloudFront URL
             if cloudfront_domain:
                 profile_picture_url = convert_s3_to_cloudfront_url(unique_filename, cloudfront_domain)
             else:
-                # Fallback to S3 URL if CloudFront domain is not configured
                 profile_picture_url = s3_url
-                
+            # Update user with the new profile picture URL
+            db_user.profile_picture = profile_picture_url
+            session.add(db_user)
+            session.commit()
+            session.refresh(db_user)
         except Exception as e:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Failed to upload profile picture: {str(e)}"
             )
-    
-    # Create user with hashed password
-    hashed_password = hash_password(password)
-    db_user = User(
-        name=name,
-        email=email,
-        hashed_password=hashed_password,
-        profile_picture=profile_picture_url
-    )
-    
-    session.add(db_user)
-    session.commit()
-    session.refresh(db_user)
-    
-    # If profile picture was uploaded with temp ID, we can optionally move it to the actual user ID
-    # For now, we'll keep it as is since the S3 key is already unique
-    
     logger.info(f"User registered successfully: {db_user.email}")
     return db_user
 
