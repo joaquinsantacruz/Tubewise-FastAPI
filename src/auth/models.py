@@ -2,13 +2,14 @@ from pydantic import BaseModel, EmailStr
 from datetime import datetime, timezone
 from sqlmodel import Field, SQLModel
 from typing import Optional
+from fastapi import UploadFile
 
 class Token(SQLModel, table=True):
     __tablename__ = "tokens"
     
     id: int | None = Field(default=None, primary_key=True)
-    access_token: str
     user_id: int = Field(foreign_key="users.id", index=True)
+    access_token: str = Field(unique=True, index=True)
 
 class PasswordResetRequest(BaseModel):
     email: EmailStr
@@ -33,4 +34,11 @@ class PasswordReset(SQLModel, table=True):
     token: str = Field(index=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     expires_at: datetime
-    used: bool = Field(default=False)
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc),
+                                  sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
+
+class SignupWithProfileRequest(BaseModel):
+    name: str
+    email: EmailStr
+    password: str
+    profile_picture: Optional[UploadFile] = None

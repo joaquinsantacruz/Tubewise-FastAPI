@@ -1,9 +1,9 @@
 import jwt
-from fastapi import APIRouter, Depends, Header, HTTPException, status, Body, BackgroundTasks
+from fastapi import APIRouter, Depends, Header, HTTPException, status, Body, BackgroundTasks, UploadFile, File, Form
 from sqlmodel import Session, select
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
-from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordReset, Token
+from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordReset, Token, SignupWithProfileRequest
 from src.auth.utils import (
     create_access_token, hash_password, verify_google_token, verify_password,
     create_password_reset_token, verify_password_reset_token
@@ -11,12 +11,15 @@ from src.auth.utils import (
 from datetime import timedelta, datetime, timezone
 import os
 import logging
+import uuid
 from dotenv import load_dotenv
 from authlib.integrations.starlette_client import OAuth
 from starlette.config import Config
 from starlette.responses import JSONResponse
 from starlette.requests import Request
 from common.mail.mail_service import send_forgot_password_email
+from common.s3_utils import upload_file_to_s3
+from src.users.utils import get_profile_picture_bucket_config, convert_s3_to_cloudfront_url
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -75,16 +78,101 @@ def check_session(
     return False
 
 @router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
-def register(user: UserCreate, session: Session = Depends(get_session)):
+async def register(
+    name: str = Form(...),
+    email: str = Form(...),
+    password: str = Form(...),
+    profile_picture: UploadFile = File(None),
+    session: Session = Depends(get_session)
+):
     """
-    Endpoint to register a new user with email and password.
+    Endpoint to register a new user with email, password, and optional profile picture.
+    Creates a user account, stores hashed password securely, and uploads profile picture if provided.
+    
+    Args:
+        name: User's name
+        email: User's email address
+        password: User's password
+        profile_picture: Optional profile picture file
+        session: Database session
+        
+    Returns:
+        UserPublic: The created user data (without password)
+        
+    Raises:
+        HTTPException: 400 status code if email is already registered or file validation fails
+    """
+    # Check if email already exists
+    existing = session.exec(select(User).where(User.email == email)).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+
+    # Create user with hashed password (no profile picture yet)
+    hashed_password = hash_password(password)
+    db_user = User(
+        name=name,
+        email=email,
+        hashed_password=hashed_password,
+        profile_picture=None
+    )
+    session.add(db_user)
+    session.commit()
+    session.refresh(db_user)
+
+    # If profile picture is provided, upload it now using the user ID
+    if profile_picture:
+        allowed_types = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"]
+        if profile_picture.content_type not in allowed_types:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Only image files (JPEG, PNG, GIF, WebP) are allowed"
+            )
+        max_size = 5 * 1024 * 1024  # 5MB
+        file_content = await profile_picture.read()
+        if len(file_content) > max_size:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="File size must be less than 5MB"
+            )
+        try:
+            bucket_name, cloudfront_domain = get_profile_picture_bucket_config()
+            file_extension = profile_picture.filename.split('.')[-1] if '.' in profile_picture.filename else 'jpg'
+            env = os.getenv("ENV", "dev")
+            unique_filename = f"{env}/{db_user.id}/{uuid.uuid4()}.{file_extension}"
+            s3_url = upload_file_to_s3(
+                file_content=file_content,
+                bucket=bucket_name,
+                key=unique_filename,
+                content_type=profile_picture.content_type
+            )
+            if cloudfront_domain:
+                profile_picture_url = convert_s3_to_cloudfront_url(unique_filename, cloudfront_domain)
+            else:
+                profile_picture_url = s3_url
+            # Update user with the new profile picture URL
+            db_user.profile_picture = profile_picture_url
+            session.add(db_user)
+            session.commit()
+            session.refresh(db_user)
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to upload profile picture: {str(e)}"
+            )
+    logger.info(f"User registered successfully: {db_user.email}")
+    return db_user
+
+@router.post("/register-simple", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
+def register_simple(user: UserCreate, session: Session = Depends(get_session)):
+    """
+    Simple endpoint to register a new user with email and password only.
     Creates a user account and stores hashed password securely.
     
     Args:
         user: The user registration data (name, email, password)
         session: Database session
         
-    Returns
+    Returns:
         UserPublic: The created user data (without password)
         
     Raises:
@@ -360,10 +448,10 @@ async def forgot_password( background_tasks: BackgroundTasks, request: PasswordR
         # Send email with reset link
         
         await send_forgot_password_email(
-        email=user.email,
-        token=token,
-        background_tasks=background_tasks
-    )
+            email=user.email,
+            token=token,
+            background_tasks=background_tasks
+        )
         
         logger.info(f"Password reset requested for: {request.email}")
         return {"message": "If your email is registered, you will receive a password reset link"}
