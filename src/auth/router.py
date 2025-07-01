@@ -223,7 +223,15 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
         access_token = create_access_token(
             data={"sub": user.email},
-            expires_delta=access_token_expires
+            expires_delta=access_token_expires,
+            refresh=False
+        )
+        
+        refresh_token_expires = timedelta(days=30)
+        refresh_token = create_access_token(
+            data={"sub": user.email},
+            expires_delta=refresh_token_expires,
+            refresh=True
         )
 
         if access_token:
@@ -234,7 +242,12 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
             session.add(new_token)
             session.commit()
 
-        return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
+        return {
+            "access_token": access_token, 
+            "refresh_token": refresh_token,
+            "token_type": "bearer", 
+            "user": user.to_dict()
+        }
     except HTTPException:
         raise
     except Exception as e:
@@ -288,7 +301,7 @@ oauth.register(
     access_token_params=None,
     refresh_token_url=None,
     authorize_state=config("SECRET_KEY"),
-    redirect_uri=config("FRONTEND_URL"), # A chequear, tiene que ser como en google console
+    redirect_uri=config("FRONTEND_URL"),
     jwks_uri="https://www.googleapis.com/oauth2/v3/certs",
     client_kwargs={"scope": "openid profile email"},
 )
@@ -379,11 +392,25 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
         access_token = create_access_token(
             data={"sub": email},
-            expires_delta=access_token_expires
+            expires_delta=access_token_expires,
+            refresh=False
+        )
+        
+        # Generate refresh token
+        refresh_token_expires = timedelta(days=7)  # Refresh tokens last longer
+        refresh_token = create_access_token(
+            data={"sub": email},
+            expires_delta=refresh_token_expires,
+            refresh=True
         )
 
         logger.info(f"access_token: {access_token}, \n user {user.to_dict()}")
-        return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
+        return {
+            "access_token": access_token, 
+            "refresh_token": refresh_token,
+            "token_type": "bearer", 
+            "user": user.to_dict()
+        }
 
     except HTTPException as e:
         logger.error(f"Google authentication error: {e.detail}")
@@ -547,30 +574,106 @@ def reset_password(
             detail="Error processing request"
         )
 
-@router.get("/verify-token", status_code=status.HTTP_200_OK)
-def verify_token_expiration(
+@router.post("/verify-token", status_code=status.HTTP_200_OK)
+def verify_refresh_token(
     token: str = Body(...),
     session: Session = Depends(get_session)
 ):
     """
-    Endpoint to verify if a JWT token is expired.
+    Endpoint to verify if a refresh token is valid and return new tokens if valid.
     
     Args:
-        token: The JWT token to verify
+        token: The refresh token to verify
         session: Database session
         
     Returns:
-        dict: Contains the expiration status of the token
+        dict: Contains new access token and refresh token if valid, or error status
         
     Raises:
-        HTTPException: If token is invalid
+        HTTPException: If token is invalid or expired
     """
     try:
+        # Check if token is expired using the utility function
         is_expired = check_token_expiration(token)
-        return {"is_expired": is_expired}
+        
+        if is_expired:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Refresh token expired"
+            )
+        
+        # Decode the token to get user information
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        email = payload.get("sub")
+        is_refresh = payload.get("refresh", False)
+        
+        if not email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid token payload"
+            )
+        
+        if not is_refresh:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Token is not a refresh token"
+            )
+        
+        # Get user from database
+        user = session.exec(select(User).where(User.email == email)).first()
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found"
+            )
+        
+        # Generate new access token
+        access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
+        new_access_token = create_access_token(
+            data={"sub": user.email},
+            expires_delta=access_token_expires,
+            refresh=False
+        )
+        
+        # Generate new refresh token
+        refresh_token_expires = timedelta(days=7)  # Refresh tokens typically last longer
+        new_refresh_token = create_access_token(
+            data={"sub": user.email},
+            expires_delta=refresh_token_expires,
+            refresh=True
+        )
+        
+        # Store the new access token in database
+        new_token = Token(
+            user_id=user.id,
+            access_token=new_access_token
+        )
+        session.add(new_token)
+        session.commit()
+        
+        return {
+            "valid": True,
+            "access_token": new_access_token,
+            "refresh_token": new_refresh_token,
+            "token_type": "bearer",
+            "user": user.to_dict()
+        }
     
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token expired"
+        )
+    except jwt.InvalidTokenError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid refresh token"
+        )
+    except HTTPException:
+        # Re-raise HTTPExceptions as they already have the correct format
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, 
-            detail="Invalid token"
+            detail="Invalid refresh token"
         )
