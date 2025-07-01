@@ -1,25 +1,27 @@
-import jwt
-from fastapi import APIRouter, Depends, Header, HTTPException, status, Body, BackgroundTasks, UploadFile, File, Form
-from sqlmodel import Session, select
-from src.db import get_session
-from src.users.models import User, UserCreate, UserLogin, UserPublic
-from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordReset, Token, SignupWithProfileRequest
-from src.auth.utils import (
-    create_access_token, hash_password, verify_google_token, verify_password,
-    create_password_reset_token, verify_password_reset_token, check_token_expiration
-)
-from datetime import timedelta, datetime, timezone
 import os
-import logging
 import uuid
+import logging
+from datetime import timedelta, datetime, timezone
+
+import jwt
 from dotenv import load_dotenv
 from authlib.integrations.starlette_client import OAuth
+from fastapi import APIRouter, Depends, Header, HTTPException, status, Body, BackgroundTasks, UploadFile, File, Form
+from sqlmodel import Session, select
 from starlette.config import Config
 from starlette.responses import JSONResponse
 from starlette.requests import Request
+
+from src.db import get_session
+from src.users.models import User, UserCreate, UserLogin, UserPublic
+from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordReset, RefreshTokenRequest, Token
+from src.auth.utils import (
+    create_access_token, get_token_by_user_id, hash_password, log_access_token, log_refresh_token, verify_google_token, verify_password,
+    create_password_reset_token, verify_password_reset_token, check_token_expiration
+)
+from src.users.utils import get_profile_picture_bucket_config, convert_s3_to_cloudfront_url, get_user_by_email
 from common.mail.mail_service import send_forgot_password_email
 from common.s3_utils import upload_file_to_s3
-from src.users.utils import get_profile_picture_bucket_config, convert_s3_to_cloudfront_url
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -226,21 +228,24 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
             expires_delta=access_token_expires,
             refresh=False
         )
-        
+        log_access_token(
+            token=access_token,
+            user_id=user.id,
+            session=session
+        )
+
         refresh_token_expires = timedelta(days=30)
         refresh_token = create_access_token(
             data={"sub": user.email},
             expires_delta=refresh_token_expires,
             refresh=True
         )
+        log_refresh_token(
+            token=refresh_token,
+            user_id=user.id,
+            session=session
+        )
 
-        if access_token:
-            new_token = Token(
-                user_id=user.id,
-                access_token=access_token
-                )
-            session.add(new_token)
-            session.commit()
 
         return {
             "access_token": access_token, 
@@ -576,7 +581,7 @@ def reset_password(
 
 @router.post("/verify-token", status_code=status.HTTP_200_OK)
 def verify_refresh_token(
-    token: str = Body(...),
+    token: RefreshTokenRequest,
     session: Session = Depends(get_session)
 ):
     """
@@ -593,25 +598,35 @@ def verify_refresh_token(
         HTTPException: If token is invalid or expired
     """
     try:
-        # Check if token is expired using the utility function
-        is_expired = check_token_expiration(token)
-        
-        if is_expired:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Refresh token expired"
-            )
-        
-        # Decode the token to get user information
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        refresh_token = token.refresh_token
+
+        payload = jwt.decode(
+            refresh_token,
+            key = SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
         email = payload.get("sub")
-        is_refresh = payload.get("refresh", False)
-        
+
         if not email:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid token payload"
             )
+        
+        user = get_user_by_email(email, session)
+
+        exists = get_token_by_user_id(
+            user_id=user.id,
+            session=session
+        )
+
+        if not exists:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token not found"
+            )
+
+        is_refresh = payload.get("refresh", False)
         
         if not is_refresh:
             raise HTTPException(
@@ -619,14 +634,22 @@ def verify_refresh_token(
                 detail="Token is not a refresh token"
             )
         
-        # Get user from database
-        user = session.exec(select(User).where(User.email == email)).first()
-        if not user:
+        print(f"exists.refresh_token: {exists.refresh_token}, refresh_token: {refresh_token}")
+
+        if exists.refresh_token != refresh_token:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User not found"
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Refresh token does not match"
             )
+
+        is_expired = check_token_expiration(refresh_token)
         
+        if is_expired:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Refresh token expired",
+            )
+
         # Generate new access token
         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
         new_access_token = create_access_token(
@@ -634,27 +657,15 @@ def verify_refresh_token(
             expires_delta=access_token_expires,
             refresh=False
         )
-        
-        # Generate new refresh token
-        refresh_token_expires = timedelta(days=7)  # Refresh tokens typically last longer
-        new_refresh_token = create_access_token(
-            data={"sub": user.email},
-            expires_delta=refresh_token_expires,
-            refresh=True
-        )
-        
-        # Store the new access token in database
-        new_token = Token(
+        log_access_token(
+            token=new_access_token,
             user_id=user.id,
-            access_token=new_access_token
+            session=session
         )
-        session.add(new_token)
-        session.commit()
         
         return {
             "valid": True,
             "access_token": new_access_token,
-            "refresh_token": new_refresh_token,
             "token_type": "bearer",
             "user": user.to_dict()
         }
@@ -670,7 +681,6 @@ def verify_refresh_token(
             detail="Invalid refresh token"
         )
     except HTTPException:
-        # Re-raise HTTPExceptions as they already have the correct format
         raise
     except Exception as e:
         raise HTTPException(

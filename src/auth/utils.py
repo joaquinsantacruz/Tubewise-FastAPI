@@ -1,22 +1,23 @@
 import logging
 import os
-import time
-import uuid
-import jwt
 from datetime import datetime, timedelta, timezone
+from typing import Annotated
+
+import jwt
 from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from google.auth.transport import requests
+from google.oauth2 import id_token
+from google_auth_oauthlib.flow import Flow
 from jwt.exceptions import InvalidTokenError
 from passlib.context import CryptContext
-from src.users.models import User
-from src.users.utils import get_user_by_username
-from typing import Annotated
-from google_auth_oauthlib.flow import Flow
-from google.oauth2 import id_token
-from google.auth.transport import requests
 from sqlmodel import Session
+
+from src.auth.models import Token
 from src.db import get_session
+from src.users.utils import get_user_by_username
+from sqlmodel import Session, select
 
 load_dotenv()
 
@@ -220,20 +221,78 @@ def create_google_auth_url(redirect_type: str = "login") -> str:
     
     return authorization_url
 
-def log_token(
+def log_access_token(
     token: str,
     user_id: int,
-    session: Session = Depends(get_session)
+    session: Session
 ):
-    from src.auth.models import Token
-    token = Token(
-        token=token,
-        user_id=user_id
-    )
-    session.add(token)
-    session.commit()
-    session.refresh(token)
-    return token
+    """
+    Logs the access token for a user session.
+
+    Args:
+        token: The access token to log
+        user_id: The ID of the user associated with the token
+        session: Database session
+
+    Returns:
+        Token: The logged token object
+    """
+    # Search for existing token by user_id
+    existing_token = session.exec(select(Token).where(Token.user_id == user_id)).first()
+    
+    if existing_token:
+        # Update existing access_token
+        existing_token.access_token = token
+        session.commit()
+        session.refresh(existing_token)
+        return existing_token
+    else:
+        # Create new token if it doesn't exist
+        new_token = Token(
+            access_token=token,
+            user_id=user_id
+        )
+        session.add(new_token)
+        session.commit()
+        session.refresh(new_token)
+        return new_token
+
+
+def log_refresh_token(
+    token: str,
+    user_id: int,
+    session: Session
+):
+    """
+    Logs the refresh token for a user session.
+    
+    Args:
+        token: The refresh token to log
+        user_id: The ID of the user associated with the token
+        session: Database session
+        
+    Returns:
+        Token: The logged token object
+    """
+    # Search for existing token by user_id
+    existing_token = session.exec(select(Token).where(Token.user_id == user_id)).first()
+    
+    if existing_token:
+        # Update existing refresh_token
+        existing_token.refresh_token = token
+        session.commit()
+        session.refresh(existing_token)
+        return existing_token
+    else:
+        # Create new token if it doesn't exist
+        new_token = Token(
+            refresh_token=token,
+            user_id=user_id
+        )
+        session.add(new_token)
+        session.commit()
+        session.refresh(new_token)
+        return new_token
 
 
 def verify_google_token(auth_code: str):
@@ -320,3 +379,39 @@ def verify_google_token(auth_code: str):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error exchanging or verifying token: {str(e)}",
         )
+
+def get_token_by_refresh_token(
+    refresh_token: str,
+    session: Session
+):
+    """
+    Retrieves a refresh token from the database.
+    
+    Args:
+        refresh_token: The refresh token to search for
+        session: Database session
+        
+    Returns:
+        Token: The token object if found, None otherwise
+    """
+    return session.exec(
+        select(Token).where(Token.refresh_token == refresh_token)
+    ).first()
+
+def get_token_by_user_id(
+    user_id: int,
+    session: Session
+):
+    """
+    Retrieves a refresh token by user ID.
+    
+    Args:
+        user_id: The ID of the user to search for
+        session: Database session
+        
+    Returns:
+        Token: The token object if found, None otherwise
+    """
+    return session.exec(
+        select(Token).where(Token.user_id == user_id)
+    ).first()
