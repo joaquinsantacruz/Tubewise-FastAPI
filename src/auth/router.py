@@ -620,7 +620,7 @@ def verify_refresh_token(
             session=session
         )
 
-        if not exists:
+        if not exists or exists.refresh_token is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Token not found"
