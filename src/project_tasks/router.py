@@ -89,11 +89,11 @@ def upload_task_attachment(
     s3_key = f"task_{task_id}/{uuid4()}.{file_ext}"
 
     try:
-        s3_client.upload_fileobj(file.file, os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME"), s3_key)
+        s3_client.upload_fileobj(file.file, os.getenv("S3_TASK_ATTACHMENTS_DEV_BUCKET_NAME"), s3_key)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to upload file to S3: {str(e)}")
 
-    s3_url = f"https://{os.getenv('S3_TASK_ATTACHMENTS_BUCKET_NAME')}.s3.amazonaws.com/{s3_key}"
+    s3_url = f"https://{os.getenv('S3_TASK_ATTACHMENTS_DEV_BUCKET_NAME')}.s3.amazonaws.com/{s3_key}"
 
     attachment = ProjectTaskAttachment(
         task_id=task_id,

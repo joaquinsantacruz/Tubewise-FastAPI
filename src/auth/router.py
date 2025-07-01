@@ -6,7 +6,7 @@ from src.users.models import User, UserCreate, UserLogin, UserPublic
 from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordReset, Token, SignupWithProfileRequest
 from src.auth.utils import (
     create_access_token, hash_password, verify_google_token, verify_password,
-    create_password_reset_token, verify_password_reset_token
+    create_password_reset_token, verify_password_reset_token, check_token_expiration
 )
 from datetime import timedelta, datetime, timezone
 import os
@@ -545,4 +545,32 @@ def reset_password(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error processing request"
+        )
+
+@router.get("/verify-token", status_code=status.HTTP_200_OK)
+def verify_token_expiration(
+    token: str = Body(...),
+    session: Session = Depends(get_session)
+):
+    """
+    Endpoint to verify if a JWT token is expired.
+    
+    Args:
+        token: The JWT token to verify
+        session: Database session
+        
+    Returns:
+        dict: Contains the expiration status of the token
+        
+    Raises:
+        HTTPException: If token is invalid
+    """
+    try:
+        is_expired = check_token_expiration(token)
+        return {"is_expired": is_expired}
+    
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, 
+            detail="Invalid token"
         )
