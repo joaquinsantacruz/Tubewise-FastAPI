@@ -267,6 +267,7 @@ jobs:
           ENV=${{ needs.set-env.outputs.env_name == 'production' && 'prod' || 'dev' }}
           PROFILE_PICTURE_BUCKET=${{ secrets.PROFILE_PICTURE_BUCKET }}
           PROFILE_PICTURE_CLOUDFRONT_DOMAIN=${{ secrets.PROFILE_PICTURE_CLOUDFRONT_DOMAIN }}
+          S3_TASK_ATTACHMENTS_BUCKET_NAME=${{ secrets.S3_TASK_ATTACHMENTS_BUCKET_NAME }}
           ENV_EOF
           # Copy env file to active
           scp -i key.pem env_vars ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/.env
