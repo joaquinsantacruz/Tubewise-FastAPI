@@ -2,7 +2,8 @@ from datetime import datetime, timezone
 from typing import List, Optional
 from sqlmodel import Field, SQLModel, Relationship
 from src.ideas.models import Idea
-
+    
+from pydantic import BaseModel
 
 class CategoryBase(SQLModel):
     """Base model for categories"""
@@ -35,6 +36,12 @@ class IdeaCategory(SQLModel, table=True):
     # Relationships
     idea: "Idea" = Relationship(back_populates="idea_categories")
     category: Category = Relationship(back_populates="idea_categories")
+    
+
+
+class CategoryCreateRequest(BaseModel):
+    workspace_id: int
+    category_name: str
 
 
 # Request/Response models
