@@ -14,7 +14,8 @@ from src.users.models import User
 from src.workspaceChannels.models import ChannelUser
 import logging
 
-logger = logging.getLogger("uvicorn")
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 load_dotenv()
 router = APIRouter()
 
