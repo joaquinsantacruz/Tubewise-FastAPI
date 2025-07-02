@@ -36,7 +36,7 @@ if enable_logging:
     test_logger.info("FastAPI application starting up")
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI): 
     yield
 
 app = FastAPI(
