@@ -12,10 +12,7 @@ from src.project_tasks.models import ProjectTask, ProjectTaskAttachment, Project
 from src.projects.models import Project
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser
-# import logging
 
-# logging.basicConfig(level=logging.INFO)
-# logger = logging.getLogger(__name__)
 from src.logging_config import get_logger
 logger = get_logger(__name__)
 

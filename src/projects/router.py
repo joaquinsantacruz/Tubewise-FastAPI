@@ -7,6 +7,7 @@ from src.project_tasks.models import ProjectTaskPublicWithUser
 from src.db import get_session
 from src.projects.models import ProjectUpdate, ProjectPublic
 from src.projects.utils import (
+    assign_deadline_to_tasks,
     get_project_with_validation,
     filter_projects,
     get_tasks_by_project_id,
@@ -56,6 +57,9 @@ def update_project(
     
     project_data = project_update.model_dump(exclude_unset=True)
     db_project.sqlmodel_update(project_data)
+
+    if "publish_date" in project_data:
+        assign_deadline_to_tasks(db_project.id, project_data["publish_date"], session)
 
     session.add(db_project)
     session.commit()

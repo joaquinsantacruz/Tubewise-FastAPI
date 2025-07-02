@@ -429,3 +429,26 @@ def get_project_actions(project_id: int, session: Session) -> str:
     
     # Default fallback for any other scenario
     return "No actions"
+
+def assign_deadline_to_tasks(
+    project_id: int,
+    publish_date: date,
+    session: Session
+) -> None:
+    """
+    Assign the publish date as the deadline for all tasks in a project.
+    
+    Args:
+        project_id: The ID of the project whose tasks will be updated
+        publish_date: The date to set as the deadline for all tasks
+        session: Database session
+    """
+    tasks = session.exec(
+        select(ProjectTask).where(ProjectTask.project_id == project_id)
+    ).all()
+    
+    for task in tasks:
+        task.deadline = publish_date
+        session.add(task)
+    
+    session.commit()
