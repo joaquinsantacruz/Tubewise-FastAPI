@@ -171,6 +171,7 @@ jobs:
           echo "AWS_REGION=${{ env.AWS_REGION }}" >> "$GITHUB_ENV"
           echo "ENABLE_LOGGING=true" >> "$GITHUB_ENV"
           echo "ENABLE_CLOUDWATCH_LOGGING=true" >> "$GITHUB_ENV"
+          echo "S3_TASK_ATTACHMENTS_BUCKET_NAME=${{ secrets.S3_TASK_ATTACHMENTS_BUCKET_NAME }}" >> "$GITHUB_ENV"
           echo "PROFILE_PICTURE_BUCKET=${{ secrets.PROFILE_PICTURE_BUCKET }}" >> "$GITHUB_ENV"
           echo "PROFILE_PICTURE_CLOUDFRONT_DOMAIN=${{ secrets.PROFILE_PICTURE_CLOUDFRONT_DOMAIN }}" >> "$GITHUB_ENV"
           if [[ "${{ needs.set-env.outputs.env_name }}" == "production" ]]; then
@@ -266,6 +267,7 @@ jobs:
           ENV=${{ needs.set-env.outputs.env_name == 'production' && 'prod' || 'dev' }}
           PROFILE_PICTURE_BUCKET=${{ secrets.PROFILE_PICTURE_BUCKET }}
           PROFILE_PICTURE_CLOUDFRONT_DOMAIN=${{ secrets.PROFILE_PICTURE_CLOUDFRONT_DOMAIN }}
+          S3_TASK_ATTACHMENTS_BUCKET_NAME=${{ secrets.S3_TASK_ATTACHMENTS_BUCKET_NAME }}
           ENV_EOF
           # Copy env file to active
           scp -i key.pem env_vars ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/.env

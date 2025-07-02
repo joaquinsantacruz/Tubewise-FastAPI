@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from src.project_tasks.utils import validate_user_is_channel_manager
 from src.db import get_session
 from src.auth.utils import get_current_user
-from src.project_tasks.models import ProjectTask, ProjectTaskAttachment, ProjectTaskAttachmentPublic, ProjectTaskPublic
+from src.project_tasks.models import ProjectTask, ProjectTaskAttachment, ProjectTaskAttachmentPublic, ProjectTaskPublic, TaskStatusEnum, TaskStatus
 from src.projects.models import Project
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser
@@ -44,8 +44,15 @@ def assign_collaborator_to_task(
     if not channel_member:
         raise HTTPException(status_code=403, detail="Assignee must be a member of the project channel")
     
+    in_progress_status = session.exec(
+        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.in_progress)
+    ).first()
+    if not in_progress_status:
+        raise HTTPException(status_code=500, detail="'in_progress' status not found")
+    
     task.assignee_id = assignee_id
     task.instruction = instruction if instruction else task.instruction
+    task.status_id = in_progress_status.id
     session.add(task)
     session.commit()
     session.refresh(task)

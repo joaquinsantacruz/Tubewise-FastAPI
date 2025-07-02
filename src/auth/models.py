@@ -10,6 +10,10 @@ class Token(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="users.id", index=True)
     access_token: str = Field(unique=True, index=True)
+    refresh_token: Optional[str] = Field(default=None, index=True)
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
 
 class PasswordResetRequest(BaseModel):
     email: EmailStr
