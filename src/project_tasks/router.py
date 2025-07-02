@@ -16,7 +16,7 @@ from src.workspaceChannels.models import ChannelUser
 
 # logging.basicConfig(level=logging.INFO)
 # logger = logging.getLogger(__name__)
-from logging_config import get_logger
+from src.logging_config import get_logger
 logger = get_logger(__name__)
 
 load_dotenv()
