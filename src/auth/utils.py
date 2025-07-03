@@ -45,7 +45,19 @@ def authenticate_user(username: str, password: str, session: Session = Depends(g
     return user
 
 
-def create_access_token(data: dict, expires_delta: timedelta = None, refresh: bool = False):   
+def create_jwt_token(data: dict, expires_delta: timedelta = None, refresh: bool = False) -> str:   
+    """
+    Creates a JWT token with the provided data and expiration time.
+
+    Args:
+        data: Dictionary containing user data to encode in the token
+        expires_delta: Optional timedelta for token expiration, defaults to 30 minutes
+        refresh: Boolean indicating if this is a refresh token
+
+    Returns:
+        str: Encoded JWT token
+    """
+    
     to_encode = data.copy()
 
     expire = datetime.now(timezone.utc) + expires_delta if expires_delta else timedelta(minutes=30)
@@ -220,80 +232,6 @@ def create_google_auth_url(redirect_type: str = "login") -> str:
     logger.info(f"Google authorization URL generated for type: {redirect_type}")
     
     return authorization_url
-
-def log_access_token(
-    token: str,
-    user_id: int,
-    session: Session
-):
-    """
-    Logs the access token for a user session.
-
-    Args:
-        token: The access token to log
-        user_id: The ID of the user associated with the token
-        session: Database session
-
-    Returns:
-        Token: The logged token object
-    """
-    # Search for existing token by user_id
-    existing_token = session.exec(select(Token).where(Token.user_id == user_id)).first()
-    
-    if existing_token:
-        # Update existing access_token
-        existing_token.access_token = token
-        session.commit()
-        session.refresh(existing_token)
-        return existing_token
-    else:
-        # Create new token if it doesn't exist
-        new_token = Token(
-            access_token=token,
-            user_id=user_id
-        )
-        session.add(new_token)
-        session.commit()
-        session.refresh(new_token)
-        return new_token
-
-
-def log_refresh_token(
-    token: str,
-    user_id: int,
-    session: Session
-):
-    """
-    Logs the refresh token for a user session.
-    
-    Args:
-        token: The refresh token to log
-        user_id: The ID of the user associated with the token
-        session: Database session
-        
-    Returns:
-        Token: The logged token object
-    """
-    # Search for existing token by user_id
-    existing_token = session.exec(select(Token).where(Token.user_id == user_id)).first()
-    
-    if existing_token:
-        # Update existing refresh_token
-        existing_token.refresh_token = token
-        session.commit()
-        session.refresh(existing_token)
-        return existing_token
-    else:
-        # Create new token if it doesn't exist
-        new_token = Token(
-            refresh_token=token,
-            user_id=user_id
-        )
-        session.add(new_token)
-        session.commit()
-        session.refresh(new_token)
-        return new_token
-
 
 def verify_google_token(auth_code: str):
     """
