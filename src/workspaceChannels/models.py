@@ -72,6 +72,13 @@ class WorkspaceChannelMinimal(BaseModel):
 
     model_config = {"from_attributes": True}
 
+
+class WorkspaceChannelWithUsers(WorkspaceChannelMinimal):
+    """Schema to present a workspace channel with its users"""
+    users: List[ChannelUserPublic] = []
+
+    model_config = {"from_attributes": True}
+
 class WorkspaceChannelCreate(WorkspaceChannelBase):
     """Schema for creating a workspace channel"""
     workspace_id: int

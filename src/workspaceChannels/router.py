@@ -1,7 +1,6 @@
 import json
 import os
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from fastapi.responses import RedirectResponse
 from sqlmodel import Session, select
 from typing import List
 from collections import defaultdict
@@ -10,7 +9,7 @@ from src.auth.utils import get_current_user
 from src.workspaces.models import Workspace, WorkspaceWithChannels
 from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, ChannelUser, YoutubeRedirectResponse
 from src.db import get_session
-from src.users.models import User, UserWithRole, UserWithRoles
+from src.users.models import User, UserWithRole, UserWithRole
 
 import googleapiclient.discovery
 from google_auth_oauthlib.flow import Flow
@@ -97,7 +96,7 @@ def get_workspace_channels_user_joined(
         "id": workspace.id,
         "name": workspace.name,
         "owner_id": workspace.owner_id,
-        "channels_user": workspaces_channels[workspace.id]
+        "channels": workspaces_channels[workspace.id]
     }
     for workspace in workspaces
     ]
@@ -378,7 +377,6 @@ def create_channel(
     return new_channel
 
 
-
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/userinfo.email",
@@ -431,7 +429,6 @@ def link_youtube_channel(
     )
 
     return YoutubeRedirectResponse(url=auth_url)
-
 
 
 @router.get("/link-youtube-channel/callback", response_model=WorkspaceChannelPublic, status_code=status.HTTP_201_CREATED)
