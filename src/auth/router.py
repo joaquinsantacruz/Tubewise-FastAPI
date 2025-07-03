@@ -14,7 +14,7 @@ from starlette.requests import Request
 
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
-from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordReset, RefreshTokenRequest, Token
+from src.auth.models import GoogleRedirectResponse, GoogleTokenRequest, LogInUserResponse, PasswordResetRequest, PasswordReset, RefreshTokenRequest, RefreshTokenResponse, Token
 from src.auth.utils import (
     create_jwt_token, hash_password, verify_google_token, verify_password,
     create_password_reset_token, verify_password_reset_token, check_token_expiration
@@ -120,7 +120,10 @@ async def register(
     return db_user
 
 @router.post("/register-simple", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
-def register_simple(user: UserCreate, session: Session = Depends(get_session)):
+def register_simple(
+    user: UserCreate,
+    session: Session = Depends(get_session)
+):
     """
     Simple endpoint to register a new user with email and password only.
     Creates a user account and stores hashed password securely.
@@ -150,7 +153,7 @@ def register_simple(user: UserCreate, session: Session = Depends(get_session)):
     session.refresh(db_user)
     return db_user
 
-@router.post("/login", response_model=dict)
+@router.post("/login", response_model=LogInUserResponse, status_code=status.HTTP_200_OK)
 def login(
     form_data: UserLogin, 
     session: Session = Depends(get_session)
@@ -194,12 +197,12 @@ def login(
             refresh=True
         )
 
-        return {
-            "access_token": access_token, 
-            "refresh_token": refresh_token,
-            "token_type": "bearer", 
-            "user": user.to_dict()
-        }
+        return LogInUserResponse(
+                access_token=access_token, 
+                refresh_token=refresh_token, 
+                token_type="bearer", 
+                user=UserPublic.model_validate(user)
+            )
     except HTTPException:
         raise
     except Exception as e:
@@ -210,8 +213,11 @@ def login(
         )
     
 
-@router.post("/logout", status_code=status.HTTP_200_OK)
-def logout(token: str, session: Session = Depends(get_session)):
+@router.post("/logout", response_model=dict, status_code=status.HTTP_200_OK)
+def logout(
+    token: str,
+    session: Session = Depends(get_session)
+):
     """
     Endpoint to log out a user by invalidating the JWT token.
     
@@ -258,8 +264,11 @@ oauth.register(
     client_kwargs={"scope": "openid profile email"},
 )
 
-@router.get("/google/redirect")
-async def google_redirect(request: Request, type: str = "login"):
+@router.get("/google/redirect", response_model=GoogleRedirectResponse, status_code=status.HTTP_200_OK)
+async def google_redirect(
+    request: Request,
+    type: str = "login"
+):
     """
     Endpoint to initiate Google OAuth 2.0 authentication flow.
     Redirects user to Google's consent page and sets up OAuth session.
@@ -300,8 +309,11 @@ async def google_redirect(request: Request, type: str = "login"):
     })
 
 
-@router.post("/callback/google")
-def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_session)):
+@router.post("/callback/google", response_model=LogInUserResponse, status_code=status.HTTP_200_OK)
+def login_with_google(
+    code: GoogleTokenRequest, 
+    session: Session = Depends(get_session)
+):
     """
     Endpoint to handle Google OAuth callback and authenticate users.
     Verifies Google token, creates new user if needed, or authenticates existing user.
@@ -357,12 +369,12 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
         )
 
         logger.info(f"access_token: {access_token}, \n user {user.to_dict()}")
-        return {
-            "access_token": access_token, 
-            "refresh_token": refresh_token,
-            "token_type": "bearer", 
-            "user": user.to_dict()
-        }
+        return LogInUserResponse(
+                access_token=access_token, 
+                refresh_token=refresh_token, 
+                token_type="bearer", 
+                user=UserPublic.model_validate(user)
+            )
 
     except HTTPException as e:
         logger.error(f"Google authentication error: {e.detail}")
@@ -375,13 +387,13 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
             detail="Error processing Google authentication: " + str(e)
         )
 
-from pydantic import BaseModel, EmailStr
 
-class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
-
-@router.post("/forgot-password", status_code=status.HTTP_200_OK)
-async def forgot_password( background_tasks: BackgroundTasks, request: PasswordResetRequest, session: Session = Depends(get_session)):
+@router.post("/forgot-password", response_model=dict, status_code=status.HTTP_200_OK)
+async def forgot_password(
+    background_tasks: BackgroundTasks,
+    request: PasswordResetRequest,
+    session: Session = Depends(get_session)
+):
     """
     Endpoint to handle password reset requests by sending email with secure token.
     
@@ -443,7 +455,7 @@ async def forgot_password( background_tasks: BackgroundTasks, request: PasswordR
             detail="Error processing request"
         )
 
-@router.post("/reset-password", status_code=status.HTTP_200_OK)
+@router.post("/reset-password", response_model=dict, status_code=status.HTTP_200_OK)
 def reset_password(
     token: str = Body(...),
     new_password: str = Body(...),
@@ -526,7 +538,7 @@ def reset_password(
             detail="Error processing request"
         )
 
-@router.post("/refresh-token", status_code=status.HTTP_200_OK)
+@router.post("/refresh-token", response_model=RefreshTokenResponse, status_code=status.HTTP_200_OK)
 def refresh_access_token(
     token: RefreshTokenRequest,
     session: Session = Depends(get_session)
@@ -585,11 +597,11 @@ def refresh_access_token(
             refresh=False
         )
 
-        return {
-            "access_token": new_access_token,
-            "token_type": "bearer",
-            "user": user.to_dict()
-        }
+        return RefreshTokenResponse(
+                access_token=new_access_token, 
+                token_type="bearer", 
+                user=UserPublic.model_validate(user)
+            )
 
     except jwt.ExpiredSignatureError:
         raise HTTPException(

@@ -41,6 +41,8 @@ class UserPublic(SQLModel):
     email: str
     profile_picture: str | None = None
 
+    model_config = {"from_attributes": True}
+
 
 class UserLogin(SQLModel):
     email: EmailStr
