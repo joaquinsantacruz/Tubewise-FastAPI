@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from typing import List, Optional
+from pydantic import BaseModel
 from sqlmodel import Field, SQLModel, Relationship
 from src.roles.models import Role
 
@@ -64,10 +65,12 @@ class ChannelUserPublic(SQLModel):
     joined_at: datetime
     
     
-class WorkspaceChannelMinimal(SQLModel):
+class WorkspaceChannelMinimal(BaseModel):
     id: int
     channel_name: str
     logo: Optional[str] = None
+
+    model_config = {"from_attributes": True}
 
 class WorkspaceChannelCreate(WorkspaceChannelBase):
     """Schema for creating a workspace channel"""
@@ -94,3 +97,6 @@ class WorkspaceChannelWithDetails(WorkspaceChannelPublic):
     workspace_name: str
     
     
+class YoutubeRedirectResponse(BaseModel):
+    """Response model for YouTube redirect"""
+    url: str

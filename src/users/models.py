@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import List
 from sqlmodel import Field, SQLModel, Relationship
-from pydantic import EmailStr
+from pydantic import BaseModel, EmailStr
 
 
 class UserBase(SQLModel):
@@ -35,13 +35,17 @@ class UserCreate(UserBase):
     password: str
 
 
-class UserPublic(SQLModel):
+class UserPublic(BaseModel):
     id: int
     name: str
     email: str
     profile_picture: str | None = None
 
     model_config = {"from_attributes": True}
+
+
+class UserWithRole(UserPublic):
+    role: str
 
 
 class UserLogin(SQLModel):
