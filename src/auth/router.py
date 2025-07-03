@@ -6,7 +6,7 @@ from datetime import timedelta, datetime, timezone
 import jwt
 from dotenv import load_dotenv
 from authlib.integrations.starlette_client import OAuth
-from fastapi import APIRouter, Depends, Header, HTTPException, status, Body, BackgroundTasks, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, status, Body, BackgroundTasks, UploadFile, File, Form
 from sqlmodel import Session, select
 from starlette.config import Config
 from starlette.responses import JSONResponse
