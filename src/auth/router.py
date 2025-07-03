@@ -120,39 +120,6 @@ async def register(
     logger.info(f"User registered successfully: {db_user.email}")
     return db_user
 
-@router.post("/register-simple", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
-def register_simple(
-    user: UserCreate,
-    session: Session = Depends(get_session)
-):
-    """
-    Simple endpoint to register a new user with email and password only.
-    Creates a user account and stores hashed password securely.
-    
-    Args:
-        user: The user registration data (name, email, password)
-        session: Database session
-        
-    Returns:
-        UserPublic: The created user data (without password)
-        
-    Raises:
-        HTTPException: 400 status code if email is already registered
-    """
-    existing = session.exec(select(User).where(User.email == user.email)).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="Email already registered")
-    
-    hashed_password = hash_password(user.password)
-    db_user = User(
-        name=user.name,
-        email=user.email,
-        hashed_password=hashed_password,
-    )
-    session.add(db_user)
-    session.commit()
-    session.refresh(db_user)
-    return db_user
 
 @router.post("/login", response_model=LogInUserResponse, status_code=status.HTTP_200_OK)
 def login(
