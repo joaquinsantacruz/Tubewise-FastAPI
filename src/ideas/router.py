@@ -65,7 +65,7 @@ def create_idea(
     return created_idea
 
 
-@router.get("/{idea_id}", response_model=IdeaPublic)
+@router.get("/{idea_id}", response_model=IdeaPublic, status_code=status.HTTP_200_OK)
 def get_idea(
     idea_id: int,
     current_user: User = Depends(get_current_user),
@@ -79,7 +79,7 @@ def get_idea(
     return idea
 
 
-@router.put("/{idea_id}", response_model=IdeaPublic)
+@router.put("/{idea_id}", response_model=IdeaPublic, status_code=status.HTTP_200_OK)
 def update_idea(
     idea_id: int,
     idea_update: IdeaUpdate,
@@ -96,7 +96,6 @@ def update_idea(
     exclude={"categories"}
     )
 
- 
     # Update idea with validation
     updated_idea = update_idea_with_validation(
         idea_id=idea_id,
@@ -104,8 +103,7 @@ def update_idea(
         user_id=current_user.id,
         session=session
     )
-    
-    
+
     if idea_update.categories:
         remove_all_categories_from_idea(idea_id, session)
 
@@ -120,12 +118,10 @@ def update_idea(
                 session=session
             )
 
-    
-    
     return updated_idea
 
 
-@router.put("/{idea_id}/convert-to-project", response_model=ProjectPublic)
+@router.put("/{idea_id}/convert-to-project", response_model=ProjectPublic, status_code=status.HTTP_200_OK)
 def convert_to_project(
     idea_id: int,
     current_user: User = Depends(get_current_user),
