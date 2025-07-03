@@ -7,6 +7,7 @@ import jwt
 from dotenv import load_dotenv
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, status, Body, BackgroundTasks, UploadFile, File, Form
+from pydantic import EmailStr
 from sqlmodel import Session, select
 from starlette.config import Config
 from starlette.responses import JSONResponse
@@ -37,7 +38,7 @@ ALGORITHM = os.getenv("ALGORITHM")
 @router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
 async def register(
     name: str = Form(...),
-    email: str = Form(...),
+    email: EmailStr = Form(...),
     password: str = Form(...),
     profile_picture: UploadFile = File(None),
     session: Session = Depends(get_session)
