@@ -48,7 +48,7 @@ def get_my_workspace_channels(
                 id=workspace.id,
                 name=workspace.name,
                 owner_id=workspace.owner_id,
-                channels_user=channels_data
+                channels=channels_data
             )
         )
 
