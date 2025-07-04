@@ -27,7 +27,7 @@ def get_my_workspace_channels(
     workspaces = session.exec(select(Workspace).where(Workspace.owner_id == current_user.id)).all()
 
     if not workspaces:
-        return {"workspaces": []}
+        return []
 
     result = []
     for workspace in workspaces:
