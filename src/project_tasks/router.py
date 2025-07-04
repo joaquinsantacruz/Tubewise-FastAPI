@@ -1,7 +1,7 @@
 import os
 import boto3
 from uuid import uuid4
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlmodel import Session, select
 from dotenv import load_dotenv
 
@@ -23,7 +23,7 @@ load_dotenv()
 router = APIRouter()
 
 
-@router.put("/{task_id}/assign-collaborator", status_code=200, response_model=ProjectTaskPublic)
+@router.put("/{task_id}/assign-collaborator", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
 def assign_collaborator_to_task(
     task_id: int,
     assignee_id: int,
@@ -73,7 +73,7 @@ s3_client = boto3.client(
 )
 
 
-@router.post("/{task_id}/attachments", status_code=201)
+@router.post("/{task_id}/attachments", response_model=ProjectTaskAttachmentPublic, status_code=status.HTTP_201_CREATED)
 def upload_task_attachment(
     task_id: int,
     file: UploadFile = File(...),
@@ -147,7 +147,7 @@ def upload_task_attachment(
         raise HTTPException(status_code=500, detail=f"Failed to save attachment: {str(e)}")
 
 
-@router.delete("/{task_id}/attachments/{attachment_id}", status_code=204)
+@router.delete("/{task_id}/attachments/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_task_attachment(
     task_id: int,
     attachment_id: int,
@@ -187,7 +187,7 @@ def delete_task_attachment(
     session.commit()
 
 
-@router.get("/{task_id}/attachments", response_model=list[ProjectTaskAttachmentPublic])
+@router.get("/{task_id}/attachments", response_model=list[ProjectTaskAttachmentPublic], status_code=status.HTTP_200_OK)
 def list_task_attachments(
     task_id: int,
     current_user: User = Depends(get_current_user),
