@@ -3,6 +3,7 @@ from fastapi import HTTPException, status
 from typing import Optional, List
 from datetime import date
 from src.project_tasks.models import ProjectTaskPublicWithUser, ProjectTask
+from src.project_templates.models import ProjectTemplate
 from src.project_tasks.utils import assign_tasks_to_project_from_template
 from src.categories.models import IdeaCategory
 from src.ideas.models import Idea
@@ -194,8 +195,18 @@ def filter_projects(
 
             status = session.get(ProjectStatus, project.status_id)
             project.status = status
+            
+            if project.template_id:
+                template = session.get(ProjectTemplate, project.template_id)
+                project.template = template
 
             result.append(project)
+
+            result.append(project)
+
+
+            result.append(project)
+            
     return result
 
 def mark_project_complete(project: Project, session: Session):
@@ -285,6 +296,7 @@ def project_to_details_response_with_actions(project: Project, session: Session)
     return ProjectDetailsWithActions(
         id=project.id,
         idea_id=project.idea_id,
+        template_id=project.template_id,
         channel_id=project.channel_id,
         created_by=project.created_by,
         status_id=project.status_id,
