@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
 from typing import List, Optional
+from pydantic import BaseModel
 from sqlmodel import Field, SQLModel, Relationship
 from src.categories.models import Category
+from src.workspaceChannels.models import WorkspaceChannelMinimal, WorkspaceChannelWithUsers
 
 
 class WorkspaceBase(SQLModel):
@@ -47,3 +49,23 @@ class WorkspacePublic(WorkspaceBase):
 class WorkspaceWithDetails(WorkspacePublic):
     """Extended workspace schema with owner details"""
     owner_name: str
+
+
+class WorkspaceWithChannels(BaseModel):
+    """Workspace schema with channels"""
+    id: int
+    name: str
+    owner_id: int
+    channels: List[WorkspaceChannelMinimal]
+
+    model_config = {"from_attributes": True}
+
+WorkspaceWithChannels.model_rebuild()
+
+class WorkspaceWithChannelsAndUsers(BaseModel):
+    id: int
+    name: str
+    owner_id: int
+    channels: List[WorkspaceChannelWithUsers]
+
+    model_config = {"from_attributes": True}

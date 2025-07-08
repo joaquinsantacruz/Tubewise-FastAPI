@@ -1,5 +1,4 @@
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
-from fastapi.security import OAuth2PasswordBearer
 from sqlmodel import Session, select
 from typing import List
 from src.db import get_session
@@ -7,16 +6,14 @@ from src.users.models import User, UserPublic, UserUpdate
 from src.users.utils import extract_s3_key_from_url, convert_s3_to_cloudfront_url, get_profile_picture_bucket_config
 from src.auth.utils import get_current_user
 from dotenv import load_dotenv
-import os
 import uuid
-from datetime import datetime
 from common.s3_utils import upload_file_to_s3, delete_file_from_s3
 
 load_dotenv()
 
 router = APIRouter()
 
-@router.get("/me", response_model=UserPublic)
+@router.get("/me", response_model=UserPublic, status_code=status.HTTP_200_OK)
 def get_current_user_profile(
     current_user: User = Depends(get_current_user),
 ):
@@ -25,7 +22,7 @@ def get_current_user_profile(
     return current_user
 
 
-@router.put("/me", response_model=UserPublic)
+@router.patch("/me", response_model=UserPublic, status_code=status.HTTP_200_OK)
 def update_user(
     user_update: UserUpdate,
     current_user: User = Depends(get_current_user),
@@ -42,7 +39,7 @@ def update_user(
     return current_user
 
 
-@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{user_id}", response_model=None, status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(
     user_id: int,
     current_user: User = Depends(get_current_user),
@@ -65,7 +62,7 @@ def delete_user(
     return None
 
 
-@router.get("/{user_id}", response_model=UserPublic)
+@router.get("/{user_id}", response_model=UserPublic, status_code=status.HTTP_200_OK)
 def get_user(
     user_id: int,
     session: Session = Depends(get_session)
@@ -76,11 +73,12 @@ def get_user(
         raise HTTPException(status_code=404, detail="User not found")
     return user
 
-from sqlmodel import select
-from sqlalchemy import or_
 
-@router.get("/name/{user_name}", response_model=List[UserPublic])
-def get_users_by_name(user_name: str, session: Session = Depends(get_session)):
+@router.get("/name/{user_name}", response_model=List[UserPublic], status_code=status.HTTP_200_OK)
+def get_users_by_name(
+    user_name: str,
+    session: Session = Depends(get_session)
+):
     users = session.exec(
         select(User).where(User.name.ilike(f"%{user_name}%"))
     ).all()
@@ -91,7 +89,7 @@ def get_users_by_name(user_name: str, session: Session = Depends(get_session)):
     return users
 
 
-@router.get("/", response_model=List[UserPublic])
+@router.get("/", response_model=List[UserPublic], status_code=status.HTTP_200_OK)
 def list_users(
     skip: int = 0, 
     limit: int = 100, 
@@ -100,6 +98,7 @@ def list_users(
     """List all users - For testing purposes"""
     users = session.exec(select(User).offset(skip).limit(limit)).all()
     return users
+
 
 @router.post("/me/profile-picture", response_model=UserPublic, status_code=status.HTTP_200_OK)
 async def upload_profile_picture(
@@ -188,6 +187,7 @@ async def upload_profile_picture(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to upload profile picture: {str(e)}"
         )
+
 
 @router.delete("/me/profile-picture", response_model=UserPublic, status_code=status.HTTP_200_OK)
 async def delete_profile_picture(

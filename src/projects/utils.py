@@ -6,7 +6,7 @@ from src.project_tasks.models import ProjectTaskPublicWithUser, ProjectTask
 from src.project_tasks.utils import assign_tasks_to_project_from_template
 from src.categories.models import IdeaCategory
 from src.ideas.models import Idea
-from src.projects.models import Project, ProjectStatus, ProjectStatusEnum
+from src.projects.models import Project, ProjectDetailsWithActions, ProjectStatus, ProjectStatusEnum, ProjectWithDetails
 from src.roles.models import Role, RoleEnum
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
@@ -246,7 +246,7 @@ def create_project_details_with_validation(
     
     return project_details
 
-def project_to_details_response(project: Project) -> dict:
+def project_to_details_response(project: Project) -> ProjectWithDetails:
     """
     Convert a Project model to ProjectWithDetails response format
     
@@ -257,21 +257,22 @@ def project_to_details_response(project: Project) -> dict:
     Returns:
         dict: Response data with all required fields including actions
     """
-    return {
-        "id": project.id,
-        "idea_id": project.idea_id,
-        "channel_id": project.channel_id,
-        "created_by": project.created_by,
-        "status_id": project.status_id,
-        "created_at": project.created_at,
-        "publish_date": project.publish_date,
-        "idea_title": project.idea.title if project.idea else "",
-        "channel_name": project.channel.channel_name if project.channel else "",
-        "creator_name": project.creator.name if project.creator else "",
-        "status_name": project.status.name.value if project.status else ""
-    }
+    return ProjectWithDetails(
+        id=project.id,
+        idea_id=project.idea_id,
+        channel_id=project.channel_id,
+        created_by=project.created_by,
+        status_id=project.status_id,
+        template_id=project.template_id,
+        created_at=project.created_at,
+        publish_date=project.publish_date,
+        idea_title=project.idea.title if project.idea else "",
+        channel_name=project.channel.channel_name if project.channel else "",
+        creator_name=project.creator.name if project.creator else "",
+        status_name=project.status.name.value if project.status else ""
+    )
 
-def project_to_details_response_with_actions(project: Project, session: Session) -> dict:
+def project_to_details_response_with_actions(project: Project, session: Session) -> ProjectDetailsWithActions:
     """
     Convert a Project model to ProjectWithDetails response format
     
@@ -282,21 +283,22 @@ def project_to_details_response_with_actions(project: Project, session: Session)
     Returns:
         dict: Response data with all required fields including actions
     """
-    return {
-        "id": project.id,
-        "idea_id": project.idea_id,
-        "channel_id": project.channel_id,
-        "created_by": project.created_by,
-        "status_id": project.status_id,
-        "created_at": project.created_at,
-        "publish_date": project.publish_date,
-        "idea_title": project.idea.title if project.idea else "",
-        "channel_name": project.channel.channel_name if project.channel else "",
-        "creator_name": project.creator.name if project.creator else "",
-        "status_name": project.status.name.value if project.status else "",
-        "completed_tasks": len([task for task in project.tasks if task.status_id == 6]),
-        "actions": get_project_actions(project.id, session)
-    }
+    return ProjectDetailsWithActions(
+        id=project.id,
+        idea_id=project.idea_id,
+        channel_id=project.channel_id,
+        created_by=project.created_by,
+        status_id=project.status_id,
+        template_id=project.template_id,
+        created_at=project.created_at,
+        publish_date=project.publish_date,
+        idea_title=project.idea.title if project.idea else "",
+        channel_name=project.channel.channel_name if project.channel else "",
+        creator_name=project.creator.name if project.creator else "",
+        status_name=project.status.name.value if project.status else "",
+        completed_tasks=len([task for task in project.tasks if task.status_id == 6]),
+        actions=get_project_actions(project.id, session)
+    )
 
 
 def create_project(

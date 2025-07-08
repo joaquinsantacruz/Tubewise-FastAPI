@@ -1,16 +1,15 @@
 import json
 import os
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from fastapi.responses import RedirectResponse
 from sqlmodel import Session, select
 from typing import List
 from collections import defaultdict
 from src.roles.models import Role
 from src.auth.utils import get_current_user
-from src.workspaces.models import Workspace
-from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, ChannelUser
+from src.workspaces.models import Workspace, WorkspaceWithChannels
+from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, ChannelUser, YoutubeRedirectResponse
 from src.db import get_session
-from src.users.models import User
+from src.users.models import User, UserWithRole, UserWithRole
 
 import googleapiclient.discovery
 from google_auth_oauthlib.flow import Flow
@@ -51,7 +50,7 @@ def get_channel(
     return channel
 
 
-@router.get("/all/user", status_code=status.HTTP_200_OK)
+@router.get("/all/user", response_model=List[WorkspaceWithChannels], status_code=status.HTTP_200_OK)
 def get_workspace_channels_user_joined(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
@@ -84,7 +83,7 @@ def get_workspace_channels_user_joined(
     for channel in channels:
         workspaces_channels[channel.workspace_id].append({
             "id": channel.id,
-            "name": channel.channel_name,
+            "channel_name": channel.channel_name,
             "logo": channel.logo
         })
         workspace_ids.add(channel.workspace_id)
@@ -92,18 +91,15 @@ def get_workspace_channels_user_joined(
     stmt = select(Workspace).where(Workspace.id.in_(workspace_ids))
     workspaces = session.exec(stmt).all()
 
-    result = {}
-    
     return [
     {
         "id": workspace.id,
         "name": workspace.name,
         "owner_id": workspace.owner_id,
-        "channels_user": workspaces_channels[workspace.id]
+        "channels": workspaces_channels[workspace.id]
     }
     for workspace in workspaces
     ]
-
 
 
 @router.patch("/{channel_id}", response_model=WorkspaceChannelPublic, status_code=status.HTTP_200_OK)
@@ -155,7 +151,7 @@ def update_channel(
     return db_channel
 
 
-@router.delete("/{channel_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{channel_id}", response_model=None, status_code=status.HTTP_204_NO_CONTENT)
 def delete_channel(
     channel_id: int,
     current_user: User = Depends(get_current_user),
@@ -210,9 +206,7 @@ def delete_channel(
     return None
 
 
-# Endpoints para la gestión de usuarios en canales
-
-@router.delete("/{channel_id}/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{channel_id}/users/{user_id}", response_model=None, status_code=status.HTTP_204_NO_CONTENT)
 def remove_user_from_channel(
     channel_id: int,
     user_id: int,
@@ -287,7 +281,7 @@ def remove_user_from_channel(
     return None
 
 
-@router.get("/{channel_id}/users", response_model=List[dict])
+@router.get("/{channel_id}/users", response_model=List[UserWithRole], status_code=status.HTTP_200_OK)
 def get_channel_users(
     channel_id: int,
     current_user: User = Depends(get_current_user),
@@ -324,13 +318,18 @@ def get_channel_users(
         Role, ChannelUser.role_id == Role.id
     ).where(ChannelUser.channel_id == channel_id)
     
-    result = []
-    for user, role_name in session.exec(query):
-        user_dict = user.to_dict()
-        user_dict["role"] = role_name
-        result.append(user_dict)
-    
-    return result
+    result = session.exec(query).all()
+
+    return [
+        UserWithRole(
+            id=user.id,
+            name=user.name,
+            email=user.email,
+            profile_picture=user.profile_picture,
+            role=role_name
+        )
+        for user, role_name in result
+    ]
 
 
 @router.post("/create", response_model=WorkspaceChannelPublic, status_code=status.HTTP_201_CREATED)
@@ -378,7 +377,6 @@ def create_channel(
     return new_channel
 
 
-
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/userinfo.email",
@@ -397,7 +395,7 @@ CLIENT_CONFIG = {
 }
 
 
-@router.get("/link-youtube-channel/redirect", status_code=status.HTTP_200_OK)
+@router.get("/link-youtube-channel/redirect", response_model=YoutubeRedirectResponse, status_code=status.HTTP_200_OK)
 def link_youtube_channel(
     workspace_id: int = Query(...),
     current_user: User = Depends(get_current_user),
@@ -426,11 +424,11 @@ def link_youtube_channel(
     auth_url, _ = flow.authorization_url(
         access_type='online',
         include_granted_scopes='true',
+        prompt='select_account', 
         state=state
     )
 
-    return {"url": auth_url}
-
+    return YoutubeRedirectResponse(url=auth_url)
 
 
 @router.get("/link-youtube-channel/callback", response_model=WorkspaceChannelPublic, status_code=status.HTTP_201_CREATED)

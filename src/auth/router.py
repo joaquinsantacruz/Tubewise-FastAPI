@@ -1,22 +1,28 @@
-import jwt
-from fastapi import APIRouter, Depends, Header, HTTPException, status, Body, BackgroundTasks
-from sqlmodel import Session, select
-from src.db import get_session
-from src.users.models import User, UserCreate, UserLogin, UserPublic
-from src.auth.models import GoogleTokenRequest, PasswordResetRequest, PasswordReset, Token
-from src.auth.utils import (
-    create_access_token, hash_password, verify_google_token, verify_password,
-    create_password_reset_token, verify_password_reset_token
-)
-from datetime import timedelta, datetime, timezone
 import os
+import uuid
 import logging
+from datetime import timedelta, datetime, timezone
+
+import jwt
 from dotenv import load_dotenv
 from authlib.integrations.starlette_client import OAuth
+from fastapi import APIRouter, Depends, HTTPException, status, Body, BackgroundTasks, UploadFile, File, Form
+from pydantic import EmailStr
+from sqlmodel import Session, select
 from starlette.config import Config
 from starlette.responses import JSONResponse
 from starlette.requests import Request
+
+from src.db import get_session
+from src.users.models import User, UserCreate, UserLogin, UserPublic
+from src.auth.models import GoogleRedirectResponse, GoogleTokenRequest, LogInUserResponse, PasswordResetRequest, PasswordReset, RefreshTokenRequest, RefreshTokenResponse, Token
+from src.auth.utils import (
+    create_jwt_token, hash_password, verify_google_token, verify_password,
+    create_password_reset_token, verify_password_reset_token, check_token_expiration
+)
+from src.users.utils import get_profile_picture_bucket_config, convert_s3_to_cloudfront_url, get_user_by_email
 from common.mail.mail_service import send_forgot_password_email
+from common.s3_utils import upload_file_to_s3
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -29,84 +35,97 @@ SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM")
 
 
-@router.get("/check-session", status_code=status.HTTP_200_OK)
-def check_session(
-    authorization: str = Header(..., alias="Authorization"),
+@router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
+async def register(
+    name: str = Form(...),
+    email: EmailStr = Form(...),
+    password: str = Form(...),
+    profile_picture: UploadFile = File(None),
     session: Session = Depends(get_session)
 ):
-    if not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authorization header")
-    
-    token = authorization.split(" ")[1]
-    
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        email = payload.get("sub")
-        exp = payload.get("exp")
-
-        
-        if exp and datetime.now(timezone.utc).timestamp() > exp:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired")
-
-        if not email:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload")
-        
-     
-        user_statement = select(User).where(User.email == email)
-        user = session.exec(user_statement).first()
-
-        if user:
-            user_data = {
-                "id": user.id,
-                "name": user.name,
-                "email": user.email,
-                "profile_picture": user.profile_picture,
-            }
-            return {
-                "access_token": token,
-                "user": user_data
-            }
-        
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired")
-    except jwt.InvalidTokenError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
-    
-    return False
-
-@router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
-def register(user: UserCreate, session: Session = Depends(get_session)):
     """
-    Endpoint to register a new user with email and password.
-    Creates a user account and stores hashed password securely.
+    Endpoint to register a new user with email, password, and optional profile picture.
+    Creates a user account, stores hashed password securely, and uploads profile picture if provided.
     
     Args:
-        user: The user registration data (name, email, password)
+        name: User's name
+        email: User's email address
+        password: User's password
+        profile_picture: Optional profile picture file
         session: Database session
         
-    Returns
+    Returns:
         UserPublic: The created user data (without password)
         
     Raises:
-        HTTPException: 400 status code if email is already registered
+        HTTPException: 400 status code if email is already registered or file validation fails
     """
-    existing = session.exec(select(User).where(User.email == user.email)).first()
+    # Check if email already exists
+    existing = session.exec(select(User).where(User.email == email)).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
-    
-    hashed_password = hash_password(user.password)
+
+    # Create user with hashed password (no profile picture yet)
+    hashed_password = hash_password(password)
     db_user = User(
-        name=user.name,
-        email=user.email,
+        name=name,
+        email=email,
         hashed_password=hashed_password,
+        profile_picture=None
     )
     session.add(db_user)
     session.commit()
     session.refresh(db_user)
+
+    # If profile picture is provided, upload it now using the user ID
+    if profile_picture:
+        allowed_types = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"]
+        if profile_picture.content_type not in allowed_types:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Only image files (JPEG, PNG, GIF, WebP) are allowed"
+            )
+        max_size = 5 * 1024 * 1024  # 5MB
+        file_content = await profile_picture.read()
+        if len(file_content) > max_size:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="File size must be less than 5MB"
+            )
+        try:
+            bucket_name, cloudfront_domain = get_profile_picture_bucket_config()
+            file_extension = profile_picture.filename.split('.')[-1] if '.' in profile_picture.filename else 'jpg'
+            env = os.getenv("ENV", "dev")
+            unique_filename = f"{env}/{db_user.id}/{uuid.uuid4()}.{file_extension}"
+            s3_url = upload_file_to_s3(
+                file_content=file_content,
+                bucket=bucket_name,
+                key=unique_filename,
+                content_type=profile_picture.content_type
+            )
+            if cloudfront_domain:
+                profile_picture_url = convert_s3_to_cloudfront_url(unique_filename, cloudfront_domain)
+            else:
+                profile_picture_url = s3_url
+            # Update user with the new profile picture URL
+            db_user.profile_picture = profile_picture_url
+            session.add(db_user)
+            session.commit()
+            session.refresh(db_user)
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to upload profile picture: {str(e)}"
+            )
+    logger.info(f"User registered successfully: {db_user.email}")
     return db_user
 
-@router.post("/login", response_model=dict)
-def login(form_data: UserLogin, session: Session = Depends(get_session)):
+
+@router.post("/login", response_model=LogInUserResponse, status_code=status.HTTP_200_OK)
+def login(
+    form_data: UserLogin, 
+    session: Session = Depends(get_session)
+):
     """
     Endpoint to authenticate users with email and password.
     Returns a JWT token if credentials are valid.
@@ -131,22 +150,27 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
             )
 
         logger.info(f"Successful login for user: {user.email}")
-        
+
         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
-        access_token = create_access_token(
+        access_token = create_jwt_token(
             data={"sub": user.email},
-            expires_delta=access_token_expires
+            expires_delta=access_token_expires,
+            refresh=False
         )
 
-        if access_token:
-            new_token = Token(
-                user_id=user.id,
-                access_token=access_token
-                )
-            session.add(new_token)
-            session.commit()
+        refresh_token_expires = timedelta(days=30)
+        refresh_token = create_jwt_token(
+            data={"sub": user.email},
+            expires_delta=refresh_token_expires,
+            refresh=True
+        )
 
-        return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
+        return LogInUserResponse(
+                access_token=access_token, 
+                refresh_token=refresh_token, 
+                token_type="bearer", 
+                user=UserPublic.model_validate(user)
+            )
     except HTTPException:
         raise
     except Exception as e:
@@ -157,8 +181,11 @@ def login(form_data: UserLogin, session: Session = Depends(get_session)):
         )
     
 
-@router.post("/logout", status_code=status.HTTP_200_OK)
-def logout(token: str, session: Session = Depends(get_session)):
+@router.post("/logout", response_model=dict, status_code=status.HTTP_200_OK)
+def logout(
+    token: str,
+    session: Session = Depends(get_session)
+):
     """
     Endpoint to log out a user by invalidating the JWT token.
     
@@ -200,13 +227,16 @@ oauth.register(
     access_token_params=None,
     refresh_token_url=None,
     authorize_state=config("SECRET_KEY"),
-    redirect_uri=config("FRONTEND_URL"), # A chequear, tiene que ser como en google console
+    redirect_uri=config("FRONTEND_URL"),
     jwks_uri="https://www.googleapis.com/oauth2/v3/certs",
     client_kwargs={"scope": "openid profile email"},
 )
 
-@router.get("/google/redirect")
-async def google_redirect(request: Request, type: str = "login"):
+@router.get("/google/redirect", response_model=GoogleRedirectResponse, status_code=status.HTTP_200_OK)
+async def google_redirect(
+    request: Request,
+    type: str = "login"
+):
     """
     Endpoint to initiate Google OAuth 2.0 authentication flow.
     Redirects user to Google's consent page and sets up OAuth session.
@@ -247,8 +277,11 @@ async def google_redirect(request: Request, type: str = "login"):
     })
 
 
-@router.post("/callback/google")
-def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_session)):
+@router.post("/callback/google", response_model=LogInUserResponse, status_code=status.HTTP_200_OK)
+def login_with_google(
+    code: GoogleTokenRequest, 
+    session: Session = Depends(get_session)
+):
     """
     Endpoint to handle Google OAuth callback and authenticate users.
     Verifies Google token, creates new user if needed, or authenticates existing user.
@@ -289,13 +322,27 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
             logger.info(f"User authenticated with Google: {email}")
 
         access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
-        access_token = create_access_token(
+        access_token = create_jwt_token(
             data={"sub": email},
-            expires_delta=access_token_expires
+            expires_delta=access_token_expires,
+            refresh=False
+        )
+        
+        # Generate refresh token
+        refresh_token_expires = timedelta(days=7)  # Refresh tokens last longer
+        refresh_token = create_jwt_token(
+            data={"sub": email},
+            expires_delta=refresh_token_expires,
+            refresh=True
         )
 
         logger.info(f"access_token: {access_token}, \n user {user.to_dict()}")
-        return {"access_token": access_token, "token_type": "bearer", "user": user.to_dict()}
+        return LogInUserResponse(
+                access_token=access_token, 
+                refresh_token=refresh_token, 
+                token_type="bearer", 
+                user=UserPublic.model_validate(user)
+            )
 
     except HTTPException as e:
         logger.error(f"Google authentication error: {e.detail}")
@@ -308,13 +355,13 @@ def login_with_google(code: GoogleTokenRequest, session: Session = Depends(get_s
             detail="Error processing Google authentication: " + str(e)
         )
 
-from pydantic import BaseModel, EmailStr
 
-class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
-
-@router.post("/forgot-password", status_code=status.HTTP_200_OK)
-async def forgot_password( background_tasks: BackgroundTasks, request: PasswordResetRequest, session: Session = Depends(get_session)):
+@router.post("/forgot-password", response_model=dict, status_code=status.HTTP_200_OK)
+async def forgot_password(
+    background_tasks: BackgroundTasks,
+    request: PasswordResetRequest,
+    session: Session = Depends(get_session)
+):
     """
     Endpoint to handle password reset requests by sending email with secure token.
     
@@ -360,10 +407,10 @@ async def forgot_password( background_tasks: BackgroundTasks, request: PasswordR
         # Send email with reset link
         
         await send_forgot_password_email(
-        email=user.email,
-        token=token,
-        background_tasks=background_tasks
-    )
+            email=user.email,
+            token=token,
+            background_tasks=background_tasks
+        )
         
         logger.info(f"Password reset requested for: {request.email}")
         return {"message": "If your email is registered, you will receive a password reset link"}
@@ -376,7 +423,7 @@ async def forgot_password( background_tasks: BackgroundTasks, request: PasswordR
             detail="Error processing request"
         )
 
-@router.post("/reset-password", status_code=status.HTTP_200_OK)
+@router.post("/reset-password", response_model=dict, status_code=status.HTTP_200_OK)
 def reset_password(
     token: str = Body(...),
     new_password: str = Body(...),
@@ -457,4 +504,87 @@ def reset_password(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error processing request"
+        )
+
+@router.post("/refresh-token", response_model=RefreshTokenResponse, status_code=status.HTTP_200_OK)
+def refresh_access_token(
+    token: RefreshTokenRequest,
+    session: Session = Depends(get_session)
+):
+    """
+    Endpoint to verify if a refresh token is valid and return new tokens if valid.
+    
+    Args:
+        token: The refresh token to verify
+        session: Database session
+        
+    Returns:
+        dict: Contains new access token and refresh token if valid, or error status
+        
+    Raises:
+        HTTPException: If token is invalid or expired
+    """
+    try:
+        refresh_token = token.refresh_token
+
+        payload = jwt.decode(
+            refresh_token,
+            key = SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+        email = payload.get("sub")
+
+        if not email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid token payload"
+            )
+
+        is_refresh = payload.get("refresh", False)
+
+        if not is_refresh:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Token is not a refresh token"
+            )
+
+        is_expired = check_token_expiration(refresh_token)
+        
+        if is_expired:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Refresh token expired",
+            )
+
+        user = get_user_by_email(email, session)
+
+        access_token_expires = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
+        new_access_token = create_jwt_token(
+            data={"sub": user.email},
+            expires_delta=access_token_expires,
+            refresh=False
+        )
+
+        return RefreshTokenResponse(
+                access_token=new_access_token, 
+                token_type="bearer", 
+                user=UserPublic.model_validate(user)
+            )
+
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token expired"
+        )
+    except jwt.InvalidTokenError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid refresh token"
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, 
+            detail="Invalid refresh token"
         )

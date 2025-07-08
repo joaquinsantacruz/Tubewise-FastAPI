@@ -3,9 +3,9 @@ from typing import List, Optional
 from sqlmodel import Session
 from datetime import date
 from pydantic import BaseModel
-from src.project_tasks.models import ProjectTaskPublicWithUser
+from src.project_tasks.models import ProjectTaskPublicWithUser, TaskWithDetails
 from src.db import get_session
-from src.projects.models import ProjectUpdate, ProjectPublic
+from src.projects.models import ProjectDetailsWithActions, ProjectUpdate, ProjectPublic, ProjectWithDetails
 from src.projects.utils import (
     get_project_with_validation,
     filter_projects,
@@ -21,9 +21,7 @@ from src.ideas.models import Idea
 router = APIRouter()
 
 
-
-
-@router.get("/", status_code=status.HTTP_200_OK)
+@router.get("/", response_model=List[ProjectDetailsWithActions], status_code=status.HTTP_200_OK)
 def list_projects(
     phase: Optional[str] = None,
     owner_id: Optional[int] = None,
@@ -36,7 +34,8 @@ def list_projects(
     projects = filter_projects(session, current_user.id, phase, owner_id, channel_id, category_id, publish_date)
     return [project_to_details_response_with_actions(project, session) for project in projects]
 
-@router.get("/{project_details_id}", status_code=status.HTTP_200_OK)
+
+@router.get("/{project_details_id}", response_model=ProjectWithDetails, status_code=status.HTTP_200_OK)
 def get_project(
     project_details_id: int, 
     current_user: User = Depends(get_current_user), 
@@ -45,7 +44,8 @@ def get_project(
     project = get_project_with_validation(project_details_id, current_user.id, session)
     return project_to_details_response(project)
 
-@router.patch("/{project_details_id}", status_code=status.HTTP_200_OK, response_model=ProjectPublic)
+
+@router.patch("/{project_details_id}", response_model=ProjectPublic, status_code=status.HTTP_200_OK)
 def update_project(
     project_details_id: int, 
     project_update: ProjectUpdate, 
@@ -62,7 +62,8 @@ def update_project(
     session.refresh(db_project)
     return db_project
 
-@router.delete("/{project_details_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+
+@router.delete("/{project_details_id}", response_model=None, status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(
     project_details_id: int, 
     current_user: User = Depends(get_current_user), 
@@ -76,7 +77,8 @@ def delete_project(
     session.commit()
     return None
 
-@router.patch("/{project_details_id}/complete", status_code=status.HTTP_200_OK, response_model=ProjectPublic)
+
+@router.patch("/{project_details_id}/complete", response_model=ProjectPublic, status_code=status.HTTP_200_OK)
 def complete_project(
     project_details_id: int, 
     current_user: User = Depends(get_current_user), 
@@ -88,11 +90,7 @@ def complete_project(
     return project
 
 
-
-class TaskWithDetails(BaseModel):
-    tasks: List[ProjectTaskPublicWithUser]
-
-@router.get("/{project_id}/tasks", response_model=TaskWithDetails)
+@router.get("/{project_id}/tasks", response_model=TaskWithDetails, status_code=status.HTTP_200_OK)
 def get_tasks_by_project(
     project_id: int,
     session: Session = Depends(get_session),

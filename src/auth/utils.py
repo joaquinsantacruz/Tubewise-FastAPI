@@ -1,20 +1,23 @@
 import logging
 import os
-import jwt
 from datetime import datetime, timedelta, timezone
+from typing import Annotated
+
+import jwt
 from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from google.auth.transport import requests
+from google.oauth2 import id_token
+from google_auth_oauthlib.flow import Flow
 from jwt.exceptions import InvalidTokenError
 from passlib.context import CryptContext
-from src.users.models import User
-from src.users.utils import get_user_by_username
-from typing import Annotated
-from google_auth_oauthlib.flow import Flow
-from google.oauth2 import id_token
-from google.auth.transport import requests
 from sqlmodel import Session
+
+from src.auth.models import Token
 from src.db import get_session
+from src.users.utils import get_user_by_username
+from sqlmodel import Session, select
 
 load_dotenv()
 
@@ -42,15 +45,55 @@ def authenticate_user(username: str, password: str, session: Session = Depends(g
     return user
 
 
-def create_access_token(data: dict, expires_delta: timedelta | None = None):
+def create_jwt_token(data: dict, expires_delta: timedelta = None, refresh: bool = False) -> str:   
+    """
+    Creates a JWT token with the provided data and expiration time.
+
+    Args:
+        data: Dictionary containing user data to encode in the token
+        expires_delta: Optional timedelta for token expiration, defaults to 30 minutes
+        refresh: Boolean indicating if this is a refresh token
+
+    Returns:
+        str: Encoded JWT token
+    """
+    
     to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
-    else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=15)
+
+    expire = datetime.now(timezone.utc) + expires_delta if expires_delta else timedelta(minutes=30)
     to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, os.getenv("SECRET_KEY"), algorithm=os.getenv("ALGORITHM"))
+    to_encode.update({"refresh": refresh})
+
+    encoded_jwt = jwt.encode(
+        payload=to_encode,
+        key=os.getenv("SECRET_KEY"),
+        algorithm=os.getenv("ALGORITHM")
+    )
+
     return encoded_jwt
+
+
+def check_token_expiration(token: str):
+    """
+    Checks if the provided JWT token is expired.
+    
+    Args:
+        token: The JWT token to check
+        
+    Returns:
+        bool: True if the token is expired, False otherwise
+    """
+    try:
+        payload = jwt.decode(
+            token, os.getenv("SECRET_KEY"),
+            algorithms=[os.getenv("ALGORITHM")]
+        )
+        exp = payload.get("exp")
+        if exp is None:
+            return True
+        return datetime.fromtimestamp(exp, timezone.utc) < datetime.now(timezone.utc)
+    except InvalidTokenError:
+        return True
 
 
 async def get_current_user(
@@ -68,7 +111,7 @@ async def get_current_user(
         if username is None:
             raise credentials_exception
     except Exception as e:
-        print("JWT decode failed:", str(e))  # 👈 Agregá este print
+        print("JWT decode failed:", str(e))
         raise credentials_exception
     user = get_user_by_username(username=username, session=session)
     if user is None:
@@ -134,74 +177,6 @@ def verify_password_reset_token(token: str):
         )
 
 
-def send_password_reset_email(email: str, token: str):
-    """
-    Sends a password reset email with a link containing the reset token.
-    
-    Args:
-        email: The recipient email address
-        token: The password reset token
-        
-    Returns:
-        bool: True if email sent successfully
-    """
-    # TODO: Replace with your actual email sending implementation
-    # This could use SMTP directly or an email service API
-    
-    # For now, we'll just log it for development purposes
-    reset_url = f"{os.getenv('FRONTEND_URL', 'http://localhost:5173')}/reset-password?token={token}"
-    
-    logger.info(f"Password reset email would be sent to: {email}")
-    logger.info(f"Reset URL: {reset_url}")
-    
-    # In a real implementation, you would send an actual email here
-    # Example using smtplib:
-    # 
-    # import smtplib
-    # from email.mime.text import MIMEText
-    # from email.mime.multipart import MIMEMultipart
-    # 
-    # smtp_server = os.getenv("SMTP_SERVER")
-    # smtp_port = int(os.getenv("SMTP_PORT", 587))
-    # smtp_username = os.getenv("SMTP_USERNAME")
-    # smtp_password = os.getenv("SMTP_PASSWORD")
-    # sender_email = os.getenv("SENDER_EMAIL")
-    # 
-    # message = MIMEMultipart("alternative")
-    # message["Subject"] = "Password Reset Request"
-    # message["From"] = sender_email
-    # message["To"] = email
-    # 
-    # text = f"""
-    # Hello,
-    # 
-    # You have requested to reset your password. Please click the link below to reset your password:
-    # 
-    # {reset_url}
-    # 
-    # If you did not request a password reset, please ignore this email.
-    # 
-    # Best regards,
-    # Tubewise Team
-    # """
-    # 
-    # message.attach(MIMEText(text, "plain"))
-    # 
-    # try:
-    #     server = smtplib.SMTP(smtp_server, smtp_port)
-    #     server.starttls()
-    #     server.login(smtp_username, smtp_password)
-    #     server.sendmail(sender_email, email, message.as_string())
-    #     server.quit()
-    #     return True
-    # except Exception as e:
-    #     logger.error(f"Failed to send email: {str(e)}")
-    #     return False
-    
-    # For now, just return True since we're only logging
-    return True
-
-
 def create_google_auth_url(redirect_type: str = "login") -> str:
     """
     Generates a URL for authentication with Google OAuth2.
@@ -257,22 +232,6 @@ def create_google_auth_url(redirect_type: str = "login") -> str:
     logger.info(f"Google authorization URL generated for type: {redirect_type}")
     
     return authorization_url
-
-def log_token(
-    token: str,
-    user_id: int,
-    session: Session = Depends(get_session)
-):
-    from src.auth.models import Token
-    token = Token(
-        token=token,
-        user_id=user_id
-    )
-    session.add(token)
-    session.commit()
-    session.refresh(token)
-    return token
-
 
 def verify_google_token(auth_code: str):
     """
@@ -359,49 +318,38 @@ def verify_google_token(auth_code: str):
             detail=f"Error exchanging or verifying token: {str(e)}",
         )
 
+def get_token_by_refresh_token(
+    refresh_token: str,
+    session: Session
+):
+    """
+    Retrieves a refresh token from the database.
+    
+    Args:
+        refresh_token: The refresh token to search for
+        session: Database session
+        
+    Returns:
+        Token: The token object if found, None otherwise
+    """
+    return session.exec(
+        select(Token).where(Token.refresh_token == refresh_token)
+    ).first()
 
-# def verify_google_token(token: str):
-#     """
-#     Verifies a Google ID token and extracts user information
-
-#     Args:
-#         token: The ID token provided by Google
-
-#     Returns:
-#         dict: The verified user information from Google
-
-#     Raises:
-#         HTTPException: If there is an error verifying the token
-#     """
-#     try:
-#         # Google client ID from environment variables
-#         google_client_id = os.getenv("GOOGLE_CLIENT_ID")
-#         if not google_client_id:
-#             logger.error("GOOGLE_CLIENT_ID is not set in environment variables")
-#             raise HTTPException(
-#                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-#                 detail="Google authentication is not properly configured",
-#             )
-
-#         # Verify the token with Google's API
-#         idinfo = id_token.verify_oauth2_token(token, requests.Request(), google_client_id)
-
-#         # Verify the issuer
-#         if idinfo['iss'] not in ['accounts.google.com', 'https://accounts.google.com']:
-#             logger.warning(f"Invalid issuer: {idinfo['iss']}")
-#             raise ValueError('Wrong issuer.')
-
-#         # Return the verified user information
-#         return {
-#             'email': idinfo['email'],
-#             'name': idinfo.get('name', ''),
-#             'picture': idinfo.get('picture', None)
-#         }
-
-#     except ValueError as e:
-#         # Error verifying the token
-#         logger.error(f"Error verifying Google token: {str(e)}")
-#         raise HTTPException(
-#             status_code=status.HTTP_401_UNAUTHORIZED,
-#             detail="Invalid Google token: " + str(e),
-#         )
+def get_token_by_user_id(
+    user_id: int,
+    session: Session
+):
+    """
+    Retrieves a refresh token by user ID.
+    
+    Args:
+        user_id: The ID of the user to search for
+        session: Database session
+        
+    Returns:
+        Token: The token object if found, None otherwise
+    """
+    return session.exec(
+        select(Token).where(Token.user_id == user_id)
+    ).first()
