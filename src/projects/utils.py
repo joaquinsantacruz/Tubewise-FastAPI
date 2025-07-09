@@ -201,11 +201,6 @@ def filter_projects(
                 project.template = template
 
             result.append(project)
-
-            result.append(project)
-
-
-            result.append(project)
             
     return result
 
