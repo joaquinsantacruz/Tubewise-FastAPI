@@ -19,6 +19,7 @@ from src.project_templates.utils import (
     validate_channel_exists,
     create_project_template_with_tasks,
     update_project_template_with_tasks,
+    delete_project_template_with_tasks,
     get_accessible_project_templates
 )
 from src.users.models import User
@@ -241,5 +242,23 @@ def update_project_template(
         created_at=updated_template.created_at,
         tasks=tasks_public
     )
+
+
+@router.delete("/{project_template_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project_template(
+    project_template_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """Delete a project template and all its associated tasks (channel managers only)"""
+    
+    # Delete template with all validations
+    delete_project_template_with_tasks(
+        template_id=project_template_id,
+        user_id=current_user.id,
+        session=session
+    )
+    
+    # Return 204 No Content (successful deletion)
 
 

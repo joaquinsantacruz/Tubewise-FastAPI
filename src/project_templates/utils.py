@@ -1,8 +1,10 @@
 from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from src.project_templates.models import TemplateTask, ProjectTemplate
+from src.projects.models import Project
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.roles.models import Role, RoleEnum
+
 
 def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
     """
@@ -230,3 +232,62 @@ def update_project_template_with_tasks(
     session.refresh(template)
     
     return template
+
+
+def delete_project_template_with_tasks(
+    template_id: int,
+    user_id: int,
+    session: Session
+) -> None:
+    """
+    Delete a project template and all its associated tasks.
+    
+    Args:
+        template_id: ID of the template to delete
+        user_id: ID of the user deleting the template
+        session: Database session
+        
+    Raises:
+        HTTPException: If template not found, user lacks permissions, or template is global
+    """
+    # Prevent deletion of global template
+    if template_id == 1:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Global project template cannot be deleted"
+        )
+    
+    # Get the template
+    template = session.get(ProjectTemplate, template_id)
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project template not found"
+        )
+    
+    # Validate permissions
+    if template.channel_id:
+        validate_user_is_channel_manager(user_id, template.channel_id, session)
+    
+    # Check if template is being used by any projects
+    projects_using_template = session.exec(
+        select(Project).where(Project.template_id == template_id)
+    ).all()
+    
+    if projects_using_template:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot delete template. It is being used by {len(projects_using_template)} project(s)"
+        )
+    
+    # Delete all associated template tasks first (due to foreign key constraints)
+    template_tasks = session.exec(
+        select(TemplateTask).where(TemplateTask.template_id == template_id)
+    ).all()
+    
+    for task in template_tasks:
+        session.delete(task)
+    
+    # Delete the template
+    session.delete(template)
+    session.commit()
