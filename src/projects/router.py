@@ -1,15 +1,15 @@
 from fastapi import APIRouter, Depends, status
 from typing import List, Optional
-from sqlmodel import Session
+from sqlmodel import Session, select
 from datetime import date
-from pydantic import BaseModel
-from src.project_tasks.models import ProjectTaskPublicWithUser, TaskWithDetails
+from src.project_tasks.models import TaskWithDetails, ProjectTask
 from src.db import get_session
-from src.projects.models import ProjectDetailsWithActions, ProjectUpdate, ProjectPublic, ProjectWithDetails
+from src.projects.models import ProjectDetailsWithActions, ProjectUpdate, ProjectPublic, ProjectWithDetails, Project
 from src.projects.utils import (
     get_project_with_validation,
     filter_projects,
     get_tasks_by_project_id,
+    get_tasks_by_project_id_for_collaborators,
     mark_project_complete,
     project_to_details_response,
     project_to_details_response_with_actions
@@ -33,6 +33,48 @@ def list_projects(
 ):
     projects = filter_projects(session, current_user.id, phase, owner_id, channel_id, category_id, publish_date)
     return [project_to_details_response_with_actions(project, session) for project in projects]
+
+
+@router.get("/collaborators", response_model=dict, status_code=status.HTTP_200_OK)
+def get_projects_with_tasks_and_users(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Get all projects where the current user is assigned as a collaborator in any task.
+    """
+    project_ids_query = select(ProjectTask.project_id).where(
+        ProjectTask.assignee_id == current_user.id
+    ).distinct()
+    
+    project_ids = session.exec(project_ids_query).all()
+    
+    if not project_ids:
+        return {"projects": []}
+    
+    projects_query = select(Project).where(Project.id.in_(project_ids))
+    projects = session.exec(projects_query).all()
+    
+    project_details = []
+    
+    for project in projects:
+        tasks = get_tasks_by_project_id_for_collaborators(project.id, session, current_user.id)
+        
+        project_dict = {
+            "id": project.id,
+            "idea_id": project.idea_id,
+            "channel_id": project.channel_id,
+            "created_by": project.created_by,
+            "status_id": project.status_id,
+            "template_id": project.template_id,
+            "created_at": project.created_at,
+            "publish_date": project.publish_date,
+            "tasks": tasks
+        }
+
+        project_details.append(project_dict)
+
+    return {"projects": project_details}
 
 
 @router.get("/{project_details_id}", response_model=ProjectWithDetails, status_code=status.HTTP_200_OK)

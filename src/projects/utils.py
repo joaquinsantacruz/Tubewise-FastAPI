@@ -382,6 +382,35 @@ def get_tasks_by_project_id(
     }
 
 
+def get_tasks_by_project_id_for_collaborators(
+    project_id: int,
+    session: Session,
+    current_user_id: int
+) -> dict:
+    """
+    Get tasks for a project with user details for collaborators.
+    
+    Args:
+        project_id: The ID of the project to get tasks for
+        session: Database session
+        current_user_id: The ID of the current user
+        
+    Returns:
+        List[ProjectTaskPublicWithUser]: List of tasks with user details
+    """
+    project = session.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    tasks = session.exec(
+        select(ProjectTask).where(
+            ProjectTask.project_id == project_id,
+            ProjectTask.assignee_id == current_user_id
+        )
+    ).all()
+
+    return tasks
+
 
 def get_project_actions(project_id: int, session: Session) -> str:
     """
