@@ -156,3 +156,77 @@ def get_accessible_project_templates(user_id: int, session: Session) -> list[Pro
     )
     
     return session.exec(template_statement).all()
+
+
+def update_project_template_with_tasks(
+    template_id: int,
+    template_data: dict,
+    user_id: int,
+    session: Session
+) -> ProjectTemplate:
+    """
+    Update a project template and its associated tasks.
+    
+    Args:
+        template_id: ID of the template to update
+        template_data: Dictionary containing template update information
+        user_id: ID of the user updating the template
+        session: Database session
+        
+    Returns:
+        ProjectTemplate: The updated template
+        
+    Raises:
+        HTTPException: If template not found or user lacks permissions
+    """
+    if template_id == 1:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Global project template cannot be modified"
+        )
+    
+    # Get the template
+    template = session.get(ProjectTemplate, template_id)
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project template not found"
+        )
+    
+    # Validate permissions
+    if template.channel_id:
+        validate_user_is_channel_manager(user_id, template.channel_id, session)
+    
+    # Update template name if provided
+    if template_data.get("name"):
+        template.name = template_data["name"]
+    
+    # Update tasks if provided
+    if template_data.get("tasks"):
+        tasks_to_update = template_data["tasks"]
+        
+        for task_data in tasks_to_update:
+            if task_data.get("delete", False):
+                # Delete existing task
+                if task_data.get("id"):
+                    existing_task = session.get(TemplateTask, task_data["id"])
+                    if existing_task and existing_task.template_id == template_id:
+                        session.delete(existing_task)
+            elif task_data.get("id"):
+                # Update existing task
+                existing_task = session.get(TemplateTask, task_data["id"])
+                if existing_task and existing_task.template_id == template_id:
+                    existing_task.name = task_data["name"]
+            else:
+                # Create new task (no ID provided)
+                new_task = TemplateTask(
+                    name=task_data["name"],
+                    template_id=template_id
+                )
+                session.add(new_task)
+    
+    session.add(template)
+    session.commit()
+    session.refresh(template)
+    
+    return template

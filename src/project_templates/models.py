@@ -61,6 +61,19 @@ class ProjectTemplateUpdate(SQLModel):
     channel_id: Optional[int] = None
 
 
+class ProjectTemplateUpdateWithTasks(SQLModel):
+    """Schema for updating a project template with its tasks"""
+    name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    tasks: Optional[List["TemplateTaskUpdateItem"]] = Field(default=None, description="List of tasks to update")
+
+
+class TemplateTaskUpdateItem(SQLModel):
+    """Schema for updating individual template tasks"""
+    id: Optional[int] = Field(default=None, description="Task ID - if provided, will update existing task")
+    name: Optional[str] = Field(default=None, min_length=1, max_length=200, description="Task name")
+    delete: Optional[bool] = Field(default=False, description="Set to true to delete this task")
+
+
 class ProjectTemplatePublic(ProjectTemplateBase):
     """Public schema for project templates"""
     id: int
