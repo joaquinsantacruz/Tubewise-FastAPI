@@ -283,51 +283,8 @@ jobs:
             setup_venv() {
               local dir=$1
               cd "$dir"
-              
-              # Check if Python 3.11 is available
-              if ! command -v python3.11 &> /dev/null; then
-                echo "Python 3.11 not found, trying python3..."
-                PYTHON_CMD="python3"
-              else
-                PYTHON_CMD="python3.11"
-              fi
-              
-              # Remove existing venv if it exists and is corrupted
-              if [ -d "venv" ]; then
-                echo "Removing existing venv directory..."
-                rm -rf venv
-              fi
-              
-              # Create virtual environment with error handling
-              echo "Creating virtual environment with $PYTHON_CMD..."
-              if ! $PYTHON_CMD -m venv venv; then
-                echo "Failed to create virtual environment with $PYTHON_CMD"
-                echo "Trying with python..."
-                if ! python -m venv venv; then
-                  echo "Failed to create virtual environment"
-                  exit 1
-                fi
-              fi
-              
-              # Verify venv was created
-              if [ ! -f "venv/bin/activate" ]; then
-                echo "Virtual environment was not created properly"
-                exit 1
-              fi
-              
-              # Activate virtual environment
-              echo "Activating virtual environment..."
+              python3.11 -m venv venv
               source venv/bin/activate
-              
-              # Verify activation
-              if [ -z "$VIRTUAL_ENV" ]; then
-                echo "Virtual environment activation failed"
-                exit 1
-              fi
-              
-              echo "Virtual environment activated successfully"
-              
-              # Upgrade pip
               pip install --upgrade pip
               
               # Install tubewise-common from local common directory if it exists
