@@ -1,14 +1,14 @@
 import os
 import boto3
 from uuid import uuid4
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status, Query
 from sqlmodel import Session, select
 from dotenv import load_dotenv
 
 from src.project_tasks.utils import validate_user_is_channel_manager
 from src.db import get_session
 from src.auth.utils import get_current_user
-from src.project_tasks.models import ProjectTask, ProjectTaskAttachment, ProjectTaskAttachmentPublic, ProjectTaskPublic, TaskStatusEnum, TaskStatus
+from src.project_tasks.models import ProjectTask, ProjectTaskAttachment, ProjectTaskAttachmentPublic, ProjectTaskPublic, TaskStatusEnum, TaskStatus, ProjectTaskUpdate
 from src.projects.models import Project
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser
@@ -23,11 +23,60 @@ load_dotenv()
 router = APIRouter()
 
 
+@router.patch("/{task_id}", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
+def update_project_task(
+    task_id: int,
+    task_update: ProjectTaskUpdate,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Update a project task. Only channel managers can update it.
+    """
+    task = session.get(ProjectTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Project task not found")
+    
+    project = session.get(Project, task.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Check authorization - only channel managers can update tasks
+    try:
+        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+    except HTTPException:
+        raise HTTPException(status_code=403, detail="Only channel managers can update tasks")
+    
+    # If updating assignee_id, validate that the new assignee is a channel member and not the current user
+    if task_update.assignee_id is not None:
+        # Check if assignee is trying to assign task to themselves
+        if task_update.assignee_id == current_user.id:
+            raise HTTPException(status_code=403, detail="Cannot assign task to yourself")
+        
+        # Validate that the new assignee is a channel member
+        statement = select(ChannelUser).where(
+            ChannelUser.user_id == task_update.assignee_id,
+            ChannelUser.channel_id == project.channel_id
+        )
+        channel_member = session.exec(statement).first()
+        if not channel_member:
+            raise HTTPException(status_code=403, detail="Assignee must be a member of the project channel")
+    
+    # Update task with provided data
+    update_data = task_update.model_dump(exclude_unset=True)
+    task.sqlmodel_update(update_data)
+    
+    session.add(task)
+    session.commit()
+    session.refresh(task)
+    return task
+
+
 @router.put("/{task_id}/assign-collaborator", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
 def assign_collaborator_to_task(
     task_id: int,
-    assignee_id: int,
-    instruction: str = None,
+    assignee_id: int = Query(...),
+    instruction: str = Query(None),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):    
@@ -41,6 +90,11 @@ def assign_collaborator_to_task(
     
     validate_user_is_channel_manager(current_user.id, project.channel_id, session)
     
+    # Check if assignee is trying to assign task to themselves
+    if assignee_id == current_user.id:
+        raise HTTPException(status_code=403, detail="Cannot assign task to yourself")
+    
+    # Validate that the new assignee is a channel member
     statement = select(ChannelUser).where(
         ChannelUser.user_id == assignee_id,
         ChannelUser.channel_id == project.channel_id
