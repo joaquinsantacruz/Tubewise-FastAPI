@@ -69,6 +69,12 @@ class ProjectTemplatePublic(ProjectTemplateBase):
     created_at: datetime
 
 
+class ProjectTemplateListItem(SQLModel):
+    """Schema for project template list items (only name and id)"""
+    id: int
+    name: str
+
+
 class ProjectTemplateWithDetails(ProjectTemplatePublic):
     """Extended project template schema with related details"""
     channel_name: Optional[str]

@@ -8,18 +8,38 @@ from src.project_templates.models import (
     ProjectTemplatePublic, 
     ProjectTemplateWithTasks, 
     ProjectTemplateCreateWithTasks,
+    ProjectTemplateListItem,
     TemplateTaskPublic
 )
 from src.project_templates.utils import (
     get_project_template_tasks, 
     validate_user_is_channel_manager,
     validate_channel_exists,
-    create_project_template_with_tasks
+    create_project_template_with_tasks,
+    get_accessible_project_templates
 )
 from src.users.models import User
 
 
 router = APIRouter()
+
+
+@router.get("/", response_model=list[ProjectTemplateListItem], status_code=status.HTTP_200_OK)
+def get_project_templates(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """Get all project templates that the current user has access to"""
+    
+    accessible_templates = get_accessible_project_templates(current_user.id, session)
+    
+    return [
+        ProjectTemplateListItem(
+            id=template.id,
+            name=template.name
+        )
+        for template in accessible_templates
+    ]
 
 
 @router.get("/{project_template_id}", response_model=ProjectTemplatePublic, status_code=status.HTTP_200_OK)

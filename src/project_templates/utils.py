@@ -123,3 +123,36 @@ def create_project_template_with_tasks(
     session.refresh(template)
     
     return template
+
+
+def get_accessible_project_templates(user_id: int, session: Session) -> list[ProjectTemplate]:
+    """
+    Get all project templates that a user has access to.
+    
+    A user has access to a project template if:
+    - They are a channel manager of the channel that the template belongs to
+    - The template has no channel_id (global template)
+    
+    Args:
+        user_id: The ID of the user
+        session: Database session
+        
+    Returns:
+        List of ProjectTemplate objects the user has access to
+    """
+    # Get all channels where the user is a channel manager
+    channel_manager_statement = select(ChannelUser.channel_id).join(Role).where(
+        ChannelUser.user_id == user_id,
+        Role.name == RoleEnum.channel_manager
+    )
+    managed_channel_ids = session.exec(channel_manager_statement).all()
+    
+    # Get templates where:
+    # 1. channel_id is None (global templates)
+    # 2. channel_id is in the list of channels the user manages
+    template_statement = select(ProjectTemplate).where(
+        (ProjectTemplate.channel_id.is_(None)) | 
+        (ProjectTemplate.channel_id.in_(managed_channel_ids))
+    )
+    
+    return session.exec(template_statement).all()
