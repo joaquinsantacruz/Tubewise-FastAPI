@@ -293,7 +293,6 @@ def project_to_details_response_with_actions(project: Project, session: Session)
     return ProjectDetailsWithActions(
         id=project.id,
         idea_id=project.idea_id,
-        template_id=project.template_id,
         channel_id=project.channel_id,
         created_by=project.created_by,
         status_id=project.status_id,
