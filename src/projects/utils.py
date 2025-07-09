@@ -202,6 +202,7 @@ def filter_projects(
 
             result.append(project)
             
+            
     return result
 
 def mark_project_complete(project: Project, session: Session):
