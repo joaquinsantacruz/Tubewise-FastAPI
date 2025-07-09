@@ -1,7 +1,7 @@
 from sqlmodel import Session, select
 from fastapi import HTTPException, status
-from src.project_templates.models import TemplateTask
-from src.workspaceChannels.models import ChannelUser
+from src.project_templates.models import TemplateTask, ProjectTemplate
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.roles.models import Role, RoleEnum
 
 def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
@@ -57,3 +57,69 @@ def get_project_template_tasks(project_template_id: int, session: Session):
     """
     statement = select(TemplateTask).where(TemplateTask.template_id == project_template_id)
     return session.exec(statement).all()
+
+
+def validate_channel_exists(channel_id: int, session: Session) -> WorkspaceChannel:
+    """
+    Validate that a channel exists and return it.
+    
+    Args:
+        channel_id: The ID of the channel
+        session: Database session
+        
+    Returns:
+        WorkspaceChannel: The channel object if it exists
+        
+    Raises:
+        HTTPException: If channel does not exist
+    """
+    channel = session.get(WorkspaceChannel, channel_id)
+    if not channel:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Channel not found"
+        )
+    return channel
+
+
+def create_project_template_with_tasks(
+    template_data: dict,
+    task_names: list[str],
+    user_id: int,
+    session: Session
+) -> ProjectTemplate:
+    """
+    Create a project template with its associated tasks.
+    
+    Args:
+        template_data: Dictionary containing template information
+        task_names: List of task names to create
+        user_id: ID of the user creating the template
+        session: Database session
+        
+    Returns:
+        ProjectTemplate: The created template with tasks
+    """
+    # Create the template
+    template = ProjectTemplate(
+        name=template_data["name"],
+        channel_id=template_data.get("channel_id"),
+        created_by=user_id
+    )
+    
+    session.add(template)
+    session.flush()
+    session.refresh(template)
+    
+    # Create the tasks in order
+    for order_index, task_name in enumerate(task_names):
+        template_task = TemplateTask(
+            name=task_name.strip(),
+            template_id=template.id
+        )
+        session.add(template_task)
+    
+    session.commit()
+    session.refresh(template)
+    
+    return template

@@ -48,6 +48,13 @@ class ProjectTemplateCreate(ProjectTemplateBase):
     channel_id: Optional[int] = None
 
 
+class ProjectTemplateCreateWithTasks(SQLModel):
+    """Schema for creating a new project template with its tasks"""
+    name: str = Field(min_length=1, max_length=200)
+    channel_id: Optional[int] = None
+    task_names: List[str] = Field(min_items=1, description="List of task names in order")
+
+
 class ProjectTemplateUpdate(SQLModel):
     """Schema for updating a project template"""
     name: Optional[str] = Field(default=None, min_length=1, max_length=200)
