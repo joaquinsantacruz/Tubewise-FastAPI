@@ -382,6 +382,59 @@ def get_tasks_by_project_id(
     }
 
 
+def get_tasks_by_project_id_for_collaborators(
+    project_id: int,
+    session: Session,
+    current_user_id: int
+) -> List[dict]:
+    """
+    Get tasks for a project with user details for collaborators.
+    
+    Args:
+        project_id: The ID of the project to get tasks for
+        session: Database session
+        current_user_id: The ID of the current user
+        
+    Returns:
+        List[dict]: List of tasks with user details
+    """
+    project = session.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    tasks = session.exec(
+        select(ProjectTask).where(
+            ProjectTask.project_id == project_id,
+            ProjectTask.assignee_id == current_user_id
+        )
+    ).all()
+
+    task_list = []
+    for task_data in tasks:
+        task_dict = {
+            "id": task_data.id,
+            "project_id": task_data.project_id,
+            "template_task_id": task_data.template_task_id,
+            "is_from_template": task_data.is_from_template,
+            "name": task_data.name,
+            "instruction": task_data.instruction,
+            "assignee_id": task_data.assignee_id,
+            "deadline": task_data.deadline,
+            "priority_id": task_data.priority_id,
+            "status_id": task_data.status_id,
+            "created_by": task_data.created_by,
+            "created_at": task_data.created_at,
+            "user": {
+                "id": task_data.assignee.id if task_data.assignee else None,
+                "name": task_data.assignee.name if task_data.assignee else None,
+                "email": task_data.assignee.email if task_data.assignee else None,
+                "profile_picture": task_data.assignee.profile_picture if task_data.assignee else None
+            } if task_data.assignee else None
+        }
+        task_list.append(task_dict)
+
+    return task_list
+
 
 def get_project_actions(project_id: int, session: Session) -> str:
     """
