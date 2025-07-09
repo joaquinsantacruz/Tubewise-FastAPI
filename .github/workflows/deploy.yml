@@ -228,8 +228,8 @@ jobs:
             handle_error 1 "Failed to connect to EC2 instance"
           fi
           
-          # Backup current active if it exists, then delete and recreate /home/ubuntu/app/active
-          ssh -i key.pem -o StrictHostKeyChecking=no ubuntu@$INSTANCE_IP "mkdir -p /home/ubuntu/app/{active,backup} && if [ -d /home/ubuntu/app/active ]; then echo 'Backing up current active deployment...'; rm -rf /home/ubuntu/app/backup/*; rsync -a --exclude='.venv' --exclude='.git' /home/ubuntu/app/active/ /home/ubuntu/app/backup/; fi && rm -rf /home/ubuntu/app/active && mkdir -p /home/ubuntu/app/active"
+          # Delete and recreate /home/ubuntu/app/active
+          ssh -i key.pem -o StrictHostKeyChecking=no ubuntu@$INSTANCE_IP "mkdir -p /home/ubuntu/app/active && rm -rf /home/ubuntu/app/active && mkdir -p /home/ubuntu/app/active"
 
           # Copy new main-backend code
           scp -i key.pem -o StrictHostKeyChecking=no -r main-backend/* ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
@@ -380,20 +380,7 @@ jobs:
             if ! check_health 8000 "Active"; then
               echo "Active deployment failed to start, checking logs..."
               tail -n 50 backend.log
-              echo "Rolling back..."
-              cd /home/ubuntu/app
-              rm -rf active
-              mv backup active
-              cd active
-              
-              # Check if virtual environment exists in backup
-              if [ -f "venv/bin/activate" ]; then
-                source venv/bin/activate
-                nohup venv/bin/python3.11 -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --log-level debug > backend.log 2>&1 &
-              else
-                echo "No virtual environment found in backup, cannot rollback"
-                exit 1
-              fi
+              echo "Deployment failed - exiting"
               exit 1
             fi
 
@@ -409,8 +396,7 @@ jobs:
               exit 1
             fi
 
-            # Clean up backup if everything is successful
-            rm -rf /home/ubuntu/app/backup
+
           EOF
       - name: Cleanup
         if: always()
