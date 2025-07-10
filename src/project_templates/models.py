@@ -36,6 +36,9 @@ class TemplateTask(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str = Field(min_length=1, max_length=200)
     template_id: int = Field(foreign_key="project_templates.id", index=True)
+    default_collaborator_id: Optional[int] = Field(default=None, foreign_key="users.id", index=True)
+    auto_assign: bool = Field(default=False, description="Whether to auto-assign this task to the default collaborator")
+    order: int = Field(description="Order of the task in the template")
     
     # Relationships
     template: ProjectTemplate = Relationship(back_populates="template_tasks")
@@ -52,26 +55,36 @@ class ProjectTemplateCreateWithTasks(SQLModel):
     """Schema for creating a new project template with its tasks"""
     name: str = Field(min_length=1, max_length=200)
     channel_id: Optional[int] = None
+    tasks: List["TemplateTaskCreateItem"] = Field(min_items=1, description="List of tasks to create")
+
+
+class ProjectTemplateCreateWithTaskNames(SQLModel):
+    """Schema for creating a new project template with simple task names (legacy)"""
+    name: str = Field(min_length=1, max_length=200)
+    channel_id: Optional[int] = None
     task_names: List[str] = Field(min_items=1, description="List of task names in order")
 
 
+class TemplateTaskCreateItem(SQLModel):
+    """Schema for creating individual template tasks"""
+    name: str = Field(min_length=1, max_length=200, description="Task name")
+    default_collaborator_id: Optional[int] = Field(default=None, description="Default user to assign this task to")
+    auto_assign: bool = Field(default=False, description="Whether to auto-assign this task to the default collaborator")
+    order: int = Field(ge=1, description="Order position of the task (starting from 1)")
+
+
 class ProjectTemplateUpdate(SQLModel):
-    """Schema for updating a project template"""
+    """Schema for updating a project template (name only)"""
     name: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    channel_id: Optional[int] = None
-
-
-class ProjectTemplateUpdateWithTasks(SQLModel):
-    """Schema for updating a project template with its tasks"""
-    name: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    tasks: Optional[List["TemplateTaskUpdateItem"]] = Field(default=None, description="List of tasks to update")
 
 
 class TemplateTaskUpdateItem(SQLModel):
     """Schema for updating individual template tasks"""
     id: Optional[int] = Field(default=None, description="Task ID - if provided, will update existing task")
     name: Optional[str] = Field(default=None, min_length=1, max_length=200, description="Task name")
-    delete: Optional[bool] = Field(default=False, description="Set to true to delete this task")
+    default_collaborator_id: Optional[int] = Field(default=None, description="Default user to assign this task to")
+    auto_assign: Optional[bool] = Field(default=None, description="Whether to auto-assign this task to the default collaborator")
+    order: Optional[int] = Field(default=None, ge=1, description="Order position of the task")
 
 
 class ProjectTemplatePublic(ProjectTemplateBase):
@@ -116,3 +129,6 @@ class TemplateTaskPublic(SQLModel):
     id: int
     name: str
     template_id: int
+    default_collaborator_id: Optional[int]
+    auto_assign: bool
+    order: int

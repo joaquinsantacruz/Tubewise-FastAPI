@@ -4,6 +4,7 @@ from src.project_templates.models import TemplateTask, ProjectTemplate
 from src.projects.models import Project
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.roles.models import Role, RoleEnum
+from src.users.models import User
 
 
 def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
@@ -48,16 +49,18 @@ def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Ses
 
 def get_project_template_tasks(project_template_id: int, session: Session):
     """
-    Get all tasks for a specific project template.
+    Get all tasks for a specific project template, ordered by order field.
     
     Args:
         project_template_id: The ID of the project template
         session: Database session
         
     Returns:
-        List of tasks associated with the project template
+        List of tasks associated with the project template, ordered by order field
     """
-    statement = select(TemplateTask).where(TemplateTask.template_id == project_template_id)
+    statement = select(TemplateTask).where(
+        TemplateTask.template_id == project_template_id
+    ).order_by(TemplateTask.order)
     return session.exec(statement).all()
 
 
@@ -86,7 +89,7 @@ def validate_channel_exists(channel_id: int, session: Session) -> WorkspaceChann
 
 def create_project_template_with_tasks(
     template_data: dict,
-    task_names: list[str],
+    tasks_data: list,
     user_id: int,
     session: Session
 ) -> ProjectTemplate:
@@ -95,13 +98,21 @@ def create_project_template_with_tasks(
     
     Args:
         template_data: Dictionary containing template information
-        task_names: List of task names to create
+        tasks_data: List of task data with name, order, collaborator info
         user_id: ID of the user creating the template
         session: Database session
         
     Returns:
         ProjectTemplate: The created template with tasks
     """
+    # Validate task orders
+    validate_task_orders(tasks_data)
+    
+    # Validate collaborators exist
+    for task_data in tasks_data:
+        if task_data.get("default_collaborator_id"):
+            validate_collaborator_exists(task_data["default_collaborator_id"], template_data.get("channel_id"), session)
+    
     # Create the template
     template = ProjectTemplate(
         name=template_data["name"],
@@ -113,11 +124,14 @@ def create_project_template_with_tasks(
     session.flush()
     session.refresh(template)
     
-    # Create the tasks in order
-    for order_index, task_name in enumerate(task_names):
+    # Create the tasks with all their properties
+    for task_data in tasks_data:
         template_task = TemplateTask(
-            name=task_name.strip(),
-            template_id=template.id
+            name=task_data["name"].strip(),
+            template_id=template.id,
+            default_collaborator_id=task_data.get("default_collaborator_id"),
+            auto_assign=task_data.get("auto_assign", False),
+            order=task_data["order"]
         )
         session.add(template_task)
     
@@ -158,80 +172,6 @@ def get_accessible_project_templates(user_id: int, session: Session) -> list[Pro
     )
     
     return session.exec(template_statement).all()
-
-
-def update_project_template_with_tasks(
-    template_id: int,
-    template_data: dict,
-    user_id: int,
-    session: Session
-) -> ProjectTemplate:
-    """
-    Update a project template and its associated tasks.
-    
-    Args:
-        template_id: ID of the template to update
-        template_data: Dictionary containing template update information
-        user_id: ID of the user updating the template
-        session: Database session
-        
-    Returns:
-        ProjectTemplate: The updated template
-        
-    Raises:
-        HTTPException: If template not found or user lacks permissions
-    """
-    if template_id == 1:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Global project template cannot be modified"
-        )
-    
-    # Get the template
-    template = session.get(ProjectTemplate, template_id)
-    if not template:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project template not found"
-        )
-    
-    # Validate permissions
-    if template.channel_id:
-        validate_user_is_channel_manager(user_id, template.channel_id, session)
-    
-    # Update template name if provided
-    if template_data.get("name"):
-        template.name = template_data["name"]
-    
-    # Update tasks if provided
-    if template_data.get("tasks"):
-        tasks_to_update = template_data["tasks"]
-        
-        for task_data in tasks_to_update:
-            if task_data.get("delete", False):
-                # Delete existing task
-                if task_data.get("id"):
-                    existing_task = session.get(TemplateTask, task_data["id"])
-                    if existing_task and existing_task.template_id == template_id:
-                        session.delete(existing_task)
-            elif task_data.get("id"):
-                # Update existing task
-                existing_task = session.get(TemplateTask, task_data["id"])
-                if existing_task and existing_task.template_id == template_id:
-                    existing_task.name = task_data["name"]
-            else:
-                # Create new task (no ID provided)
-                new_task = TemplateTask(
-                    name=task_data["name"],
-                    template_id=template_id
-                )
-                session.add(new_task)
-    
-    session.add(template)
-    session.commit()
-    session.refresh(template)
-    
-    return template
 
 
 def delete_project_template_with_tasks(
@@ -291,3 +231,38 @@ def delete_project_template_with_tasks(
     # Delete the template
     session.delete(template)
     session.commit()
+
+
+def validate_collaborator_exists(
+        user_id: int,
+        channel_id: int,
+        session: Session) -> None:
+    """
+    Validate that a collaborator (user) exists.
+    
+    Args:
+        user_id: The ID of the user
+        session: Database session
+        
+    Raises:
+        HTTPException: If user does not exist
+    """
+    user = session.get(User, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"User with ID {user_id} not found"
+        )
+    
+    channel_user = session.exec(
+        select(ChannelUser).where(
+            ChannelUser.user_id == user_id,
+            ChannelUser.channel_id == channel_id
+        )
+    ).first()
+    
+    if not channel_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"User with ID {user_id} is not part of channel {channel_id}"
+        )
