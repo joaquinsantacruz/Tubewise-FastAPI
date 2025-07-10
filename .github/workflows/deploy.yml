@@ -228,8 +228,8 @@ jobs:
             handle_error 1 "Failed to connect to EC2 instance"
           fi
           
-          # Backup current active if it exists, then delete and recreate /home/ubuntu/app/active
-          ssh -i key.pem -o StrictHostKeyChecking=no ubuntu@$INSTANCE_IP "mkdir -p /home/ubuntu/app/{active,backup} && if [ -d /home/ubuntu/app/active ]; then echo 'Backing up current active deployment...'; rm -rf /home/ubuntu/app/backup/*; rsync -a --exclude='.venv' --exclude='.git' /home/ubuntu/app/active/ /home/ubuntu/app/backup/; fi && rm -rf /home/ubuntu/app/active && mkdir -p /home/ubuntu/app/active"
+          # Delete and recreate /home/ubuntu/app/active
+          ssh -i key.pem -o StrictHostKeyChecking=no ubuntu@$INSTANCE_IP "mkdir -p /home/ubuntu/app/active && rm -rf /home/ubuntu/app/active && mkdir -p /home/ubuntu/app/active"
 
           # Copy new main-backend code
           scp -i key.pem -o StrictHostKeyChecking=no -r main-backend/* ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/
@@ -302,16 +302,31 @@ jobs:
             check_health() {
               local port=$1
               local name=$2
-              for i in {1..10}; do
-                if curl -s "http://127.0.0.1:$port/health" > /dev/null; then
+              echo "Checking health for $name on port $port..."
+              
+              # First check if the process is running
+              if ! pgrep -f "uvicorn.*$port" > /dev/null; then
+                echo "$name process is not running"
+                return 1
+              fi
+              
+              # Then check the root endpoint (existing endpoint)
+              for i in {1..15}; do
+                echo "Health check attempt $i for $name..."
+                if curl -s -f "http://127.0.0.1:$port/" > /dev/null; then
                   echo "$name is running successfully"
                   return 0
                 fi
-                if [ $i -eq 10 ]; then
-                  echo "$name failed to start"
+                
+                # Show more detailed error info
+                echo "Health check failed, trying to get more info..."
+                curl -v "http://127.0.0.1:$port/" 2>&1 | head -10
+                
+                if [ $i -eq 15 ]; then
+                  echo "$name failed to start after 15 attempts"
                   return 1
                 fi
-                sleep 2
+                sleep 3
               done
             }
             
@@ -365,13 +380,7 @@ jobs:
             if ! check_health 8000 "Active"; then
               echo "Active deployment failed to start, checking logs..."
               tail -n 50 backend.log
-              echo "Rolling back..."
-              cd /home/ubuntu/app
-              rm -rf active
-              mv backup active
-              cd active
-              source venv/bin/activate
-              nohup venv/bin/python3.11 -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --log-level debug > backend.log 2>&1 &
+              echo "Deployment failed - exiting"
               exit 1
             fi
 
@@ -387,8 +396,7 @@ jobs:
               exit 1
             fi
 
-            # Clean up backup if everything is successful
-            rm -rf /home/ubuntu/app/backup
+
           EOF
       - name: Cleanup
         if: always()

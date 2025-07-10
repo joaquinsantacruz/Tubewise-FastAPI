@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session
 
 from src.db import get_session
@@ -11,7 +11,7 @@ from src.users.models import User
 router = APIRouter()
 
 
-@router.get("/{project_template_id}", status_code=200, response_model=ProjectTemplatePublic)
+@router.get("/{project_template_id}", response_model=ProjectTemplatePublic, status_code=status.HTTP_200_OK)
 def get_project_template(
     project_template_id: int,
     current_user: User = Depends(get_current_user),
@@ -27,7 +27,8 @@ def get_project_template(
     
     return project_template
 
-@router.get("/{project_template_id}/tasks", status_code=200, response_model=ProjectTemplateWithTasks)
+
+@router.get("/{project_template_id}/tasks", response_model=ProjectTemplateWithTasks, status_code=status.HTTP_200_OK)
 def get_project_template_with_tasks(
     project_template_id: int,
     current_user: User = Depends(get_current_user),

@@ -3,10 +3,11 @@ from fastapi import HTTPException, status
 from typing import Optional, List
 from datetime import date
 from src.project_tasks.models import ProjectTaskPublicWithUser, ProjectTask
+from src.project_templates.models import ProjectTemplate
 from src.project_tasks.utils import assign_tasks_to_project_from_template
 from src.categories.models import IdeaCategory
 from src.ideas.models import Idea
-from src.projects.models import Project, ProjectStatus, ProjectStatusEnum
+from src.projects.models import Project, ProjectDetailsWithActions, ProjectStatus, ProjectStatusEnum, ProjectWithDetails
 from src.roles.models import Role, RoleEnum
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
@@ -194,8 +195,14 @@ def filter_projects(
 
             status = session.get(ProjectStatus, project.status_id)
             project.status = status
+            
+            if project.template_id:
+                template = session.get(ProjectTemplate, project.template_id)
+                project.template = template
 
             result.append(project)
+            
+            
     return result
 
 def mark_project_complete(project: Project, session: Session):
@@ -246,7 +253,7 @@ def create_project_details_with_validation(
     
     return project_details
 
-def project_to_details_response(project: Project) -> dict:
+def project_to_details_response(project: Project) -> ProjectWithDetails:
     """
     Convert a Project model to ProjectWithDetails response format
     
@@ -257,21 +264,22 @@ def project_to_details_response(project: Project) -> dict:
     Returns:
         dict: Response data with all required fields including actions
     """
-    return {
-        "id": project.id,
-        "idea_id": project.idea_id,
-        "channel_id": project.channel_id,
-        "created_by": project.created_by,
-        "status_id": project.status_id,
-        "created_at": project.created_at,
-        "publish_date": project.publish_date,
-        "idea_title": project.idea.title if project.idea else "",
-        "channel_name": project.channel.channel_name if project.channel else "",
-        "creator_name": project.creator.name if project.creator else "",
-        "status_name": project.status.name.value if project.status else ""
-    }
+    return ProjectWithDetails(
+        id=project.id,
+        idea_id=project.idea_id,
+        channel_id=project.channel_id,
+        created_by=project.created_by,
+        status_id=project.status_id,
+        template_id=project.template_id,
+        created_at=project.created_at,
+        publish_date=project.publish_date,
+        idea_title=project.idea.title if project.idea else "",
+        channel_name=project.channel.channel_name if project.channel else "",
+        creator_name=project.creator.name if project.creator else "",
+        status_name=project.status.name.value if project.status else ""
+    )
 
-def project_to_details_response_with_actions(project: Project, session: Session) -> dict:
+def project_to_details_response_with_actions(project: Project, session: Session) -> ProjectDetailsWithActions:
     """
     Convert a Project model to ProjectWithDetails response format
     
@@ -282,21 +290,22 @@ def project_to_details_response_with_actions(project: Project, session: Session)
     Returns:
         dict: Response data with all required fields including actions
     """
-    return {
-        "id": project.id,
-        "idea_id": project.idea_id,
-        "channel_id": project.channel_id,
-        "created_by": project.created_by,
-        "status_id": project.status_id,
-        "created_at": project.created_at,
-        "publish_date": project.publish_date,
-        "idea_title": project.idea.title if project.idea else "",
-        "channel_name": project.channel.channel_name if project.channel else "",
-        "creator_name": project.creator.name if project.creator else "",
-        "status_name": project.status.name.value if project.status else "",
-        "completed_tasks": len([task for task in project.tasks if task.status_id == 6]),
-        "actions": get_project_actions(project.id, session)
-    }
+    return ProjectDetailsWithActions(
+        id=project.id,
+        idea_id=project.idea_id,
+        channel_id=project.channel_id,
+        created_by=project.created_by,
+        status_id=project.status_id,
+        template_id=project.template_id,
+        created_at=project.created_at,
+        publish_date=project.publish_date,
+        idea_title=project.idea.title if project.idea else "",
+        channel_name=project.channel.channel_name if project.channel else "",
+        creator_name=project.creator.name if project.creator else "",
+        status_name=project.status.name.value if project.status else "",
+        completed_tasks=len([task for task in project.tasks if task.status_id == 6]),
+        actions=get_project_actions(project.id, session)
+    )
 
 
 def create_project(
@@ -379,6 +388,59 @@ def get_tasks_by_project_id(
         "tasks": task_list
     }
 
+
+def get_tasks_by_project_id_for_collaborators(
+    project_id: int,
+    session: Session,
+    current_user_id: int
+) -> List[dict]:
+    """
+    Get tasks for a project with user details for collaborators.
+    
+    Args:
+        project_id: The ID of the project to get tasks for
+        session: Database session
+        current_user_id: The ID of the current user
+        
+    Returns:
+        List[dict]: List of tasks with user details
+    """
+    project = session.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    tasks = session.exec(
+        select(ProjectTask).where(
+            ProjectTask.project_id == project_id,
+            ProjectTask.assignee_id == current_user_id
+        )
+    ).all()
+
+    task_list = []
+    for task_data in tasks:
+        task_dict = {
+            "id": task_data.id,
+            "project_id": task_data.project_id,
+            "template_task_id": task_data.template_task_id,
+            "is_from_template": task_data.is_from_template,
+            "name": task_data.name,
+            "instruction": task_data.instruction,
+            "assignee_id": task_data.assignee_id,
+            "deadline": task_data.deadline,
+            "priority_id": task_data.priority_id,
+            "status_id": task_data.status_id,
+            "created_by": task_data.created_by,
+            "created_at": task_data.created_at,
+            "user": {
+                "id": task_data.assignee.id if task_data.assignee else None,
+                "name": task_data.assignee.name if task_data.assignee else None,
+                "email": task_data.assignee.email if task_data.assignee else None,
+                "profile_picture": task_data.assignee.profile_picture if task_data.assignee else None
+            } if task_data.assignee else None
+        }
+        task_list.append(task_dict)
+
+    return task_list
 
 
 def get_project_actions(project_id: int, session: Session) -> str:

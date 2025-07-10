@@ -4,6 +4,8 @@ from sqlmodel import Field, SQLModel
 from typing import Optional
 from fastapi import UploadFile
 
+from src.users.models import UserPublic
+
 class Token(SQLModel, table=True):
     __tablename__ = "tokens"
     
@@ -14,6 +16,9 @@ class Token(SQLModel, table=True):
 
 class RefreshTokenRequest(BaseModel):
     refresh_token: str
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
 
 class PasswordResetRequest(BaseModel):
     email: EmailStr
@@ -46,3 +51,16 @@ class SignupWithProfileRequest(BaseModel):
     email: EmailStr
     password: str
     profile_picture: Optional[UploadFile] = None
+
+
+class LogInUserResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    user: UserPublic
+
+
+class RefreshTokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserPublic

@@ -1,6 +1,7 @@
 from datetime import datetime, timezone, date
 from enum import Enum
 from typing import List, Optional, TYPE_CHECKING
+from pydantic import BaseModel
 from sqlmodel import Field, SQLModel, Relationship
 from src.users.models import User, UserPublic
 if TYPE_CHECKING:
@@ -220,3 +221,20 @@ class ProjectTaskExternalLinkPublic(SQLModel):
     url_description: Optional[str]
     uploaded_by: int
     uploaded_at: datetime
+
+
+class TaskWithDetails(BaseModel):
+    tasks: List[ProjectTaskPublicWithUser]
+
+
+class MyTaskResponse(SQLModel):
+    """Response model for user's assigned tasks with project and channel details"""
+    channel_name: str
+    channel_logo: Optional[str]
+    project_name: str
+    task: ProjectTaskPublic
+
+
+class MyTasksListResponse(SQLModel):
+    """Response model for list of user's assigned tasks"""
+    tasks: List[MyTaskResponse]

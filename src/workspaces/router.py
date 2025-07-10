@@ -1,17 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
-from sqlmodel import Session, select
 from typing import List
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlmodel import Session, select
 
 from src.auth.utils import get_current_user
-from src.workspaces.models import Workspace, WorkspacePublic, WorkspaceCreate
+from src.workspaces.models import Workspace, WorkspacePublic, WorkspaceCreate, WorkspaceWithChannels, WorkspaceWithChannelsAndUsers
 from src.db import get_session
 from src.users.models import User
-from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelPublic, ChannelUser
+from src.workspaceChannels.models import ChannelUserPublic, WorkspaceChannel, ChannelUser, WorkspaceChannelMinimal, WorkspaceChannelWithUsers
 
 router = APIRouter()
 
 
-@router.get("/my-workspaces", response_model=dict, status_code=status.HTTP_200_OK)
+@router.get("/my-workspaces", response_model=List[WorkspaceWithChannels], status_code=status.HTTP_200_OK)
 def get_my_workspace_channels(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
@@ -27,27 +27,32 @@ def get_my_workspace_channels(
     workspaces = session.exec(select(Workspace).where(Workspace.owner_id == current_user.id)).all()
 
     if not workspaces:
-        return {"workspaces": []}
+        return []
 
-    data = []
+    result = []
     for workspace in workspaces:
         channels = session.exec(
             select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace.id)
         ).all()
 
-        channels_data = [{
-            "id": channel.id,
-            "channel_name": channel.channel_name,
-            "logo": channel.logo
-        } for channel in channels]
+        channels_data = [
+            WorkspaceChannelMinimal(
+                id=channel.id,
+                channel_name=channel.channel_name,
+                logo=channel.logo
+            ) for channel in channels
+        ]
 
-       
+        result.append(
+            WorkspaceWithChannels(
+                id=workspace.id,
+                name=workspace.name,
+                owner_id=workspace.owner_id,
+                channels=channels_data
+            )
+        )
 
-        return {
-            "id": workspace.id,
-            "name": workspace.name,
-            "channels": channels_data
-            }
+    return result
 
 
 @router.get("/{workspace_id}", response_model=WorkspacePublic, status_code=status.HTTP_200_OK)
@@ -73,7 +78,7 @@ def get_workspace(
     return workspace
 
 
-@router.post("/create", response_model=WorkspacePublic, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=WorkspacePublic, status_code=status.HTTP_201_CREATED)
 def create_workspace(
     new_workspace: WorkspaceCreate,
     current_user: User = Depends(get_current_user),
@@ -100,7 +105,7 @@ def create_workspace(
     return workspace
 
 
-@router.patch("/update/{workspace_id}", response_model=WorkspacePublic, status_code=status.HTTP_200_OK)
+@router.patch("/{workspace_id}", response_model=WorkspacePublic, status_code=status.HTTP_200_OK)
 def update_workspace(
     workspace_id: int,
     workspace_data: WorkspaceCreate, 
@@ -136,7 +141,7 @@ def update_workspace(
     return workspace
 
 
-@router.delete("/delete/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{workspace_id}",response_model=None, status_code=status.HTTP_204_NO_CONTENT)
 def delete_workspace(
     workspace_id: int,
     current_user: User = Depends(get_current_user),
@@ -166,7 +171,7 @@ def delete_workspace(
     return {"detail": "Workspace deleted successfully"}
 
 
-@router.get("/{workspace_id}/workspace_channels", response_model=dict, status_code=status.HTTP_200_OK)
+@router.get("/{workspace_id}/workspace_channels", response_model=WorkspaceWithChannels, status_code=status.HTTP_200_OK)
 def get_workspace_channels(
     workspace_id: int,
     current_user: User = Depends(get_current_user),
@@ -188,27 +193,24 @@ def get_workspace_channels(
 
     channels = session.exec(select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace_id)).all()
     
-    channels_data = []
-    for channel in channels:
-        channels_data.append({
-            "id": channel.id,
-            "channel_name": channel.channel_name,
-            "logo": channel.logo
-        })
-    
-    return {
-        "workspace": {
-            "id": workspace.id,
-            "name": workspace.name
-        },
-        "channels": channels_data
-    }
-    
+    channels_data = [
+        WorkspaceChannelMinimal(
+            id=channel.id,
+            channel_name=channel.channel_name,
+            logo=channel.logo
+        )
+        for channel in channels
+    ]
+
+    return WorkspaceWithChannels(
+        id=workspace.id,
+        name=workspace.name,
+        owner_id=workspace.owner_id,
+        channels=channels_data
+    )
     
 
-
-
-@router.get("/{workspace_id}/workspace_channels/users", response_model=dict, status_code=status.HTTP_200_OK)
+@router.get("/{workspace_id}/workspace_channels/users", response_model=WorkspaceWithChannelsAndUsers, status_code=status.HTTP_200_OK)
 def get_workspace_channels_users(
     workspace_id: int,
     current_user: User = Depends(get_current_user),
@@ -230,36 +232,30 @@ def get_workspace_channels_users(
 
     channels = session.exec(select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace_id)).all()
     
-    channels_data = []
+    result = []
     for channel in channels:
-        # Get users for this channel through the ChannelUser relationship
-        users_query = select(User).join(
-            ChannelUser, User.id == ChannelUser.user_id
-        ).where(ChannelUser.channel_id == channel.id)
-        
+        users_query = select(User).join(ChannelUser).where(ChannelUser.channel_id == channel.id)
         channel_users = session.exec(users_query).all()
-        
-        channels_data.append({
-            "id": channel.id,
-            "channel_name": channel.channel_name,
-            "logo": channel.logo,
-            "users": [
-                {
-                    "id": user.id,
-                    "name": user.name,
-                    "email": user.email,
-                    "profile_picture": user.profile_picture
-                } for user in channel_users
+
+        channel_data = WorkspaceChannelWithUsers(
+            id=channel.id,
+            channel_name=channel.channel_name,
+            logo=channel.logo,
+            users=[
+                ChannelUserPublic(
+                    id=user.id,
+                    name=user.name,
+                    email=user.email,
+                    profile_picture=user.profile_picture
+                )
+                for user in channel_users
             ]
-        })
-    
-    return {
-        "workspace": {
-            "id": workspace.id,
-            "name": workspace.name
-        },
-        "channels": channels_data
-    }
+        )
+        result.append(channel_data)
 
-
-
+    return WorkspaceWithChannelsAndUsers(
+        id=workspace.id,
+        name=workspace.name,
+        owner_id=workspace.owner_id,
+        channels=result
+    )

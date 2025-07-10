@@ -4,10 +4,11 @@ from typing import List, Optional
 from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 from src.auth.utils import get_current_user
-from src.workspaceChannelInvites.models import WorkspaceChannelInvite, InviteStatus, WorkspaceChannelInviteCreate, WorkspaceChannelInvitePublic
-from src.workspaceChannels.models import ChannelUserCreate, ChannelUser
+from src.workspaceChannelInvites.models import WorkspaceChannelInvite, InviteStatus, WorkspaceChannelInviteCreate, WorkspaceChannelInvitePublic, WorkspaceChannelInvitePublicSend
+from src.workspaceChannels.models import ChannelUser
 from src.users.models import User
 from src.db import get_session
+from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.users.models import User
 from common.mail.mail_service import send_email
 
@@ -17,7 +18,7 @@ from sqlmodel import select
 from sqlalchemy.orm import selectinload  
 
 
-@router.get("/invite/received", response_model=List[WorkspaceChannelInvitePublic])
+@router.get("/received", response_model=List[WorkspaceChannelInvitePublic], status_code=status.HTTP_200_OK)
 def get_received_invites(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
@@ -38,8 +39,7 @@ def get_received_invites(
     return invites
 
 
-
-@router.get("/invite/channel/send/", response_model=List[WorkspaceChannelInvitePublic])
+@router.get("/channel/send/", response_model=List[WorkspaceChannelInvitePublic])
 def get_invites(
     channel: Optional[int] = Query(None),
     current_user: User = Depends(get_current_user),
@@ -59,7 +59,7 @@ def get_invites(
     return invites
 
 
-@router.post("/invite/", response_model=WorkspaceChannelInvitePublic, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=WorkspaceChannelInvitePublicSend, status_code=status.HTTP_201_CREATED)
 async def invite_user_to_workspace(
     invite_data: WorkspaceChannelInviteCreate,
     background_tasks: BackgroundTasks,
@@ -104,7 +104,7 @@ async def invite_user_to_workspace(
     return invite
 
 
-@router.delete("/invite/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_invite(
     invite_id: int,
     current_user: User = Depends(get_current_user),
@@ -133,8 +133,7 @@ def delete_invite(
     return
 
 
-
-@router.patch("/invite/{invite_token}/accept", response_model=WorkspaceChannelInvitePublic)
+@router.patch("/{invite_token}/accept", response_model=WorkspaceChannelInvitePublic, status_code=status.HTTP_200_OK)
 def accept_invite(
     invite_token: str,
     current_user: User = Depends(get_current_user),
@@ -162,7 +161,6 @@ def accept_invite(
     if current_user.id != invited_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User not invited")
 
-    # 🔒 Validar que no esté ya en el canal
     existing = session.exec(
         select(ChannelUser).where(
             ChannelUser.channel_id == invite.workspace_channel_id,
@@ -188,12 +186,17 @@ def accept_invite(
     session.add(invite)
     session.commit()
     session.refresh(invite)
+    
+    workspace_id = get_workspace_id_by_workspacechannel(invite.workspace_channel_id, session)
 
-    return invite
+    
+    return WorkspaceChannelInvitePublic(
+    **invite.model_dump(),
+    workspace_id=workspace_id
+    )
 
 
-
-@router.patch("/invite/{invite_token}/decline", response_model=WorkspaceChannelInvitePublic)
+@router.patch("/{invite_token}/decline", response_model=WorkspaceChannelInvitePublic, status_code=status.HTTP_200_OK)
 def decline_invite(
     invite_token: str,
     current_user: User = Depends(get_current_user),
@@ -237,5 +240,11 @@ def decline_invite(
     session.add(invite)
     session.commit()
     session.refresh(invite)
+    
+    workspace_id = get_workspace_id_by_workspacechannel(invite.workspace_channel_id, session)
+    
+    return WorkspaceChannelInvitePublic(
+    **invite.model_dump(),
+    workspace_id=workspace_id
+    )
 
-    return invite

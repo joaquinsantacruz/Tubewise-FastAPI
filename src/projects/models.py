@@ -108,10 +108,15 @@ class ProjectPublic(ProjectBase):
     created_at: datetime
     
 
-
 class ProjectWithDetails(ProjectPublic):
     """Extended project schema with related details"""
     idea_title: str
     channel_name: str
     creator_name: str
     status_name: str
+
+
+class ProjectDetailsWithActions(ProjectWithDetails):
+    """Project details with actions available for the channel manager"""
+    completed_tasks: int
+    actions: str

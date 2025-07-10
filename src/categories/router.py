@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 from typing import List
 from src.db import get_session
@@ -8,7 +8,7 @@ from src.categories.models import Category, CategoryPublic, CategoryCreateReques
 
 router = APIRouter()
 
-@router.get("/{workspace_id}", response_model=List[CategoryPublic])
+@router.get("/{workspace_id}", response_model=List[CategoryPublic], status_code=status.HTTP_200_OK)
 def get_categories_by_workspace(
     workspace_id: int,
     session: Session = Depends(get_session),
@@ -24,17 +24,15 @@ def get_categories_by_workspace(
     return results
 
 
-@router.post("/create", response_model=List[CategoryPublic])
+@router.post("/", response_model=List[CategoryPublic], status_code=status.HTTP_201_CREATED)
 def create_category(
     data: CategoryCreateRequest,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    # Extraer datos del body
     workspace_id = data.workspace_id
     category_name = data.category_name
 
-    # 1. Buscar si ya existe la categoría en el workspace
     statement = select(Category).where(
         Category.name == category_name,
         Category.workspace_id == workspace_id
@@ -44,7 +42,6 @@ def create_category(
     if existing_category:
         raise HTTPException(status_code=400, detail="Category already exists in this workspace.")
 
-    # 2. Crear la nueva categoría
     new_category = Category(
         name=category_name,
         workspace_id=workspace_id,
@@ -54,7 +51,6 @@ def create_category(
     session.commit()
     session.refresh(new_category)
 
-    # 3. Retornar todas las categorías del workspace
     all_categories = session.exec(
         select(Category).where(Category.workspace_id == workspace_id)
     ).all()
