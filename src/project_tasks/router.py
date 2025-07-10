@@ -5,17 +5,17 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status,
 from sqlmodel import Session, select
 from dotenv import load_dotenv
 
-from src.project_tasks.utils import validate_user_is_channel_manager
+from src.project_tasks.utils import validate_user_is_channel_manager, get_user_assigned_tasks
 from src.db import get_session
 from src.auth.utils import get_current_user
-from src.project_tasks.models import ProjectTask, ProjectTaskAttachment, ProjectTaskAttachmentPublic, ProjectTaskPublic, TaskStatusEnum, TaskStatus, ProjectTaskUpdate
+from src.project_tasks.models import (
+    ProjectTask, ProjectTaskAttachment, ProjectTaskAttachmentPublic,
+    ProjectTaskPublic, TaskStatusEnum, TaskStatus, ProjectTaskUpdate,
+    MyTaskResponse
+)
 from src.projects.models import Project
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser
-# import logging
-
-# logging.basicConfig(level=logging.INFO)
-# logger = logging.getLogger(__name__)
 from src.logging_config import get_logger
 logger = get_logger(__name__)
 
@@ -241,12 +241,27 @@ def delete_task_attachment(
     session.commit()
     
     
-@route.get("/collaborator", response_model=list[ProjectTaskPublic], status_code=status.HTTP_200_OK)
+@router.get("/my-tasks", response_model=list[MyTaskResponse], status_code=status.HTTP_200_OK)
 def get_tasks_by_collaborator(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
-): 
+):
+    """
+    Get all tasks assigned to the current user with project and channel details.
+    """
+    tasks_with_details = get_user_assigned_tasks(current_user.id, session)
     
+    response_tasks = []
+    for task_detail in tasks_with_details:
+        response_task = MyTaskResponse(
+            channel_name=task_detail["channel_name"],
+            channel_logo=task_detail["channel_logo"],
+            project_name=task_detail["project_name"],
+            task=task_detail["task"]
+        )
+        response_tasks.append(response_task)
+    
+    return response_tasks
 
 
 @router.get("/{task_id}/attachments", response_model=list[ProjectTaskAttachmentPublic], status_code=status.HTTP_200_OK)

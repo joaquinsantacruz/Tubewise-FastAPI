@@ -35,48 +35,6 @@ def list_projects(
     return [project_to_details_response_with_actions(project, session) for project in projects]
 
 
-@router.get("/collaborators", response_model=dict, status_code=status.HTTP_200_OK)
-def get_projects_with_tasks_and_users(
-    current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_session)
-):
-    """
-    Get all projects where the current user is assigned as a collaborator in any task.
-    """
-    project_ids_query = select(ProjectTask.project_id).where(
-        ProjectTask.assignee_id == current_user.id
-    ).distinct()
-    
-    project_ids = session.exec(project_ids_query).all()
-    
-    if not project_ids:
-        return {"projects": []}
-    
-    projects_query = select(Project).where(Project.id.in_(project_ids))
-    projects = session.exec(projects_query).all()
-    
-    project_details = []
-    
-    for project in projects:
-        tasks = get_tasks_by_project_id_for_collaborators(project.id, session, current_user.id)
-        
-        project_dict = {
-            "id": project.id,
-            "idea_id": project.idea_id,
-            "channel_id": project.channel_id,
-            "created_by": project.created_by,
-            "status_id": project.status_id,
-            "template_id": project.template_id,
-            "created_at": project.created_at,
-            "publish_date": project.publish_date,
-            "tasks": tasks
-        }
-
-        project_details.append(project_dict)
-
-    return {"projects": project_details}
-
-
 @router.get("/{project_details_id}", response_model=ProjectWithDetails, status_code=status.HTTP_200_OK)
 def get_project(
     project_details_id: int, 
