@@ -239,6 +239,14 @@ def delete_task_attachment(
 
     session.delete(attachment)
     session.commit()
+    
+    
+@route.get("/collaborator", response_model=list[ProjectTaskPublic], status_code=status.HTTP_200_OK)
+def get_tasks_by_collaborator(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+): 
+    
 
 
 @router.get("/{task_id}/attachments", response_model=list[ProjectTaskAttachmentPublic], status_code=status.HTTP_200_OK)
