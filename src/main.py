@@ -12,6 +12,7 @@ from src.workspaces.router import router as workspaces_router
 from src.ideas.router import router as ideas_router
 from src.categories.router import router as categories_router
 from src.project_templates.router import router as project_templates_router
+from src.template_tasks.router import router as template_tasks_router
 from src.chat.router import router as chat_router
 from src.chat.websocket import websocket_chat_endpoint
 from src.db import get_session
@@ -74,6 +75,7 @@ app.include_router(ideas_router, prefix="/ideas", tags=["ideas"])
 app.include_router(categories_router, prefix="/categories", tags=["categories"])
 app.include_router(project_tasks_router, prefix="/project-tasks", tags=["project-tasks"])
 app.include_router(project_templates_router, prefix="/project-templates", tags=["project-templates"])
+app.include_router(template_tasks_router, prefix="/template-tasks", tags=["template-tasks"])
 app.include_router(chat_router, prefix="/chat", tags=["chat"])
 
 @app.get("/")

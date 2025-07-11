@@ -14,6 +14,65 @@ from sqlmodel import select, func
 router = APIRouter()
 
 
+@router.get("/template/{template_id}", response_model=list[TemplateTaskPublic])
+def list_template_tasks(
+    template_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """List all tasks for a specific template"""
+    # Validate that the template exists
+    template = session.get(ProjectTemplate, template_id)
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Template not found"
+        )
+    
+    # Validate that user has permission to view this template
+    if template.channel_id:
+        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+    
+    # Get all tasks for this template ordered by order field
+    tasks = session.exec(
+        select(TemplateTask).where(
+            TemplateTask.template_id == template_id
+        ).order_by(TemplateTask.order)
+    ).all()
+    
+    return tasks
+
+
+@router.get("/{task_id}", response_model=TemplateTaskPublic)
+def get_template_task(
+    task_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """Get a specific template task by ID"""
+    # Get the template task
+    template_task = session.get(TemplateTask, task_id)
+    if not template_task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Template task not found"
+        )
+    
+    # Get the template to validate permissions
+    template = session.get(ProjectTemplate, template_task.template_id)
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Template not found"
+        )
+    
+    # Validate that user has permission to view this template
+    if template.channel_id:
+        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+    
+    return template_task
+
+
 @router.post("/", response_model=TemplateTaskPublic, status_code=status.HTTP_201_CREATED)
 def create_template_task(
     task_data: TemplateTaskCreate,
@@ -109,3 +168,55 @@ def update_template_task(
     session.refresh(template_task)
     
     return template_task
+
+
+@router.delete("/{task_id}", response_model=None, status_code=status.HTTP_204_NO_CONTENT)
+def delete_template_task(
+    task_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """Delete a template task"""
+    # Get the template task
+    template_task = session.get(TemplateTask, task_id)
+    if not template_task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Template task not found"
+        )
+    
+    # Get the template to validate permissions
+    template = session.get(ProjectTemplate, template_task.template_id)
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Template not found"
+        )
+    
+    # Validate that user has permission to modify this template
+    if template.channel_id:
+        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+    
+    # Store the order of the task to be deleted and template_id for reordering
+    deleted_order = template_task.order
+    template_id = template_task.template_id
+    
+    # Delete the template task
+    session.delete(template_task)
+    session.commit()
+    
+    # Reorder remaining tasks to fill the gap
+    # Get all tasks with order greater than the deleted task's order
+    remaining_tasks = session.exec(
+        select(TemplateTask).where(
+            TemplateTask.template_id == template_id,
+            TemplateTask.order > deleted_order
+        ).order_by(TemplateTask.order)
+    ).all()
+    
+    # Update the order of each remaining task to fill the gap
+    for task in remaining_tasks:
+        task.order = task.order - 1
+        session.add(task)
+    
+    session.commit()
