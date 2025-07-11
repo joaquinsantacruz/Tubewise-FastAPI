@@ -1,13 +1,14 @@
 from datetime import datetime, timezone
 from typing import List, Optional, TYPE_CHECKING
 from sqlmodel import Field, SQLModel, Relationship
+from src.template_tasks.models import TemplateTaskCreateItem, TemplateTaskPublic
 
 
 if TYPE_CHECKING:
     from src.users.models import User
     from src.workspaceChannels.models import WorkspaceChannel
     from src.projects.models import Project
-    from src.template_tasks.models import TemplateTask, TemplateTaskCreateItem
+    from src.template_tasks.models import TemplateTask
 
 
 class ProjectTemplateBase(SQLModel):
@@ -30,22 +31,6 @@ class ProjectTemplate(ProjectTemplateBase, table=True):
     projects: List["Project"] = Relationship(back_populates="template")
 
 
-class TemplateTask(SQLModel, table=True):
-    """Model for template tasks"""
-    __tablename__ = "template_tasks"
-    
-    id: Optional[int] = Field(default=None, primary_key=True)
-    name: str = Field(min_length=1, max_length=200)
-    template_id: int = Field(foreign_key="project_templates.id", index=True)
-    default_collaborator_id: Optional[int] = Field(default=None, foreign_key="users.id", index=True)
-    auto_assign: bool = Field(default=False, description="Whether to auto-assign this task to the default collaborator")
-    order: int = Field(description="Order of the task in the template")
-    
-    # Relationships
-    template: ProjectTemplate = Relationship(back_populates="template_tasks")
-    project_tasks: List["ProjectTask"] = Relationship(back_populates="template_task")
-
-
 # Request/Response models
 class ProjectTemplateCreate(ProjectTemplateBase):
     """Schema for creating a new project template"""
@@ -56,7 +41,7 @@ class ProjectTemplateCreateWithTasks(SQLModel):
     """Schema for creating a new project template with its tasks"""
     name: str = Field(min_length=1, max_length=200)
     channel_id: Optional[int] = None
-    tasks: List["TemplateTaskCreateItem"] = Field(min_items=1, description="List of tasks to create")
+    tasks: List[TemplateTaskCreateItem] = Field(min_items=1, description="List of tasks to create")
 
 
 class ProjectTemplateCreateWithTaskNames(SQLModel):
@@ -94,4 +79,4 @@ class ProjectTemplateWithDetails(ProjectTemplatePublic):
 
 class ProjectTemplateWithTasks(ProjectTemplatePublic):
     """Project template schema with tasks"""
-    tasks: List["TemplateTaskPublic"] = Field(default_factory=list)
+    tasks: List[TemplateTaskPublic] = Field(default_factory=list)
