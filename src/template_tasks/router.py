@@ -3,7 +3,7 @@ from sqlmodel import Session
 
 from src.db import get_session
 from src.auth.utils import get_current_user
-from src.template_tasks.models import TemplateTaskPublic, TemplateTaskCreate, TemplateTask
+from src.template_tasks.models import TemplateTaskPublic, TemplateTaskCreate, TemplateTask, TemplateTaskUpdate
 from src.users.models import User
 from src.project_templates.models import ProjectTemplate
 from src.project_templates.utils import validate_user_is_channel_manager
@@ -57,3 +57,55 @@ def create_template_task(
     session.refresh(new_task)
     
     return new_task
+
+
+@router.patch("/{task_id}", response_model=TemplateTaskPublic, status_code=status.HTTP_200_OK)
+def update_template_task(
+    task_id: int,
+    task_data: TemplateTaskUpdate,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """Update an existing template task"""
+    # Get the template task
+    template_task = session.get(TemplateTask, task_id)
+    if not template_task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Template task not found"
+        )
+    
+    # Get the template to validate permissions
+    template = session.get(ProjectTemplate, template_task.template_id)
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Template not found"
+        )
+    
+    # Validate that user has permission to modify this template
+    if template.channel_id:
+        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+    
+    # Validate default_collaborator_id if provided (and not None)
+    if task_data.default_collaborator_id is not None:
+        validate_collaborator_exists(task_data.default_collaborator_id, template.channel_id, session)
+    
+    # Update the template task fields
+    if task_data.name is not None:
+        template_task.name = task_data.name
+    
+    # Handle default_collaborator_id update/removal
+    # Check if the field was explicitly provided in the request
+    update_data = task_data.model_dump(exclude_unset=True)
+    if 'default_collaborator_id' in update_data:
+        template_task.default_collaborator_id = task_data.default_collaborator_id
+    
+    if task_data.auto_assign is not None:
+        template_task.auto_assign = task_data.auto_assign
+    
+    session.add(template_task)
+    session.commit()
+    session.refresh(template_task)
+    
+    return template_task

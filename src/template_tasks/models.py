@@ -50,6 +50,8 @@ class TemplateTaskCreate(SQLModel):
 class TemplateTaskUpdate(SQLModel):
     """Schema for updating a template task"""
     name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    default_collaborator_id: Optional[int] = Field(default=None, description="Default user to assign this task to (null to remove)")
+    auto_assign: Optional[bool] = Field(default=None, description="Whether to auto-assign this task to the default collaborator")
 
 
 class TemplateTaskPublic(SQLModel):
