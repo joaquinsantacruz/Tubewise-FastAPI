@@ -503,3 +503,37 @@ def youtube_channel_callback(
         session.commit()
 
     return workspace_channel
+
+
+@router.get("/{channel_id}/user-role", response_model=Role, status_code=status.HTTP_200_OK)
+def get_channel_user_role(
+    channel_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Get the role of the current user in a specific channel.
+
+    @route GET /{channel_id}/user-role
+    @param {int} channel_id - ID of the channel.
+    @param {User} current_user - Authenticated user.
+    @param {Session} session - Database session.
+    @returns {Role} - Role of the user in the channel.
+    @throws {404} - If the channel is not found or if the user is not a member of the channel.
+    """
+    query = select(ChannelUser).where(
+        (ChannelUser.channel_id == channel_id) & 
+        (ChannelUser.user_id == current_user.id)
+    )
+    
+    user_channel = session.exec(query).first()
+    
+    if not user_channel:
+        raise HTTPException(status_code=404, detail="You are not a member of this channel")
+    
+    role = session.get(Role, user_channel.role_id)
+    
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found")
+    
+    return role
