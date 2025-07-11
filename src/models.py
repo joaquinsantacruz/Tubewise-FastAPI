@@ -80,6 +80,12 @@ __all__ = [
     "Project", "ProjectCreate", "ProjectUpdate", "ProjectPublic", "ProjectWithDetails",
     "ProjectStatus", "ProjectStatusCreate", "ProjectStatusUpdate", "ProjectStatusPublic",
     
+    # Tasks
+    "Task", "TaskCreate", "TaskUpdate", "TaskPublic", "TaskWithDetails",
+    "TaskStatus", "TaskStatusCreate", "TaskStatusUpdate", "TaskStatusPublic",
+    "TaskAttachment", "TaskAttachmentCreate", "TaskAttachmentUpdate", "TaskAttachmentPublic",
+    "TaskNote", "TaskNoteCreate", "TaskNoteUpdate", "TaskNotePublic",
+
     # Workspace Channel Invites
     "WorkspaceChannelInvite", "WorkspaceChannelInviteCreate", "WorkspaceChannelInvitePublic",
     
