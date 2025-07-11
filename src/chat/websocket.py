@@ -10,103 +10,84 @@ from src.chat.models import (
     ChatGroup, ChatGroupMessage, ChatDMThread, ChatDMMessage,
     ChatProjectThread, ChatProjectMessage, ChatTaskThread, ChatTaskMessage
 )
+from src.projects.models import Project
+from src.project_tasks.models import ProjectTask
 
 class ConnectionManager:
     def __init__(self):
-        # Store active connections by type and ID
-        self.group_connections: Dict[int, List[WebSocket]] = {}
-        self.dm_connections: Dict[int, List[WebSocket]] = {}
-        self.project_connections: Dict[int, List[WebSocket]] = {}
-        self.task_connections: Dict[int, List[WebSocket]] = {}
-        self.user_connections: Dict[int, WebSocket] = {}  # Map user_id to their active connection
+        # Store active connections by user and their subscribed chats
+        self.user_connections: Dict[int, WebSocket] = {}
+        self.chat_subscriptions: Dict[str, List[int]] = {}  # chat_type:thread_id -> [user_ids]
+        self.user_subscriptions: Dict[int, List[str]] = {}  # user_id -> [chat_type:thread_id]
 
-    async def connect_group(self, websocket: WebSocket, group_id: int, user_id: int):
+    async def connect_user(self, websocket: WebSocket, user_id: int):
         await websocket.accept()
-        if group_id not in self.group_connections:
-            self.group_connections[group_id] = []
-        self.group_connections[group_id].append(websocket)
         self.user_connections[user_id] = websocket
+        self.user_subscriptions[user_id] = []
 
-    async def connect_dm(self, websocket: WebSocket, thread_id: int, user_id: int):
-        await websocket.accept()
-        if thread_id not in self.dm_connections:
-            self.dm_connections[thread_id] = []
-        self.dm_connections[thread_id].append(websocket)
-        self.user_connections[user_id] = websocket
-
-    async def connect_project(self, websocket: WebSocket, thread_id: int, user_id: int):
-        await websocket.accept()
-        if thread_id not in self.project_connections:
-            self.project_connections[thread_id] = []
-        self.project_connections[thread_id].append(websocket)
-        self.user_connections[user_id] = websocket
-
-    async def connect_task(self, websocket: WebSocket, thread_id: int, user_id: int):
-        await websocket.accept()
-        if thread_id not in self.task_connections:
-            self.task_connections[thread_id] = []
-        self.task_connections[thread_id].append(websocket)
-        self.user_connections[user_id] = websocket
-
-    def disconnect(self, websocket: WebSocket, user_id: int):
-        # Remove from all connection lists
-        for connections in [self.group_connections, self.dm_connections, self.project_connections, self.task_connections]:
-            for thread_id, conns in list(connections.items()):
-                if websocket in conns:
-                    conns.remove(websocket)
-                    if not conns:
-                        del connections[thread_id]
-        
-        # Remove from user connections
+    def disconnect_user(self, user_id: int):
         if user_id in self.user_connections:
             del self.user_connections[user_id]
+        if user_id in self.user_subscriptions:
+            del self.user_subscriptions[user_id]
+        
+        # Remove user from all chat subscriptions
+        for chat_key, user_ids in list(self.chat_subscriptions.items()):
+            if user_id in user_ids:
+                user_ids.remove(user_id)
+                if not user_ids:
+                    del self.chat_subscriptions[chat_key]
 
-    async def send_personal_message(self, message: str, websocket: WebSocket):
-        await websocket.send_text(message)
+    def subscribe_to_chat(self, user_id: int, chat_type: str, thread_id: int):
+        """Subscribe a user to a specific chat"""
+        chat_key = f"{chat_type}:{thread_id}"
+        
+        if chat_key not in self.chat_subscriptions:
+            self.chat_subscriptions[chat_key] = []
+        
+        if user_id not in self.chat_subscriptions[chat_key]:
+            self.chat_subscriptions[chat_key].append(user_id)
+        
+        if user_id not in self.user_subscriptions:
+            self.user_subscriptions[user_id] = []
+        
+        if chat_key not in self.user_subscriptions[user_id]:
+            self.user_subscriptions[user_id].append(chat_key)
 
-    async def broadcast_to_group(self, message: str, group_id: int):
-        if group_id in self.group_connections:
-            for connection in self.group_connections[group_id]:
-                try:
-                    await connection.send_text(message)
-                except:
-                    # Remove dead connections
-                    self.group_connections[group_id].remove(connection)
+    def unsubscribe_from_chat(self, user_id: int, chat_type: str, thread_id: int):
+        """Unsubscribe a user from a specific chat"""
+        chat_key = f"{chat_type}:{thread_id}"
+        
+        if chat_key in self.chat_subscriptions and user_id in self.chat_subscriptions[chat_key]:
+            self.chat_subscriptions[chat_key].remove(user_id)
+            if not self.chat_subscriptions[chat_key]:
+                del self.chat_subscriptions[chat_key]
+        
+        if user_id in self.user_subscriptions and chat_key in self.user_subscriptions[user_id]:
+            self.user_subscriptions[user_id].remove(chat_key)
 
-    async def broadcast_to_dm(self, message: str, thread_id: int):
-        if thread_id in self.dm_connections:
-            for connection in self.dm_connections[thread_id]:
-                try:
-                    await connection.send_text(message)
-                except:
-                    # Remove dead connections
-                    self.dm_connections[thread_id].remove(connection)
+    async def send_to_user(self, user_id: int, message: str):
+        """Send message to a specific user"""
+        if user_id in self.user_connections:
+            try:
+                await self.user_connections[user_id].send_text(message)
+            except:
+                # Remove dead connection
+                self.disconnect_user(user_id)
 
-    async def broadcast_to_project(self, message: str, thread_id: int):
-        if thread_id in self.project_connections:
-            for connection in self.project_connections[thread_id]:
-                try:
-                    await connection.send_text(message)
-                except:
-                    # Remove dead connections
-                    self.project_connections[thread_id].remove(connection)
-
-    async def broadcast_to_task(self, message: str, thread_id: int):
-        if thread_id in self.task_connections:
-            for connection in self.task_connections[thread_id]:
-                try:
-                    await connection.send_text(message)
-                except:
-                    # Remove dead connections
-                    self.task_connections[thread_id].remove(connection)
+    async def broadcast_to_chat(self, message: str, chat_type: str, thread_id: int):
+        """Broadcast message to all users subscribed to a specific chat"""
+        chat_key = f"{chat_type}:{thread_id}"
+        if chat_key in self.chat_subscriptions:
+            for user_id in self.chat_subscriptions[chat_key][:]:  # Copy list to avoid modification during iteration
+                await self.send_to_user(user_id, message)
 
 manager = ConnectionManager()
 
-# WebSocket endpoint for group chat
-async def websocket_group_endpoint(
+# Single WebSocket endpoint for all chat types
+async def websocket_chat_endpoint(
     websocket: WebSocket,
     workspace_id: int,
-    group_id: int,
     session: Session = Depends(get_session)
 ):
     # Authenticate user via WebSocket
@@ -115,251 +96,205 @@ async def websocket_group_endpoint(
         await websocket.close(code=4001, reason="Authentication failed")
         return
 
-    # Verify group exists and user has access
-    group = session.exec(select(ChatGroup).where(
-        (ChatGroup.id == group_id) & (ChatGroup.workspace_id == workspace_id)
-    )).first()
-    
-    if not group:
-        await websocket.close(code=4004, reason="Group not found")
-        return
-
-    await manager.connect_group(websocket, group_id, user.id)
+    await manager.connect_user(websocket, user.id)
     
     try:
         while True:
             data = await websocket.receive_text()
             message_data = json.loads(data)
             
-            if message_data.get("type") == "message":
-                content = message_data.get("content", "")
-                
-                # Save message to database
-                new_message = ChatGroupMessage(
-                    group_id=group_id,
-                    sender_id=user.id,
-                    content=content
-                )
-                session.add(new_message)
-                session.commit()
-                session.refresh(new_message)
-                
-                # Broadcast message to all connected users
-                message_payload = {
-                    "type": "message",
-                    "id": new_message.id,
-                    "sender_id": new_message.sender_id,
-                    "content": new_message.content,
-                    "created_at": new_message.created_at.isoformat(),
-                    "sender_name": user.name
-                }
-                
-                await manager.broadcast_to_group(json.dumps(message_payload), group_id)
-                
-            elif message_data.get("type") == "typing":
-                # Broadcast typing indicator
-                typing_payload = {
-                    "type": "typing",
-                    "user_id": user.id,
-                    "user_name": user.name
-                }
-                await manager.broadcast_to_group(json.dumps(typing_payload), group_id)
-                
-    except WebSocketDisconnect:
-        manager.disconnect(websocket, user.id)
-
-# WebSocket endpoint for direct messages
-async def websocket_dm_endpoint(
-    websocket: WebSocket,
-    workspace_id: int,
-    thread_id: int,
-    session: Session = Depends(get_session)
-):
-    # Authenticate user via WebSocket
-    user = await get_current_user_ws(websocket, session)
-    if not user:
-        await websocket.close(code=4001, reason="Authentication failed")
-        return
-
-    # Verify thread exists and user has access
-    thread = session.exec(select(ChatDMThread).where(
-        (ChatDMThread.id == thread_id) & 
-        (ChatDMThread.workspace_id == workspace_id) &
-        ((ChatDMThread.user1_id == user.id) | (ChatDMThread.user2_id == user.id))
-    )).first()
-    
-    if not thread:
-        await websocket.close(code=4004, reason="Thread not found or access denied")
-        return
-
-    await manager.connect_dm(websocket, thread_id, user.id)
-    
-    try:
-        while True:
-            data = await websocket.receive_text()
-            message_data = json.loads(data)
+            action = message_data.get("action")
             
-            if message_data.get("type") == "message":
+            if action == "subscribe":
+                # Subscribe to a chat
+                chat_type = message_data.get("chat_type")  # "group", "dm", "project", "task"
+                thread_id = message_data.get("thread_id")
+                
+                if not chat_type or not thread_id:
+                    await manager.send_to_user(user.id, json.dumps({
+                        "type": "error",
+                        "message": "Missing chat_type or thread_id"
+                    }))
+                    continue
+                
+                # Verify access based on chat type
+                has_access = await verify_chat_access(user, chat_type, thread_id, workspace_id, session)
+                if not has_access:
+                    await manager.send_to_user(user.id, json.dumps({
+                        "type": "error",
+                        "message": "Access denied to this chat"
+                    }))
+                    continue
+                
+                manager.subscribe_to_chat(user.id, chat_type, thread_id)
+                await manager.send_to_user(user.id, json.dumps({
+                    "type": "subscribed",
+                    "chat_type": chat_type,
+                    "thread_id": thread_id
+                }))
+                
+            elif action == "unsubscribe":
+                # Unsubscribe from a chat
+                chat_type = message_data.get("chat_type")
+                thread_id = message_data.get("thread_id")
+                
+                if chat_type and thread_id:
+                    manager.unsubscribe_from_chat(user.id, chat_type, thread_id)
+                    await manager.send_to_user(user.id, json.dumps({
+                        "type": "unsubscribed",
+                        "chat_type": chat_type,
+                        "thread_id": thread_id
+                    }))
+                
+            elif action == "message":
+                # Send a message to a chat
+                chat_type = message_data.get("chat_type")
+                thread_id = message_data.get("thread_id")
                 content = message_data.get("content", "")
                 
-                # Save message to database
-                new_message = ChatDMMessage(
-                    thread_id=thread_id,
-                    sender_id=user.id,
-                    content=content
-                )
-                session.add(new_message)
-                session.commit()
-                session.refresh(new_message)
+                if not chat_type or not thread_id or not content:
+                    await manager.send_to_user(user.id, json.dumps({
+                        "type": "error",
+                        "message": "Missing chat_type, thread_id, or content"
+                    }))
+                    continue
                 
-                # Broadcast message to all connected users
+                # Verify access
+                has_access = await verify_chat_access(user, chat_type, thread_id, workspace_id, session)
+                if not has_access:
+                    await manager.send_to_user(user.id, json.dumps({
+                        "type": "error",
+                        "message": "Access denied to this chat"
+                    }))
+                    continue
+                
+                # Save message to database
+                saved_message = await save_message_to_db(user, chat_type, thread_id, content, session)
+                if not saved_message:
+                    await manager.send_to_user(user.id, json.dumps({
+                        "type": "error",
+                        "message": "Failed to save message"
+                    }))
+                    continue
+                
+                # Broadcast message to all subscribed users
                 message_payload = {
                     "type": "message",
-                    "id": new_message.id,
-                    "sender_id": new_message.sender_id,
-                    "content": new_message.content,
-                    "created_at": new_message.created_at.isoformat(),
-                    "sender_name": user.name
+                    "chat_type": chat_type,
+                    "thread_id": thread_id,
+                    "message": {
+                        "id": saved_message.id,
+                        "sender_id": saved_message.sender_id,
+                        "content": saved_message.content,
+                        "created_at": saved_message.created_at.isoformat(),
+                        "sender_name": user.name
+                    }
                 }
                 
-                await manager.broadcast_to_dm(json.dumps(message_payload), thread_id)
+                await manager.broadcast_to_chat(json.dumps(message_payload), chat_type, thread_id)
                 
-            elif message_data.get("type") == "typing":
-                # Broadcast typing indicator
-                typing_payload = {
-                    "type": "typing",
-                    "user_id": user.id,
-                    "user_name": user.name
-                }
-                await manager.broadcast_to_dm(json.dumps(typing_payload), thread_id)
+            elif action == "typing":
+                # Send typing indicator
+                chat_type = message_data.get("chat_type")
+                thread_id = message_data.get("thread_id")
+                
+                if chat_type and thread_id:
+                    typing_payload = {
+                        "type": "typing",
+                        "chat_type": chat_type,
+                        "thread_id": thread_id,
+                        "user_id": user.id,
+                        "user_name": user.name
+                    }
+                    await manager.broadcast_to_chat(json.dumps(typing_payload), chat_type, thread_id)
                 
     except WebSocketDisconnect:
-        manager.disconnect(websocket, user.id)
+        manager.disconnect_user(user.id)
 
-# WebSocket endpoint for project chat
-async def websocket_project_endpoint(
-    websocket: WebSocket,
-    workspace_id: int,
-    thread_id: int,
-    session: Session = Depends(get_session)
-):
-    # Authenticate user via WebSocket
-    user = await get_current_user_ws(websocket, session)
-    if not user:
-        await websocket.close(code=4001, reason="Authentication failed")
-        return
-
-    # Verify thread exists
-    thread = session.exec(select(ChatProjectThread).where(ChatProjectThread.id == thread_id)).first()
+async def verify_chat_access(user: User, chat_type: str, thread_id: int, workspace_id: int, session: Session) -> bool:
+    """Verify user has access to the specified chat"""
+    if chat_type == "group":
+        group = session.exec(select(ChatGroup).where(
+            (ChatGroup.id == thread_id) & (ChatGroup.workspace_id == workspace_id)
+        )).first()
+        return group is not None
     
-    if not thread:
-        await websocket.close(code=4004, reason="Thread not found")
-        return
-
-    await manager.connect_project(websocket, thread_id, user.id)
+    elif chat_type == "dm":
+        thread = session.exec(select(ChatDMThread).where(
+            (ChatDMThread.id == thread_id) & 
+            (ChatDMThread.workspace_id == workspace_id) &
+            ((ChatDMThread.user1_id == user.id) | (ChatDMThread.user2_id == user.id))
+        )).first()
+        return thread is not None
     
+    elif chat_type == "project":
+        thread = session.exec(select(ChatProjectThread).where(ChatProjectThread.id == thread_id)).first()
+        if not thread:
+            return False
+        
+        project = session.exec(select(Project).where(Project.id == thread.project_id)).first()
+        if not project:
+            return False
+        
+        # Check if user has access to the project's channel
+        from src.chat.router import check_user_channel_access
+        return check_user_channel_access(user.id, project.channel_id, session)
+    
+    elif chat_type == "task":
+        thread = session.exec(select(ChatTaskThread).where(ChatTaskThread.id == thread_id)).first()
+        if not thread:
+            return False
+        
+        task = session.exec(select(ProjectTask).where(ProjectTask.id == thread.task_id)).first()
+        if not task:
+            return False
+        
+        project = session.exec(select(Project).where(Project.id == task.project_id)).first()
+        if not project:
+            return False
+        
+        # Check if user has access to the project's channel OR is the task assignee
+        from src.chat.router import check_user_channel_access
+        has_channel_access = check_user_channel_access(user.id, project.channel_id, session)
+        is_assignee = task.assignee_id == user.id
+        return has_channel_access or is_assignee
+    
+    return False
+
+async def save_message_to_db(user: User, chat_type: str, thread_id: int, content: str, session: Session):
+    """Save message to appropriate database table"""
     try:
-        while True:
-            data = await websocket.receive_text()
-            message_data = json.loads(data)
-            
-            if message_data.get("type") == "message":
-                content = message_data.get("content", "")
-                
-                # Save message to database
-                new_message = ChatProjectMessage(
-                    thread_id=thread_id,
-                    sender_id=user.id,
-                    content=content
-                )
-                session.add(new_message)
-                session.commit()
-                session.refresh(new_message)
-                
-                # Broadcast message to all connected users
-                message_payload = {
-                    "type": "message",
-                    "id": new_message.id,
-                    "sender_id": new_message.sender_id,
-                    "content": new_message.content,
-                    "created_at": new_message.created_at.isoformat(),
-                    "sender_name": user.name
-                }
-                
-                await manager.broadcast_to_project(json.dumps(message_payload), thread_id)
-                
-            elif message_data.get("type") == "typing":
-                # Broadcast typing indicator
-                typing_payload = {
-                    "type": "typing",
-                    "user_id": user.id,
-                    "user_name": user.name
-                }
-                await manager.broadcast_to_project(json.dumps(typing_payload), thread_id)
-                
-    except WebSocketDisconnect:
-        manager.disconnect(websocket, user.id)
-
-# WebSocket endpoint for task chat
-async def websocket_task_endpoint(
-    websocket: WebSocket,
-    workspace_id: int,
-    thread_id: int,
-    session: Session = Depends(get_session)
-):
-    # Authenticate user via WebSocket
-    user = await get_current_user_ws(websocket, session)
-    if not user:
-        await websocket.close(code=4001, reason="Authentication failed")
-        return
-
-    # Verify thread exists
-    thread = session.exec(select(ChatTaskThread).where(ChatTaskThread.id == thread_id)).first()
-    
-    if not thread:
-        await websocket.close(code=4004, reason="Thread not found")
-        return
-
-    await manager.connect_task(websocket, thread_id, user.id)
-    
-    try:
-        while True:
-            data = await websocket.receive_text()
-            message_data = json.loads(data)
-            
-            if message_data.get("type") == "message":
-                content = message_data.get("content", "")
-                
-                # Save message to database
-                new_message = ChatTaskMessage(
-                    thread_id=thread_id,
-                    sender_id=user.id,
-                    content=content
-                )
-                session.add(new_message)
-                session.commit()
-                session.refresh(new_message)
-                
-                # Broadcast message to all connected users
-                message_payload = {
-                    "type": "message",
-                    "id": new_message.id,
-                    "sender_id": new_message.sender_id,
-                    "content": new_message.content,
-                    "created_at": new_message.created_at.isoformat(),
-                    "sender_name": user.name
-                }
-                
-                await manager.broadcast_to_task(json.dumps(message_payload), thread_id)
-                
-            elif message_data.get("type") == "typing":
-                # Broadcast typing indicator
-                typing_payload = {
-                    "type": "typing",
-                    "user_id": user.id,
-                    "user_name": user.name
-                }
-                await manager.broadcast_to_task(json.dumps(typing_payload), thread_id)
-                
-    except WebSocketDisconnect:
-        manager.disconnect(websocket, user.id) 
+        if chat_type == "group":
+            message = ChatGroupMessage(
+                group_id=thread_id,
+                sender_id=user.id,
+                content=content
+            )
+        elif chat_type == "dm":
+            message = ChatDMMessage(
+                thread_id=thread_id,
+                sender_id=user.id,
+                content=content
+            )
+        elif chat_type == "project":
+            message = ChatProjectMessage(
+                thread_id=thread_id,
+                sender_id=user.id,
+                content=content
+            )
+        elif chat_type == "task":
+            message = ChatTaskMessage(
+                thread_id=thread_id,
+                sender_id=user.id,
+                content=content
+            )
+        else:
+            return None
+        
+        session.add(message)
+        session.commit()
+        session.refresh(message)
+        return message
+    except Exception as e:
+        session.rollback()
+        return None 

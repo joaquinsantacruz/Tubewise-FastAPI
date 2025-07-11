@@ -13,12 +13,7 @@ from src.ideas.router import router as ideas_router
 from src.categories.router import router as categories_router
 from src.project_templates.router import router as project_templates_router
 from src.chat.router import router as chat_router
-from src.chat.websocket import (
-    websocket_group_endpoint,
-    websocket_dm_endpoint,
-    websocket_project_endpoint,
-    websocket_task_endpoint
-)
+from src.chat.websocket import websocket_chat_endpoint
 from src.db import get_session
 import os
 from dotenv import load_dotenv
@@ -85,39 +80,11 @@ app.include_router(chat_router, prefix="/chat", tags=["chat"])
 def root():
     return {"message": "FastAPI working from EC2!"}
 
-# WebSocket endpoints for real-time chat
-@app.websocket("/ws/workspaces/{workspace_id}/group/{group_id}")
-async def websocket_group_chat(
+# Single WebSocket endpoint for all chat types
+@app.websocket("/ws/workspaces/{workspace_id}/chat")
+async def websocket_chat(
     websocket: WebSocket,
     workspace_id: int,
-    group_id: int,
     session: Session = Depends(get_session)
 ):
-    await websocket_group_endpoint(websocket, workspace_id, group_id, session)
-
-@app.websocket("/ws/workspaces/{workspace_id}/dm/{thread_id}")
-async def websocket_dm_chat(
-    websocket: WebSocket,
-    workspace_id: int,
-    thread_id: int,
-    session: Session = Depends(get_session)
-):
-    await websocket_dm_endpoint(websocket, workspace_id, thread_id, session)
-
-@app.websocket("/ws/workspaces/{workspace_id}/project/{thread_id}")
-async def websocket_project_chat(
-    websocket: WebSocket,
-    workspace_id: int,
-    thread_id: int,
-    session: Session = Depends(get_session)
-):
-    await websocket_project_endpoint(websocket, workspace_id, thread_id, session)
-
-@app.websocket("/ws/workspaces/{workspace_id}/task/{thread_id}")
-async def websocket_task_chat(
-    websocket: WebSocket,
-    workspace_id: int,
-    thread_id: int,
-    session: Session = Depends(get_session)
-):
-    await websocket_task_endpoint(websocket, workspace_id, thread_id, session)
+    await websocket_chat_endpoint(websocket, workspace_id, session)
