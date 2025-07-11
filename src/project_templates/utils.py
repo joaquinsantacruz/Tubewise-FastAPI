@@ -1,6 +1,7 @@
 from sqlmodel import Session, select
 from fastapi import HTTPException, status
-from src.project_templates.models import TemplateTask, ProjectTemplate
+from src.project_templates.models import ProjectTemplate
+from src.template_tasks.models import TemplateTask
 from src.projects.models import Project
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.roles.models import Role, RoleEnum
@@ -85,6 +86,81 @@ def validate_channel_exists(channel_id: int, session: Session) -> WorkspaceChann
             detail="Channel not found"
         )
     return channel
+
+
+def validate_task_orders(tasks_data: list) -> None:
+    """
+    Validate that task orders are consecutive, unique, and greater than 0.
+    
+    Args:
+        tasks_data: List of task data dictionaries with 'order' field
+        
+    Raises:
+        HTTPException: If orders are invalid (duplicated, missing values, or <= 0)
+    """
+    if not tasks_data:
+        return
+    
+    # Extract all order values from tasks
+    orders = []
+    for task in tasks_data:
+        if "order" in task and task["order"] is not None:
+            orders.append(task["order"])
+    
+    if not orders:
+        return
+    
+    # Check that all orders are greater than 0
+    if any(order <= 0 for order in orders):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Task orders must be greater than 0"
+        )
+    
+    # Check for duplicates
+    if len(orders) != len(set(orders)):
+        duplicates = [order for order in set(orders) if orders.count(order) > 1]
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Task orders must be unique. Found duplicated values: {sorted(duplicates)}"
+        )
+    
+    # Check that orders are consecutive (1 to N without gaps)
+    min_order = min(orders)
+    max_order = max(orders)
+    expected_count = len(orders)
+    
+    # Orders should go from 1 to N (where N is the number of tasks)
+    if min_order != 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Task orders must start from 1"
+        )
+    
+    if max_order != expected_count:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Task orders must be consecutive from 1 to {expected_count}, but found max order: {max_order}"
+        )
+    
+    # Check that all numbers from 1 to expected_count are present
+    expected_orders = set(range(1, expected_count + 1))
+    actual_orders = set(orders)
+    
+    if actual_orders != expected_orders:
+        missing = expected_orders - actual_orders
+        extra = actual_orders - expected_orders
+        
+        error_parts = []
+        if missing:
+            error_parts.append(f"Missing orders: {sorted(missing)}")
+        if extra:
+            error_parts.append(f"Extra orders: {sorted(extra)}")
+            
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Task orders must be consecutive from 1 to {expected_count}. {', '.join(error_parts)}"
+        )
 
 
 def create_project_template_with_tasks(
@@ -234,9 +310,10 @@ def delete_project_template_with_tasks(
 
 
 def validate_collaborator_exists(
-        user_id: int,
-        channel_id: int,
-        session: Session) -> None:
+    user_id: int,
+    channel_id: int,
+    session: Session
+) -> None:
     """
     Validate that a collaborator (user) exists.
     
@@ -245,7 +322,7 @@ def validate_collaborator_exists(
         session: Database session
         
     Raises:
-        HTTPException: If user does not exist
+        HTTPException: If user does not exist, is not part of channel, or doesn't have collaborator role
     """
     user = session.get(User, user_id)
     if not user:
@@ -254,15 +331,17 @@ def validate_collaborator_exists(
             detail=f"User with ID {user_id} not found"
         )
     
+    # Check if user is part of the channel with collaborator role
     channel_user = session.exec(
-        select(ChannelUser).where(
+        select(ChannelUser).join(Role).where(
             ChannelUser.user_id == user_id,
-            ChannelUser.channel_id == channel_id
+            ChannelUser.channel_id == channel_id,
+            Role.name == RoleEnum.collaborator
         )
     ).first()
     
     if not channel_user:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"User with ID {user_id} is not part of channel {channel_id}"
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"User with ID {user_id} is not a collaborator in channel {channel_id}"
         )

@@ -27,15 +27,20 @@ from src.workspaceChannelInvites.models import (
     WorkspaceChannelInvite, WorkspaceChannelInviteCreate, WorkspaceChannelInvitePublic
 )
 from src.project_templates.models import (
-    ProjectTemplate, ProjectTemplateCreate,
-    ProjectTemplateUpdate, ProjectTemplatePublic, ProjectTemplateWithDetails,
-    TemplateTask, TemplateTaskCreate, TemplateTaskUpdate, TemplateTaskPublic
+    ProjectTemplate, ProjectTemplateCreate, ProjectTemplateCreateWithTasks, ProjectTemplateCreateWithTaskNames,
+    ProjectTemplateUpdate, ProjectTemplatePublic, ProjectTemplateWithDetails, ProjectTemplateWithTasks,
+    ProjectTemplateListItem
+)
+from src.template_tasks.models import (
+    TemplateTask, TemplateTaskCreate, TemplateTaskUpdate, TemplateTaskPublic,
+    TemplateTaskCreateItem, TemplateTaskUpdateItem
 )
 from src.project_tasks.models import (
-    ProjectTask, ProjectTaskCreate, ProjectTaskUpdate, ProjectTaskPublic, ProjectTaskWithDetails,
-    ProjectTaskAttachment, ProjectTaskAttachmentCreate, ProjectTaskAttachmentUpdate, ProjectTaskAttachmentPublic,
-    ProjectTaskExternalLink, ProjectTaskExternalLinkCreate, ProjectTaskExternalLinkUpdate, ProjectTaskExternalLinkPublic,
-    TaskStatus, TaskStatusCreate, TaskStatusUpdate, TaskStatusPublic
+    ProjectTask, ProjectTaskCreate, ProjectTaskUpdate, ProjectTaskPublic, ProjectTaskPublicWithUser,
+    ProjectTaskWithDetails, ProjectTaskAttachment, ProjectTaskAttachmentCreate, ProjectTaskAttachmentUpdate, 
+    ProjectTaskAttachmentPublic, ProjectTaskExternalLink, ProjectTaskExternalLinkCreate, 
+    ProjectTaskExternalLinkUpdate, ProjectTaskExternalLinkPublic, TaskStatus, TaskStatusCreate, 
+    TaskStatusUpdate, TaskStatusPublic
 )
 
 __all__ = [
@@ -71,22 +76,22 @@ __all__ = [
     "Project", "ProjectCreate", "ProjectUpdate", "ProjectPublic", "ProjectWithDetails",
     "ProjectStatus", "ProjectStatusCreate", "ProjectStatusUpdate", "ProjectStatusPublic",
     
-    # Tasks
-    "Task", "TaskCreate", "TaskUpdate", "TaskPublic", "TaskWithDetails",
-    "TaskStatus", "TaskStatusCreate", "TaskStatusUpdate", "TaskStatusPublic",
-    "TaskAttachment", "TaskAttachmentCreate", "TaskAttachmentUpdate", "TaskAttachmentPublic",
-    "TaskNote", "TaskNoteCreate", "TaskNoteUpdate", "TaskNotePublic",
-
     # Workspace Channel Invites
     "WorkspaceChannelInvite", "WorkspaceChannelInviteCreate", "WorkspaceChannelInvitePublic",
     
     # Project Templates
-    "ProjectTemplate", "ProjectTemplateCreate", "ProjectTemplateUpdate", "ProjectTemplatePublic", "ProjectTemplateWithDetails",
+    "ProjectTemplate", "ProjectTemplateCreate", "ProjectTemplateCreateWithTasks", "ProjectTemplateCreateWithTaskNames",
+    "ProjectTemplateUpdate", "ProjectTemplatePublic", "ProjectTemplateWithDetails", "ProjectTemplateWithTasks",
+    "ProjectTemplateListItem",
+    
+    # Template Tasks
     "TemplateTask", "TemplateTaskCreate", "TemplateTaskUpdate", "TemplateTaskPublic",
+    "TemplateTaskCreateItem", "TemplateTaskUpdateItem",
     
     # Project Tasks
-    "ProjectTask", "ProjectTaskCreate", "ProjectTaskUpdate", "ProjectTaskPublic", "ProjectTaskWithDetails",
-    "ProjectTaskAttachment", "ProjectTaskAttachmentCreate", "ProjectTaskAttachmentUpdate", "ProjectTaskAttachmentPublic",
-    "ProjectTaskExternalLink", "ProjectTaskExternalLinkCreate", "ProjectTaskExternalLinkUpdate", "ProjectTaskExternalLinkPublic",
-    "TaskStatus", "TaskStatusCreate", "TaskStatusUpdate", "TaskStatusPublic",
+    "ProjectTask", "ProjectTaskCreate", "ProjectTaskUpdate", "ProjectTaskPublic", "ProjectTaskPublicWithUser",
+    "ProjectTaskWithDetails", "ProjectTaskAttachment", "ProjectTaskAttachmentCreate", "ProjectTaskAttachmentUpdate", 
+    "ProjectTaskAttachmentPublic", "ProjectTaskExternalLink", "ProjectTaskExternalLinkCreate", 
+    "ProjectTaskExternalLinkUpdate", "ProjectTaskExternalLinkPublic", "TaskStatus", "TaskStatusCreate", 
+    "TaskStatusUpdate", "TaskStatusPublic"
 ]

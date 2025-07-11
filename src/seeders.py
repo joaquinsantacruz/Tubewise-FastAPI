@@ -14,7 +14,8 @@ from src.priorities.models import Priority, PriorityEnum
 from src.roles.models import Role, RoleEnum
 from src.ideas.models import IdeaState, IdeaStateEnum
 from src.project_tasks.models import TaskStatus, TaskStatusEnum
-from src.project_templates.models import ProjectTemplate, TemplateTask
+from src.project_templates.models import ProjectTemplate
+from src.template_tasks.models import TemplateTask
 
 
 def seed_project_statuses(session: Session):

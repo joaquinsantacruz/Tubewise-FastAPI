@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 from datetime import datetime, timezone
 
 from src.roles.models import Role, RoleEnum
-from src.project_templates.models import TemplateTask
+from src.template_tasks.models import TemplateTask
 from src.project_tasks.models import ProjectTask
 from src.workspaceChannels.models import ChannelUser
 
