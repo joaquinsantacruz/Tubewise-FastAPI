@@ -4,10 +4,10 @@ from typing import List, Optional, TYPE_CHECKING
 from pydantic import BaseModel
 from sqlmodel import Field, SQLModel, Relationship
 from src.users.models import User, UserPublic
-if TYPE_CHECKING:
 
+if TYPE_CHECKING:
     from src.projects.models import Project
-    from src.project_templates.models import TemplateTask
+    from src.template_tasks.models import TemplateTask
     from src.priorities.models import Priority
 
 class TaskStatusEnum(str, Enum):

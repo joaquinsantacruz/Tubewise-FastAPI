@@ -29,7 +29,8 @@ def session_fixture():
     # Import all models to ensure they're registered
     import src.models
     
-    # Create all tables
+    # Drop all tables first, then create them
+    SQLModel.metadata.drop_all(engine)
     SQLModel.metadata.create_all(engine)
     
     with Session(engine) as session:

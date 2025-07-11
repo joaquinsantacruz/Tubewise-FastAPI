@@ -10,8 +10,6 @@ from src.project_templates.models import (
     ProjectTemplateCreateWithTasks,
     ProjectTemplateUpdate,
     ProjectTemplateListItem,
-    TemplateTask,
-    TemplateTaskPublic
 )
 from src.project_templates.utils import (
     get_project_template_tasks, 
@@ -22,6 +20,7 @@ from src.project_templates.utils import (
     get_accessible_project_templates,
     validate_collaborator_exists
 )
+from src.template_tasks.models import TemplateTaskPublic
 from src.users.models import User
 
 
