@@ -225,3 +225,16 @@ class ProjectTaskExternalLinkPublic(SQLModel):
 
 class TaskWithDetails(BaseModel):
     tasks: List[ProjectTaskPublicWithUser]
+
+
+class MyTaskResponse(SQLModel):
+    """Response model for user's assigned tasks with project and channel details"""
+    channel_name: str
+    channel_logo: Optional[str]
+    project_name: str
+    task: ProjectTaskPublic
+
+
+class MyTasksListResponse(SQLModel):
+    """Response model for list of user's assigned tasks"""
+    tasks: List[MyTaskResponse]

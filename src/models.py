@@ -42,6 +42,10 @@ from src.project_tasks.models import (
     ProjectTaskExternalLinkUpdate, ProjectTaskExternalLinkPublic, TaskStatus, TaskStatusCreate, 
     TaskStatusUpdate, TaskStatusPublic
 )
+from src.chat.models import (
+    ChatGroup, ChatGroupMessage, ChatDMThread, ChatDMMessage,
+    ChatProjectThread, ChatProjectMessage, ChatTaskThread, ChatTaskMessage
+)
 
 __all__ = [
     # Auth
@@ -94,4 +98,8 @@ __all__ = [
     "ProjectTaskAttachmentPublic", "ProjectTaskExternalLink", "ProjectTaskExternalLinkCreate", 
     "ProjectTaskExternalLinkUpdate", "ProjectTaskExternalLinkPublic", "TaskStatus", "TaskStatusCreate", 
     "TaskStatusUpdate", "TaskStatusPublic"
+    
+    # Chat
+    "ChatGroup", "ChatGroupMessage", "ChatDMThread", "ChatDMMessage",
+    "ChatProjectThread", "ChatProjectMessage", "ChatTaskThread", "ChatTaskMessage",
 ]
