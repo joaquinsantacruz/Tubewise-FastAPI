@@ -9,6 +9,7 @@ if TYPE_CHECKING:
 class TemplateTask(SQLModel, table=True):
     """Model for template tasks"""
     __tablename__ = "template_tasks"
+    __table_args__ = {"extend_existing": True}
     
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str = Field(min_length=1, max_length=200)
