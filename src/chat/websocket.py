@@ -1,4 +1,4 @@
-from fastapi import WebSocket, WebSocketDisconnect, Depends, HTTPException
+from fastapi import WebSocket, WebSocketDisconnect, WebSocketException, Depends, HTTPException
 from sqlmodel import Session, select
 from typing import Dict, List, Optional
 import json
@@ -19,12 +19,6 @@ class ConnectionManager:
         self.user_connections: Dict[int, WebSocket] = {}
         self.chat_subscriptions: Dict[str, List[int]] = {}  # chat_type:thread_id -> [user_ids]
         self.user_subscriptions: Dict[int, List[str]] = {}  # user_id -> [chat_type:thread_id]
-
-    async def connect_user(self, websocket: WebSocket, user_id: int):
-        await websocket.accept()
-        self.user_connections[user_id] = websocket
-        self.user_subscriptions[user_id] = []
-
     def disconnect_user(self, user_id: int):
         if user_id in self.user_connections:
             del self.user_connections[user_id]
@@ -90,13 +84,18 @@ async def websocket_chat_endpoint(
     workspace_id: int,
     session: Session = Depends(get_session)
 ):
+    # Accept the WebSocket connection first (FastAPI best practice)
+    await websocket.accept()
+    
     # Authenticate user via WebSocket
     user = await get_current_user_ws(websocket, session)
     if not user:
-        await websocket.close(code=4001, reason="Authentication failed")
-        return
+        # Use WebSocketException for authentication failures (FastAPI best practice)
+        raise WebSocketException(code=4001, reason="Authentication failed")
 
-    await manager.connect_user(websocket, user.id)
+    # Connect user to manager (websocket already accepted)
+    manager.user_connections[user.id] = websocket
+    manager.user_subscriptions[user.id] = []
     
     try:
         while True:
@@ -209,6 +208,12 @@ async def websocket_chat_endpoint(
                     await manager.broadcast_to_chat(json.dumps(typing_payload), chat_type, thread_id)
                 
     except WebSocketDisconnect:
+        manager.disconnect_user(user.id)
+    except WebSocketException as e:
+        print(f"WebSocket exception: {e}")
+        manager.disconnect_user(user.id)
+    except Exception as e:
+        print(f"Unexpected error in WebSocket: {e}")
         manager.disconnect_user(user.id)
 
 async def verify_chat_access(user: User, chat_type: str, thread_id: int, workspace_id: int, session: Session) -> bool:
