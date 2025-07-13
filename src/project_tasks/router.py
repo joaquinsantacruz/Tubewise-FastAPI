@@ -22,6 +22,21 @@ logger = get_logger(__name__)
 load_dotenv()
 router = APIRouter()
 
+@router.get("/{task_id}", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
+def get_task_by_id(
+    task_id: int,
+    session: Session,
+    current_user: get_current_user
+):
+    task = session.get(ProjectTask, task_id)
+    if not task: 
+        raise HTTPException(status_code=404, detail="Task not found")
+    
+    # Verify that the user is part of the channel that owns the task
+    
+    
+    return task
+
 
 @router.patch("/{task_id}", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
 def update_project_task(
