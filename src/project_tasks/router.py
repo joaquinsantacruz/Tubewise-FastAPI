@@ -1,13 +1,13 @@
 from io import BytesIO
+import json
 import os
 from typing import List, Optional
 import boto3
 from uuid import uuid4
-from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, status, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile, status, Query
 from sqlmodel import Session, select
 from dotenv import load_dotenv
-from src.project_tasks.utils import validate_user_is_channel_manager, get_user_assigned_tasks
+from src.project_tasks.utils import mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, get_user_assigned_tasks
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.project_tasks.models import (
@@ -137,12 +137,18 @@ s3_client = boto3.client(
 async def submit_task_delivery(
     task_id: int,
     files: List[UploadFile] = File(default=[]),
-    links: List[DeliveryLink] = Body(default=[]),
+    links_json: str = Form(default="[]"),
     message: Optional[str] = Body(default=None),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
     logger.debug(f"Starting upload attachment for task_id: {task_id}, user_id: {current_user.id}")
+    
+    try:
+        links = json.loads(links_json)
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="Invalid links JSON")
+
     
     task = session.get(ProjectTask, task_id)
     if not task:
@@ -174,7 +180,6 @@ async def submit_task_delivery(
         raise HTTPException(status_code=403, detail="Not authorized to upload an attachment")
 
     bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
-    attachments = []
 
     for file in files:
         logger.debug(f"File details - name: {file.filename}, content_type: {file.content_type}, size: {file.size if hasattr(file, 'size') else 'unknown'}")
@@ -204,24 +209,40 @@ async def submit_task_delivery(
                 uploaded_by=current_user.id,
             )
             session.add(attachment)
-            attachments.append(attachment)
 
             session.refresh(attachment)
             logger.debug(f"Successfully created attachment record with id: {attachment.id}")
         except Exception as e:
             logger.debug(f"Failed to save attachment to database: {str(e)}", exc_info=True)
             raise HTTPException(status_code=500, detail=f"Failed to save attachment: {str(e)}")
-        
-    for link in links:
-        link_obj = ProjectTaskExternalLink(
-            task_id=task_id,
-            url=link.url,
-            url_description=link.url_description,
-            uploaded_by=current_user.id
-        )
-        session.add(link_obj)
     
+    try:
+        upload_links_to_task(
+            task_id=task_id,
+            current_user_id=current_user.id,
+            links=links,
+            session=session,
+            logger=logger
+        )
+        logger.debug(f"Successfully uploaded {len(links)} links to task {task_id}")
+    except Exception as e:
+        logger.debug(f"Failed to upload links to task: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to upload links: {str(e)}")
+
+    try:
+        mark_task_as_submitted(task, session, logger)
+        logger.debug(f"Successfully marked task {task_id} as submitted")
+    except Exception as e:
+        logger.debug(f"Failed to mark task as submitted: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to mark task as submitted: {str(e)}")
+
     session.commit()
+    logger.debug(f"Successfully committed all attachments, links, and status update for task {task_id}")
+    return {
+        "uploaded_files": len(files),
+        "uploaded_links": len(links),
+        "status_updated": "submitted"
+    }
 
 
 

@@ -242,4 +242,3 @@ class MyTasksListResponse(SQLModel):
 
 class DeliveryLink(BaseModel):
     url: str
-    url_description: Optional[str] = None
