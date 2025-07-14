@@ -5,7 +5,7 @@ from typing import Annotated
 
 import jwt
 from dotenv import load_dotenv
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, WebSocket
 from fastapi.security import OAuth2PasswordBearer
 from google.auth.transport import requests
 from google.oauth2 import id_token
@@ -353,3 +353,45 @@ def get_token_by_user_id(
     return session.exec(
         select(Token).where(Token.user_id == user_id)
     ).first()
+
+
+async def get_current_user_ws(websocket: WebSocket, session: Session):
+    """
+    Authenticate user for WebSocket connections.
+    
+    Args:
+        websocket: WebSocket connection
+        session: Database session
+        
+    Returns:
+        User: Authenticated user or None if authentication fails
+    """
+    try:
+        # Get token from query parameters or headers
+        token = None
+        
+        # Try to get token from query parameters
+        if "token" in websocket.query_params:
+            token = websocket.query_params["token"]
+        # Try to get token from headers
+        elif "authorization" in websocket.headers:
+            auth_header = websocket.headers["authorization"]
+            if auth_header.startswith("Bearer "):
+                token = auth_header[7:]  # Remove "Bearer " prefix
+        
+        if not token:
+            return None
+            
+        # Decode and verify token
+        payload = jwt.decode(token, os.getenv("SECRET_KEY"), algorithms=[os.getenv("ALGORITHM")])
+        username = payload.get("sub")
+        if username is None:
+            return None
+            
+        # Get user from database
+        user = get_user_by_username(username=username, session=session)
+        return user
+        
+    except Exception as e:
+        print(f"WebSocket authentication failed: {str(e)}")
+        return None

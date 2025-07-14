@@ -1,13 +1,15 @@
-from typing import Optional
+from typing import Optional, List
 from fastapi import HTTPException
 from sqlmodel import Session, select
 from datetime import datetime, timezone
 
 from src.roles.models import Role, RoleEnum
-from src.project_templates.models import TemplateTask
+from src.template_tasks.models import TemplateTask
 from src.project_tasks.models import ProjectTask
 from src.workspaceChannels.models import ChannelUser
-
+from src.projects.models import Project
+from src.workspaceChannels.models import WorkspaceChannel
+from src.ideas.models import Idea
 
 def assign_tasks_to_project_from_template(
     project_id: int,
@@ -74,3 +76,57 @@ def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Ses
             status_code=403,
             detail="Only channel managers can perform this action"
         )
+
+
+def get_user_assigned_tasks(
+    user_id: int,
+    session: Session
+) -> List[dict]:
+    """
+    Get all tasks assigned to a specific user with project and channel details.
+    
+    Args:
+        user_id: The ID of the user to get tasks for
+        session: Database session
+        
+    Returns:
+        List[dict]: List of tasks with channel, project and task details
+    """
+    
+    # Get all tasks assigned to the user with related data
+    statement = select(ProjectTask).where(ProjectTask.assignee_id == user_id)
+    user_tasks = session.exec(statement).all()
+    
+    tasks_with_details = []
+    
+    for task in user_tasks:
+        # Get project details
+        project = session.get(Project, task.project_id)
+        if not project:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Project with ID {task.project_id} not found"
+            )
+            
+        # Get channel details
+        channel = session.get(WorkspaceChannel, project.channel_id)
+        if not channel:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Channel with ID {project.channel_id} not found"
+            )
+            
+        # Get idea details for project name
+        idea = session.get(Idea, project.idea_id)
+        project_name = idea.title if idea else f"Project {project.id}"
+        
+        task_detail = {
+            "channel_name": channel.channel_name,
+            "channel_logo": channel.logo,
+            "project_name": project_name,
+            "task": task
+        }
+        
+        tasks_with_details.append(task_detail)
+    
+    return tasks_with_details

@@ -1,12 +1,14 @@
 from datetime import datetime, timezone
 from typing import List, Optional, TYPE_CHECKING
 from sqlmodel import Field, SQLModel, Relationship
+from src.template_tasks.models import TemplateTaskCreateItem, TemplateTaskPublic
+
 
 if TYPE_CHECKING:
     from src.users.models import User
     from src.workspaceChannels.models import WorkspaceChannel
     from src.projects.models import Project
-    from src.project_tasks.models import ProjectTask, TemplateTask
+    from src.template_tasks.models import TemplateTask
 
 
 class ProjectTemplateBase(SQLModel):
@@ -29,29 +31,29 @@ class ProjectTemplate(ProjectTemplateBase, table=True):
     projects: List["Project"] = Relationship(back_populates="template")
 
 
-class TemplateTask(SQLModel, table=True):
-    """Model for template tasks"""
-    __tablename__ = "template_tasks"
-    
-    id: Optional[int] = Field(default=None, primary_key=True)
-    name: str = Field(min_length=1, max_length=200)
-    template_id: int = Field(foreign_key="project_templates.id", index=True)
-    
-    # Relationships
-    template: ProjectTemplate = Relationship(back_populates="template_tasks")
-    project_tasks: List["ProjectTask"] = Relationship(back_populates="template_task")
-
-
 # Request/Response models
 class ProjectTemplateCreate(ProjectTemplateBase):
     """Schema for creating a new project template"""
     channel_id: Optional[int] = None
 
 
-class ProjectTemplateUpdate(SQLModel):
-    """Schema for updating a project template"""
-    name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+class ProjectTemplateCreateWithTasks(SQLModel):
+    """Schema for creating a new project template with its tasks"""
+    name: str = Field(min_length=1, max_length=200)
     channel_id: Optional[int] = None
+    tasks: List[TemplateTaskCreateItem] = Field(min_items=1, description="List of tasks to create")
+
+
+class ProjectTemplateCreateWithTaskNames(SQLModel):
+    """Schema for creating a new project template with simple task names (legacy)"""
+    name: str = Field(min_length=1, max_length=200)
+    channel_id: Optional[int] = None
+    task_names: List[str] = Field(min_items=1, description="List of task names in order")
+
+
+class ProjectTemplateUpdate(SQLModel):
+    """Schema for updating a project template (name only)"""
+    name: Optional[str] = Field(default=None, min_length=1, max_length=200)
 
 
 class ProjectTemplatePublic(ProjectTemplateBase):
@@ -60,6 +62,12 @@ class ProjectTemplatePublic(ProjectTemplateBase):
     channel_id: Optional[int]
     created_by: int
     created_at: datetime
+
+
+class ProjectTemplateListItem(SQLModel):
+    """Schema for project template list items (only name and id)"""
+    id: int
+    name: str
 
 
 class ProjectTemplateWithDetails(ProjectTemplatePublic):
@@ -71,22 +79,4 @@ class ProjectTemplateWithDetails(ProjectTemplatePublic):
 
 class ProjectTemplateWithTasks(ProjectTemplatePublic):
     """Project template schema with tasks"""
-    tasks: List["TemplateTaskPublic"] = Field(default_factory=list)
-
-
-class TemplateTaskCreate(SQLModel):
-    """Schema for creating a new template task"""
-    name: str = Field(min_length=1, max_length=200)
-    template_id: int
-
-
-class TemplateTaskUpdate(SQLModel):
-    """Schema for updating a template task"""
-    name: Optional[str] = Field(default=None, min_length=1, max_length=200)
-
-
-class TemplateTaskPublic(SQLModel):
-    """Public schema for template tasks"""
-    id: int
-    name: str
-    template_id: int
+    tasks: List[TemplateTaskPublic] = Field(default_factory=list)

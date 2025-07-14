@@ -1,6 +1,7 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from sqlmodel import Session
 from src.users.router import router as users_router
 from src.auth.router import router as auth_router
 from src.workspaceChannels.router import router as channels_router
@@ -11,6 +12,10 @@ from src.workspaces.router import router as workspaces_router
 from src.ideas.router import router as ideas_router
 from src.categories.router import router as categories_router
 from src.project_templates.router import router as project_templates_router
+from src.template_tasks.router import router as template_tasks_router
+from src.chat.router import router as chat_router
+from src.chat.websocket import websocket_chat_endpoint
+from src.db import get_session
 import os
 from dotenv import load_dotenv
 from starlette.middleware.sessions import SessionMiddleware
@@ -70,7 +75,18 @@ app.include_router(ideas_router, prefix="/ideas", tags=["ideas"])
 app.include_router(categories_router, prefix="/categories", tags=["categories"])
 app.include_router(project_tasks_router, prefix="/project-tasks", tags=["project-tasks"])
 app.include_router(project_templates_router, prefix="/project-templates", tags=["project-templates"])
+app.include_router(template_tasks_router, prefix="/template-tasks", tags=["template-tasks"])
+app.include_router(chat_router, prefix="/chat", tags=["chat"])
 
 @app.get("/")
 def root():
     return {"message": "FastAPI working from EC2!"}
+
+# Single WebSocket endpoint for all chat types
+@app.websocket("/ws/workspaces/{workspace_id}/chat")
+async def websocket_chat(
+    websocket: WebSocket,
+    workspace_id: int,
+    session: Session = Depends(get_session)
+):
+    await websocket_chat_endpoint(websocket, workspace_id, session)
