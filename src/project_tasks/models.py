@@ -238,3 +238,8 @@ class MyTaskResponse(SQLModel):
 class MyTasksListResponse(SQLModel):
     """Response model for list of user's assigned tasks"""
     tasks: List[MyTaskResponse]
+
+
+class DeliveryLink(BaseModel):
+    url: str
+    url_description: Optional[str] = None
