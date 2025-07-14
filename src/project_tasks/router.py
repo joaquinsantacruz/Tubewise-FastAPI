@@ -1,14 +1,17 @@
+from io import BytesIO
 import os
+from typing import List, Optional
 import boto3
 from uuid import uuid4
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status, Query
+from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, status, Query
+from pydantic import BaseModel
 from sqlmodel import Session, select
 from dotenv import load_dotenv
 from src.project_tasks.utils import validate_user_is_channel_manager, get_user_assigned_tasks
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.project_tasks.models import (
-    ProjectTask, ProjectTaskAttachment, ProjectTaskAttachmentPublic,
+    DeliveryLink, ProjectTask, ProjectTaskAttachment, ProjectTaskAttachmentPublic, ProjectTaskExternalLink,
     ProjectTaskPublic, TaskStatusEnum, TaskStatus, ProjectTaskUpdate,
     MyTaskResponse
 )
@@ -133,10 +136,12 @@ s3_client = boto3.client(
 )
 
 
-@router.post("/{task_id}/attachments", response_model=ProjectTaskAttachmentPublic, status_code=status.HTTP_201_CREATED)
-def upload_task_attachment(
+@router.post("/{task_id}/deliveries", status_code=status.HTTP_201_CREATED)
+async def submit_task_delivery(
     task_id: int,
-    file: UploadFile = File(...),
+    files: List[UploadFile] = File(default=[]),
+    links: List[DeliveryLink] = Body(default=[]),
+    message: Optional[str] = Body(default=None),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
@@ -171,40 +176,56 @@ def upload_task_attachment(
         logger.debug(f"User {current_user.id} - {current_user.email} not authorized to upload attachment for task {task_id}")
         raise HTTPException(status_code=403, detail="Not authorized to upload an attachment")
 
-    logger.debug(f"File details - name: {file.filename}, content_type: {file.content_type}, size: {file.size if hasattr(file, 'size') else 'unknown'}")
-
-    file_ext = file.filename.split(".")[-1]
-    s3_key = f"task_{task_id}/{uuid4()}.{file_ext}"
     bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
+    attachments = []
 
-    logger.debug(f"Uploading to S3 - bucket: {bucket_name}, key: {s3_key}")
+    for file in files:
+        logger.debug(f"File details - name: {file.filename}, content_type: {file.content_type}, size: {file.size if hasattr(file, 'size') else 'unknown'}")
 
-    try:
-        s3_client.upload_fileobj(file.file, bucket_name, s3_key)
-        logger.debug(f"Successfully uploaded file to S3: {s3_key}")
-    except Exception as e:
-        logger.debug(f"Failed to upload file to S3: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to upload file to S3: {str(e)}")
+        file_ext = file.filename.split(".")[-1]
+        s3_key = f"task_{task_id}/{uuid4()}.{file_ext}"
 
-    s3_url = f"https://{bucket_name}.s3.amazonaws.com/{s3_key}"
-    logger.debug(f"Generated S3 URL: {s3_url}")
+        logger.debug(f"Uploading to S3 - bucket: {bucket_name}, key: {s3_key}")
 
-    try:
-        attachment = ProjectTaskAttachment(
+        try:
+            contents = await file.read()
+            s3_client.upload_fileobj(BytesIO(contents), bucket_name, s3_key)
+            logger.debug(f"Successfully uploaded file to S3: {s3_key}")
+        except Exception as e:
+            logger.debug(f"Failed to upload file to S3: {str(e)}", exc_info=True)
+            raise HTTPException(status_code=500, detail=f"Failed to upload file to S3: {str(e)}")
+
+        s3_url = f"https://{bucket_name}.s3.amazonaws.com/{s3_key}"
+        logger.debug(f"Generated S3 URL: {s3_url}")
+
+        try:
+            attachment = ProjectTaskAttachment(
+                task_id=task_id,
+                file_url=s3_url,
+                file_name=file.filename,
+                file_type=file.content_type,
+                uploaded_by=current_user.id,
+            )
+            session.add(attachment)
+            attachments.append(attachment)
+
+            session.refresh(attachment)
+            logger.debug(f"Successfully created attachment record with id: {attachment.id}")
+        except Exception as e:
+            logger.debug(f"Failed to save attachment to database: {str(e)}", exc_info=True)
+            raise HTTPException(status_code=500, detail=f"Failed to save attachment: {str(e)}")
+        
+    for link in links:
+        link_obj = ProjectTaskExternalLink(
             task_id=task_id,
-            file_url=s3_url,
-            file_name=file.filename,
-            file_type=file.content_type,
-            uploaded_by=current_user.id,
+            url=link.url,
+            url_description=link.url_description,
+            uploaded_by=current_user.id
         )
-        session.add(attachment)
-        session.commit()
-        session.refresh(attachment)
-        logger.debug(f"Successfully created attachment record with id: {attachment.id}")
-        return attachment
-    except Exception as e:
-        logger.debug(f"Failed to save attachment to database: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to save attachment: {str(e)}")
+        session.add(link_obj)
+    
+    session.commit()
+
 
 
 @router.delete("/{task_id}/attachments/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT)
