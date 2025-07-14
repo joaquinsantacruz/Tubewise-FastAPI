@@ -242,3 +242,10 @@ class MyTasksListResponse(SQLModel):
 
 class DeliveryLink(BaseModel):
     url: str
+    url_description: Optional[str] = None
+
+
+class TaskAttachmentsAndLinksResponse(SQLModel):
+    """Response model for task attachments and external links"""
+    attachments: List[ProjectTaskAttachmentPublic] = Field(default_factory=list)
+    external_links: List[ProjectTaskExternalLinkPublic] = Field(default_factory=list)

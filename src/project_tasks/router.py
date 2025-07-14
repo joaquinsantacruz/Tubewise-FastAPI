@@ -13,7 +13,7 @@ from src.auth.utils import get_current_user
 from src.project_tasks.models import (
     DeliveryLink, ProjectTask, ProjectTaskAttachment, ProjectTaskAttachmentPublic, ProjectTaskExternalLink,
     ProjectTaskPublic, TaskStatusEnum, TaskStatus, ProjectTaskUpdate,
-    MyTaskResponse
+    MyTaskResponse, TaskAttachmentsAndLinksResponse, ProjectTaskExternalLinkPublic
 )
 from src.ideas.models import Idea
 from src.workspaceChannels.models import WorkspaceChannel
@@ -309,7 +309,7 @@ def get_tasks_by_collaborator(
     return response_tasks
 
 
-@router.get("/{task_id}/attachments", response_model=list[ProjectTaskAttachmentPublic], status_code=status.HTTP_200_OK)
+@router.get("/{task_id}/attachments", response_model=TaskAttachmentsAndLinksResponse, status_code=status.HTTP_200_OK)
 def list_task_attachments(
     task_id: int,
     current_user: User = Depends(get_current_user),
@@ -334,11 +334,20 @@ def list_task_attachments(
     if not (is_manager or is_assignee):
         raise HTTPException(status_code=403, detail="Not authorized to list this task's attachments")
 
+    # Get attachments
     attachments = session.exec(
         select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
     ).all()
 
-    return attachments 
+    # Get external links
+    external_links = session.exec(
+        select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.task_id == task_id)
+    ).all()
+
+    return TaskAttachmentsAndLinksResponse(
+        attachments=attachments,
+        external_links=external_links
+    ) 
 
 
 @router.get("/{task_id}", response_model=MyTaskResponse, status_code=status.HTTP_200_OK)
