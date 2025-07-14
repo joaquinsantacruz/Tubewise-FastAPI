@@ -6,7 +6,6 @@ from uuid import uuid4
 from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, status, Query
 from sqlmodel import Session, select
 from dotenv import load_dotenv
-
 from src.project_tasks.utils import mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, get_user_assigned_tasks
 from src.db import get_session
 from src.auth.utils import get_current_user
@@ -15,6 +14,8 @@ from src.project_tasks.models import (
     ProjectTaskPublic, TaskStatusEnum, TaskStatus, ProjectTaskUpdate,
     MyTaskResponse
 )
+from src.ideas.models import Idea
+from src.workspaceChannels.models import WorkspaceChannel
 from src.projects.models import Project
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser
@@ -23,6 +24,7 @@ logger = get_logger(__name__)
 
 load_dotenv()
 router = APIRouter()
+
 
 
 @router.patch("/{task_id}", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
@@ -92,10 +94,11 @@ def assign_collaborator_to_task(
     
     validate_user_is_channel_manager(current_user.id, project.channel_id, session)
     
-    # Check if assignee is trying to assign task to themselves
-    if assignee_id == current_user.id:
-        raise HTTPException(status_code=403, detail="Cannot assign task to yourself")
-    
+    if not current_user.is_channel_manager:
+        raise HTTPException(
+            status_code=403,
+            detail="Only a channel manager may assign a task to themselves"
+        )
     # Validate that the new assignee is a channel member
     statement = select(ChannelUser).where(
         ChannelUser.user_id == assignee_id,
@@ -329,3 +332,45 @@ def list_task_attachments(
     ).all()
 
     return attachments 
+
+
+@router.get("/{task_id}", response_model=MyTaskResponse, status_code=status.HTTP_200_OK)
+def get_task_by_id(
+    task_id: int,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    task = session.get(ProjectTask, task_id)
+    if not task: 
+        raise HTTPException(status_code=404, detail="Task not found")
+    
+    project = session.get(Project, task.project_id)
+    
+    if not project:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Project with ID {task.project_id} not found"
+            )
+            
+    channel = session.get(WorkspaceChannel, project.channel_id)
+    
+    if not channel:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Channel with ID {project.channel_id} not found"
+            )
+    
+    idea = session.get(Idea, project.idea_id)
+    project_name = idea.title if idea else f"Project {project.id}"
+    
+    task_detail = {
+            "channel_name": channel.channel_name,
+            "channel_logo": channel.logo,
+            "project_name": project_name,
+            "task": task
+        }
+    
+    # Verify that the user is part of the channel that owns the task
+    
+    
+    return task_detail
