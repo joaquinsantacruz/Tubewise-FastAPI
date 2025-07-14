@@ -5,6 +5,10 @@ This script populates tables that require default enum values
 import os
 from sqlmodel import Session, select
 from src.db import engine
+from src.logging_config import get_logger
+
+# Get logger for this module
+logger = get_logger(__name__)
 
 # Import all models to ensure they are registered with SQLModel
 import src.models
@@ -20,7 +24,7 @@ from src.template_tasks.models import TemplateTask
 
 def seed_project_statuses(session: Session):
     """Seed project statuses table with default values"""
-    print("Seeding project statuses...")
+    logger.info("Seeding project statuses...")
     
     # Check what statuses already exist
     existing_statuses = session.exec(select(ProjectStatus)).all()
@@ -40,18 +44,18 @@ def seed_project_statuses(session: Session):
             status = ProjectStatus(id=status_id, name=status_name)
             session.add(status)
             added_count += 1
-            print(f"  Adding: ID {status_id}, Name: {status_name}")
+            logger.info(f"  Adding: ID {status_id}, Name: {status_name}")
     
     if added_count > 0:
         session.commit()
-        print(f"Created {added_count} project statuses")
+        logger.info(f"Created {added_count} project statuses")
     else:
-        print("All project statuses already exist")
+        logger.info("All project statuses already exist")
 
 
 def seed_priorities(session: Session):
     """Seed priorities table with default values"""
-    print("Seeding priorities...")
+    logger.info("Seeding priorities...")
     
     # Check what priorities already exist
     existing_priorities = session.exec(select(Priority)).all()
@@ -70,18 +74,18 @@ def seed_priorities(session: Session):
             priority = Priority(id=priority_id, name=priority_name)
             session.add(priority)
             added_count += 1
-            print(f"  Adding: ID {priority_id}, Name: {priority_name}")
+            logger.info(f"  Adding: ID {priority_id}, Name: {priority_name}")
     
     if added_count > 0:
         session.commit()
-        print(f"Created {added_count} priorities")
+        logger.info(f"Created {added_count} priorities")
     else:
-        print("All priorities already exist")
+        logger.info("All priorities already exist")
 
 
 def seed_roles(session: Session):
     """Seed roles table with default values"""
-    print("Seeding roles...")
+    logger.info("Seeding roles...")
     
     # Check what roles already exist
     existing_roles = session.exec(select(Role)).all()
@@ -100,18 +104,18 @@ def seed_roles(session: Session):
             role = Role(id=role_id, name=role_name)
             session.add(role)
             added_count += 1
-            print(f"  Adding: ID {role_id}, Name: {role_name}")
+            logger.info(f"  Adding: ID {role_id}, Name: {role_name}")
     
     if added_count > 0:
         session.commit()
-        print(f"Created {added_count} roles")
+        logger.info(f"Created {added_count} roles")
     else:
-        print("All roles already exist")
+        logger.info("All roles already exist")
 
 
 def seed_idea_states(session: Session):
     """Seed idea states table with default values"""
-    print("Seeding idea states...")
+    logger.info("Seeding idea states...")
     
     # Check what states already exist
     existing_states = session.exec(select(IdeaState)).all()
@@ -131,18 +135,18 @@ def seed_idea_states(session: Session):
             state = IdeaState(id=state_id, name=state_name)
             session.add(state)
             added_count += 1
-            print(f"  Adding: ID {state_id}, Name: {state_name}")
+            logger.info(f"  Adding: ID {state_id}, Name: {state_name}")
     
     if added_count > 0:
         session.commit()
-        print(f"Created {added_count} idea states")
+        logger.info(f"Created {added_count} idea states")
     else:
-        print("All idea states already exist")
+        logger.info("All idea states already exist")
 
 
 def seed_task_statuses(session: Session):
     """Seed task statuses table with default values"""
-    print("Seeding task statuses...")
+    logger.info("Seeding task statuses...")
     
     # Check what statuses already exist
     existing_statuses = session.exec(select(TaskStatus)).all()
@@ -164,18 +168,18 @@ def seed_task_statuses(session: Session):
             status = TaskStatus(id=status_id, name=status_name)
             session.add(status)
             added_count += 1
-            print(f"  Adding: ID {status_id}, Name: {status_name}")
+            logger.info(f"  Adding: ID {status_id}, Name: {status_name}")
     
     if added_count > 0:
         session.commit()
-        print(f"Created {added_count} task statuses")
+        logger.info(f"Created {added_count} task statuses")
     else:
-        print("All task statuses already exist")
+        logger.info("All task statuses already exist")
 
 
 def seed_project_templates(session: Session):
     """Seed project templates with default template"""
-    print("Seeding project templates...")
+    logger.info("Seeding project templates...")
     
     # Check if Floris's template already exists
     existing_template = session.exec(
@@ -193,7 +197,7 @@ def seed_project_templates(session: Session):
         session.commit()
         session.refresh(template)  # Get the ID after commit
         
-        print(f"  Created template: {template.name} (ID: {template.id})")
+        logger.info(f"  Created template: {template.name} (ID: {template.id})")
         
         # Now create the template tasks
         template_tasks = [
@@ -211,17 +215,17 @@ def seed_project_templates(session: Session):
                 template_id=template.id
             )
             session.add(template_task)
-            print(f"    Added template task: {task_name}")
+            logger.info(f"    Added template task: {task_name}")
         
         session.commit()
-        print(f"Created template with {len(template_tasks)} tasks")
+        logger.info(f"Created template with {len(template_tasks)} tasks")
     else:
-        print("Floris's Template already exists")
+        logger.info("Floris's Template already exists")
 
 
 def seed_template_tasks(session: Session):
     """Seed template tasks for existing templates"""
-    print("Seeding template tasks...")
+    logger.info("Seeding template tasks...")
     
     # Get Floris's template
     template = session.exec(
@@ -229,7 +233,7 @@ def seed_template_tasks(session: Session):
     ).first()
     
     if not template:
-        print("  Warning: Floris's Template not found, skipping template tasks")
+        logger.warning("  Warning: Floris's Template not found, skipping template tasks")
         return
     
     # Check existing template tasks
@@ -258,18 +262,18 @@ def seed_template_tasks(session: Session):
             )
             session.add(template_task)
             added_count += 1
-            print(f"  Adding template task: {task_name}")
+            logger.info(f"  Adding template task: {task_name}")
     
     if added_count > 0:
         session.commit()
-        print(f"Created {added_count} template tasks")
+        logger.info(f"Created {added_count} template tasks")
     else:
-        print("All template tasks already exist")
+        logger.info("All template tasks already exist")
 
 
 def run_seeders():
     """Run all seeders"""
-    print("Starting database seeding...")
+    logger.info("Starting database seeding...")
     
     with Session(engine) as session:
         try:
@@ -282,10 +286,10 @@ def run_seeders():
             seed_project_templates(session)
             seed_template_tasks(session)
             
-            print("Database seeding completed successfully!")
+            logger.info("Database seeding completed successfully!")
             
         except Exception as e:
-            print(f"Error during seeding: {e}")
+            logger.error(f"Error during seeding: {e}")
             session.rollback()
             raise
 

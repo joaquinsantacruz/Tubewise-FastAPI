@@ -111,7 +111,7 @@ async def get_current_user(
         if username is None:
             raise credentials_exception
     except Exception as e:
-        print("JWT decode failed:", str(e))
+        logger.error(f"JWT decode failed: {str(e)}")
         raise credentials_exception
     user = get_user_by_username(username=username, session=session)
     if user is None:
@@ -393,5 +393,5 @@ async def get_current_user_ws(websocket: WebSocket, session: Session):
         return user
         
     except Exception as e:
-        print(f"WebSocket authentication failed: {str(e)}")
+        logger.error(f"WebSocket authentication failed: {str(e)}")
         return None

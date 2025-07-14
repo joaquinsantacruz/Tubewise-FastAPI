@@ -12,6 +12,10 @@ from src.chat.models import (
 )
 from src.projects.models import Project
 from src.project_tasks.models import ProjectTask
+from src.logging_config import get_logger
+
+# Get logger for this module
+logger = get_logger(__name__)
 
 class ConnectionManager:
     def __init__(self):
@@ -210,10 +214,10 @@ async def websocket_chat_endpoint(
     except WebSocketDisconnect:
         manager.disconnect_user(user.id)
     except WebSocketException as e:
-        print(f"WebSocket exception: {e}")
+        logger.error(f"WebSocket exception: {e}")
         manager.disconnect_user(user.id)
     except Exception as e:
-        print(f"Unexpected error in WebSocket: {e}")
+        logger.error(f"Unexpected error in WebSocket: {e}")
         manager.disconnect_user(user.id)
 
 async def verify_chat_access(user: User, chat_type: str, thread_id: int, workspace_id: int, session: Session) -> bool:
