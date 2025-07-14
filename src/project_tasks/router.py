@@ -1,3 +1,4 @@
+from io import BytesIO
 import os
 from typing import List, Optional
 import boto3
@@ -130,7 +131,7 @@ s3_client = boto3.client(
 
 
 @router.post("/{task_id}/deliveries", status_code=201)
-def submit_task_delivery(
+async def submit_task_delivery(
     task_id: int,
     files: List[UploadFile] = File(default=[]),
     links: List[DeliveryLink] = Body(default=[]),
@@ -181,7 +182,8 @@ def submit_task_delivery(
         logger.debug(f"Uploading to S3 - bucket: {bucket_name}, key: {s3_key}")
 
         try:
-            s3_client.upload_fileobj(file.file, bucket_name, s3_key)
+            contents = await file.read()
+            s3_client.upload_fileobj(BytesIO(contents), bucket_name, s3_key)
             logger.debug(f"Successfully uploaded file to S3: {s3_key}")
         except Exception as e:
             logger.debug(f"Failed to upload file to S3: {str(e)}", exc_info=True)
