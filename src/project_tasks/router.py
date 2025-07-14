@@ -223,11 +223,28 @@ async def submit_task_delivery(
             logger.debug(f"Failed to save external link to database: {str(e)}", exc_info=True)
             raise HTTPException(status_code=500, detail=f"Failed to save external link: {str(e)}")
     
+    # Change task status to "submitted" after delivery
+    try:
+        submitted_status = session.exec(
+            select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.submitted)
+        ).first()
+        if not submitted_status:
+            logger.error("'submitted' status not found in database")
+            raise HTTPException(status_code=500, detail="'submitted' status not found")
+        
+        task.status_id = submitted_status.id
+        session.add(task)
+        logger.debug(f"Changed task {task_id} status to 'submitted' (id: {submitted_status.id})")
+    except Exception as e:
+        logger.debug(f"Failed to update task status to submitted: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to update task status: {str(e)}")
+    
     session.commit()
-    logger.debug(f"Successfully committed all attachments and links for task {task_id}")
+    logger.debug(f"Successfully committed all attachments, links, and status update for task {task_id}")
     return {
         "uploaded_files": len(files),
         "uploaded_links": len(links),
+        "status_updated": "submitted"
     }
 
 
