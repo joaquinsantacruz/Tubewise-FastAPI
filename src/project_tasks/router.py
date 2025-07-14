@@ -11,9 +11,9 @@ from src.project_tasks.utils import mark_task_as_submitted, upload_links_to_task
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.project_tasks.models import (
-    DeliveryLink, ProjectTask, ProjectTaskAttachment, ProjectTaskAttachmentPublic, ProjectTaskExternalLink,
-    ProjectTaskPublic, TaskStatusEnum, TaskStatus, ProjectTaskUpdate,
-    MyTaskResponse, TaskAttachmentsAndLinksResponse, ProjectTaskExternalLinkPublic
+    ProjectTask, ProjectTaskAttachment, ProjectTaskExternalLink,
+    ProjectTaskPublic, ProjectTaskWithDetails, TaskStatusEnum, TaskStatus, ProjectTaskUpdate,
+    MyTaskResponse, TaskAttachmentsAndLinksResponse
 )
 from src.ideas.models import Idea
 from src.workspaceChannels.models import WorkspaceChannel
@@ -390,3 +390,91 @@ def get_task_by_id(
     
     
     return task_detail
+
+
+@router.patch("/{task_id}/request-modification", response_model=ProjectTaskWithDetails, status_code=status.HTTP_200_OK)
+def request_task_modification(
+    task_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Request modification for a task. Only channel managers can request modification.
+    """
+    task = session.get(ProjectTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    
+    project = session.get(Project, task.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Check if the user is a channel manager
+    try:
+        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+    except HTTPException:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only channel managers can request modification"
+        )
+    
+    # Update the task status to 'requested_modification'
+    requested_modification_status = session.exec(
+        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.requested_modification)
+    ).first()
+    
+    if not requested_modification_status:
+        raise HTTPException(status_code=500, detail="'requested_modification' status not found")
+    
+    task.status_id = requested_modification_status.id
+    session.add(task)
+    session.commit()
+    session.refresh(task)
+
+    return {
+        "task": task
+    }
+
+
+@router.patch("/{task_id}/approve-delivery", response_model=ProjectTaskWithDetails, status_code=status.HTTP_200_OK)
+def approve_task_delivery(
+    task_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Approve a task delivery. Only channel managers can approve deliveries.
+    """
+    task = session.get(ProjectTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    
+    project = session.get(Project, task.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Check if the user is a channel manager
+    try:
+        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+    except HTTPException:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only channel managers can approve deliveries"
+        )
+    
+    # Update the task status to 'approved'
+    requested_modification_status = session.exec(
+        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.approved)
+    ).first()
+    
+    if not requested_modification_status:
+        raise HTTPException(status_code=500, detail="'approved' status not found")
+    
+    task.status_id = requested_modification_status.id
+    session.add(task)
+    session.commit()
+    session.refresh(task)
+
+    return {
+        "task": task
+    }

@@ -1,16 +1,15 @@
 from fastapi import APIRouter, Depends, status
 from typing import List, Optional
-from sqlmodel import Session, select
+from sqlmodel import Session
 from datetime import date
-from src.project_tasks.models import TaskWithDetails, ProjectTask
+from src.project_tasks.models import TaskWithDetails
 from src.db import get_session
-from src.projects.models import ProjectDetailsWithActions, ProjectUpdate, ProjectPublic, ProjectWithDetails, Project
+from src.projects.models import ProjectDetailsWithActions, ProjectUpdate, ProjectPublic, ProjectWithDetails
 from src.projects.utils import (
     assign_deadline_to_tasks,
     get_project_with_validation,
     filter_projects,
     get_tasks_by_project_id,
-    get_tasks_by_project_id_for_collaborators,
     mark_project_complete,
     project_to_details_response,
     project_to_details_response_with_actions
