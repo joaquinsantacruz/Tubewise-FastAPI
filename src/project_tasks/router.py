@@ -130,7 +130,7 @@ s3_client = boto3.client(
 )
 
 
-@router.post("/{task_id}/deliveries", status_code=201)
+@router.post("/{task_id}/deliveries", status_code=status.HTTP_201_CREATED)
 async def submit_task_delivery(
     task_id: int,
     files: List[UploadFile] = File(default=[]),
