@@ -1,9 +1,10 @@
 from io import BytesIO
+import json
 import os
 from typing import List, Optional
 import boto3
 from uuid import uuid4
-from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, status, Query
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile, status, Query
 from sqlmodel import Session, select
 from dotenv import load_dotenv
 from src.project_tasks.utils import mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, get_user_assigned_tasks
@@ -136,12 +137,18 @@ s3_client = boto3.client(
 async def submit_task_delivery(
     task_id: int,
     files: List[UploadFile] = File(default=[]),
-    links: List[DeliveryLink] = Body(default=[]),
+    links_json: str = Form(default="[]"),
     message: Optional[str] = Body(default=None),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
     logger.debug(f"Starting upload attachment for task_id: {task_id}, user_id: {current_user.id}")
+    
+    try:
+        links = json.loads(links_json)
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="Invalid links JSON")
+
     
     task = session.get(ProjectTask, task_id)
     if not task:
