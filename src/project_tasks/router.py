@@ -95,11 +95,11 @@ def assign_collaborator_to_task(
     
     validate_user_is_channel_manager(current_user.id, project.channel_id, session)
     
-    if not current_user.is_channel_manager:
-        raise HTTPException(
-            status_code=403,
-            detail="Only a channel manager may assign a task to themselves"
-        )
+    # if not current_user.is_channel_manager:
+    #     raise HTTPException(
+    #         status_code=403,
+    #         detail="Only a channel manager may assign a task to themselves"
+    #     )
     # Validate that the new assignee is a channel member
     statement = select(ChannelUser).where(
         ChannelUser.user_id == assignee_id,
