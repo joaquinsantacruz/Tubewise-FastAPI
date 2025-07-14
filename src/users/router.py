@@ -5,9 +5,13 @@ from src.db import get_session
 from src.users.models import User, UserPublic, UserUpdate
 from src.users.utils import extract_s3_key_from_url, convert_s3_to_cloudfront_url, get_profile_picture_bucket_config
 from src.auth.utils import get_current_user
+from src.logging_config import get_logger
 from dotenv import load_dotenv
 import uuid
 from common.s3_utils import upload_file_to_s3, delete_file_from_s3
+
+# Get logger for this module
+logger = get_logger(__name__)
 
 load_dotenv()
 
@@ -172,7 +176,7 @@ async def upload_profile_picture(
                 delete_file_from_s3(bucket_name, old_key)
             except Exception as e:
                 # Log error but don't fail the upload
-                print(f"Failed to delete old profile picture: {e}")
+                logger.error(f"Failed to delete old profile picture: {e}")
         
         # Update user profile picture
         current_user.profile_picture = cloudfront_url
@@ -220,7 +224,7 @@ async def delete_profile_picture(
             delete_file_from_s3(bucket_name, old_key)
         except Exception as e:
             # Log error but don't fail the deletion
-            print(f"Failed to delete profile picture from S3: {e}")
+            logger.error(f"Failed to delete profile picture from S3: {e}")
     
     # Update user profile picture to None
     current_user.profile_picture = None

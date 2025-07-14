@@ -10,11 +10,15 @@ import os
 sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
 
 from src.seeders import run_seeders
+from src.logging_config import get_logger
+
+# Get logger for this script
+logger = get_logger(__name__)
 
 if __name__ == "__main__":
     try:
         run_seeders()
-        print("\n✅ Seeding completed successfully!")
+        logger.info("✅ Seeding completed successfully!")
     except Exception as e:
-        print(f"\n❌ Seeding failed: {e}")
+        logger.error(f"❌ Seeding failed: {e}")
         sys.exit(1)

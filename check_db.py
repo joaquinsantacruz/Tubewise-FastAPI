@@ -3,7 +3,11 @@ Quick script to check database status
 """
 from sqlmodel import Session, select, text
 from src.db import engine
+from src.logging_config import get_logger
 import src.models
+
+# Get logger for this script
+logger = get_logger(__name__)
 
 def check_database_status():
     with Session(engine) as session:
@@ -17,16 +21,16 @@ def check_database_status():
         ]
         
         for table_name, query in tables:
-            print(f"\n=== {table_name.upper()} ===")
+            logger.info(f"\n=== {table_name.upper()} ===")
             try:
                 result = session.exec(text(query)).all()
                 if result:
                     for row in result:
-                        print(f"ID: {row[0]}, Name: {row[1]}")
+                        logger.info(f"ID: {row[0]}, Name: {row[1]}")
                 else:
-                    print("No data found")
+                    logger.info("No data found")
             except Exception as e:
-                print(f"Error querying {table_name}: {e}")
+                logger.error(f"Error querying {table_name}: {e}")
 
 if __name__ == "__main__":
     check_database_status()
