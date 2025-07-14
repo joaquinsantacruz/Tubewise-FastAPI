@@ -209,7 +209,7 @@ async def submit_task_delivery(
                 uploaded_by=current_user.id,
             )
             session.add(attachment)
-            session.flush(attachment)
+            session.flush()
             session.refresh(attachment)
             logger.debug(f"Successfully created attachment record with id: {attachment.id}")
         except Exception as e:
