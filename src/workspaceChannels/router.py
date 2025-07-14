@@ -10,9 +10,11 @@ from src.workspaces.models import Workspace, WorkspaceWithChannels
 from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, ChannelUser, YoutubeRedirectResponse
 from src.db import get_session
 from src.users.models import User, UserWithRole, UserWithRole
+from src.workspaceChannels.utils import create_default_project_template
 
 import googleapiclient.discovery
 from google_auth_oauthlib.flow import Flow
+
 
 router = APIRouter()
 
@@ -366,10 +368,14 @@ def create_channel(
     # Add the channel to the database
     session.add(new_channel)
     session.flush()
+    session.refresh(new_channel)
     
     # Add the creator as a member of the channel
     channel_user = ChannelUser(channel_id=new_channel.id, user_id=current_user.id, role_id=1)
     session.add(channel_user)
+    
+    # Create the default project template for the new channel
+    create_default_project_template(new_channel.id, current_user.id, session)
 
     session.commit()
     session.refresh(new_channel)
@@ -491,7 +497,7 @@ def youtube_channel_callback(
         
       
         session.add(workspace_channel)
-        session.commit()
+        session.flush()
         session.refresh(workspace_channel)
         
         channel_user = ChannelUser(
@@ -500,9 +506,13 @@ def youtube_channel_callback(
             role_id=1
         )
         session.add(channel_user)
-        session.commit()
-
-    return workspace_channel
+        
+        # Create the default project template for the new channel
+        create_default_project_template(workspace_channel.id, current_user.id, session)
+        
+        return workspace_channel
+    else:
+        return exists
 
 
 @router.get("/{channel_id}/user-role", response_model=Role, status_code=status.HTTP_200_OK)

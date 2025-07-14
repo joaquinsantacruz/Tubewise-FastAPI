@@ -1,5 +1,8 @@
+from datetime import datetime, timezone
 from sqlmodel import select, Session
+from src.project_templates.models import ProjectTemplate
 from src.workspaceChannels.models import WorkspaceChannel
+from src.template_tasks.models import TemplateTask
 
 
 def get_workspace_id_by_workspacechannel(
@@ -27,3 +30,48 @@ def get_workspace_id_by_workspacechannel(
         raise HTTPException(status_code=404, detail="Channel not found")
 
     return channel.workspace_id
+
+
+def create_default_project_template(channel_id: int, created_by: int, session: Session) -> None:
+    """
+    Create the default project template (Floris's Template) for a new channel.
+    
+    Args:
+        channel_id: The ID of the channel to create the template for
+        created_by: The ID of the user creating the template
+        session: Database session
+    """
+    # Create the project template
+    template = ProjectTemplate(
+        name="Floris's Template",
+        channel_id=channel_id,
+        created_by=created_by,
+        created_at=datetime.now(timezone.utc)
+    )
+    
+    session.add(template)
+    session.flush()
+    session.refresh(template)
+    
+    # Define the default tasks
+    default_tasks = [
+        "Write video script",
+        "Write voiceover script", 
+        "Voiceover recording",
+        "Video editing",
+        "Thumbnail design",
+        "Upload and schedule"
+    ]
+    
+    # Create template tasks
+    for order, task_name in enumerate(default_tasks, 1):
+        template_task = TemplateTask(
+            template_id=template.id,
+            name=task_name,
+            order=order,
+            default_collaborator_id=None,
+            auto_assign=False
+        )
+        session.add(template_task)
+    
+    session.commit()
