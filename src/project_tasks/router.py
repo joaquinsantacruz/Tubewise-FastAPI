@@ -171,7 +171,6 @@ async def submit_task_delivery(
         raise HTTPException(status_code=403, detail="Not authorized to upload an attachment")
 
     bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
-    attachments = []
 
     for file in files:
         logger.debug(f"File details - name: {file.filename}, content_type: {file.content_type}, size: {file.size if hasattr(file, 'size') else 'unknown'}")
@@ -201,7 +200,6 @@ async def submit_task_delivery(
                 uploaded_by=current_user.id,
             )
             session.add(attachment)
-            attachments.append(attachment)
 
             session.refresh(attachment)
             logger.debug(f"Successfully created attachment record with id: {attachment.id}")
@@ -210,15 +208,27 @@ async def submit_task_delivery(
             raise HTTPException(status_code=500, detail=f"Failed to save attachment: {str(e)}")
         
     for link in links:
-        link_obj = ProjectTaskExternalLink(
-            task_id=task_id,
-            url=link.url,
-            url_description=link.url_description,
-            uploaded_by=current_user.id
-        )
-        session.add(link_obj)
+        try:
+            link_obj = ProjectTaskExternalLink(
+                task_id=task_id,
+                url=link.url,
+                url_description=link.url_description,
+                uploaded_by=current_user.id
+            )
+            session.add(link_obj)
+
+            session.refresh(link_obj)
+            logger.debug(f"Successfully created external link record with id: {link_obj.id}")
+        except Exception as e:
+            logger.debug(f"Failed to save external link to database: {str(e)}", exc_info=True)
+            raise HTTPException(status_code=500, detail=f"Failed to save external link: {str(e)}")
     
     session.commit()
+    logger.debug(f"Successfully committed all attachments and links for task {task_id}")
+    return {
+        "uploaded_files": len(files),
+        "uploaded_links": len(links),
+    }
 
 
 
