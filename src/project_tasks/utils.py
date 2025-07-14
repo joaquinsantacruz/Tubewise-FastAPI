@@ -1,3 +1,4 @@
+import logging
 from typing import Optional, List
 from fastapi import HTTPException
 from sqlmodel import Session, select
@@ -5,7 +6,7 @@ from datetime import datetime, timezone
 
 from src.roles.models import Role, RoleEnum
 from src.template_tasks.models import TemplateTask
-from src.project_tasks.models import ProjectTask
+from src.project_tasks.models import ProjectTask, ProjectTaskExternalLink, TaskStatus, TaskStatusEnum
 from src.workspaceChannels.models import ChannelUser
 from src.projects.models import Project
 from src.workspaceChannels.models import WorkspaceChannel
@@ -130,3 +131,67 @@ def get_user_assigned_tasks(
         tasks_with_details.append(task_detail)
     
     return tasks_with_details
+
+
+def upload_links_to_task(
+    task_id: int,
+    current_user_id: int,
+    links: List[str],
+    session: Session,
+    logger: logging.Logger
+) -> None:
+    """
+    Upload external links to a project task.
+
+    Args:
+        task_id (int): ID of the project task to which links will be added.
+        current_user_id (int): ID of the user uploading the links.
+        links (List[str]): List of external links to upload.
+        session (Session): Active database session.
+        logger (logging.Logger): Logger instance for logging messages.
+    
+    Raises:
+        RuntimeError: If saving the link to the database fails.
+    """
+    for link in links:
+        try:
+            link_obj = ProjectTaskExternalLink(
+                task_id=task_id,
+                url=link.url,
+                url_description=link.url_description,
+                uploaded_by=current_user_id
+            )
+            session.add(link_obj)
+
+            session.refresh(link_obj)
+            logger.debug(f"Successfully created external link record with id: {link_obj.id}")
+        except Exception as e:
+            logger.debug(f"Failed to save external link to database: {str(e)}", exc_info=True)
+            raise RuntimeError("Failed to save external link") from e
+
+def mark_task_as_submitted(
+    task: ProjectTask,
+    session: Session,
+    logger: logging.Logger
+) -> None:
+    """
+    Mark a task as submitted by updating its status_id.
+    
+    Raises:
+        ValueError: if status 'submitted' does not exist.
+        RuntimeError: if updating the task status fails.
+    """
+    try:
+        submitted_status = session.exec(
+            select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.submitted)
+        ).first()
+        
+        if not submitted_status:
+            raise ValueError("'submitted' status not found")
+        
+        task.status_id = submitted_status.id
+        session.add(task)
+        logger.debug(f"Successfully marked task {task.id} as submitted")
+    except Exception as e:
+        logger.debug(f"Failed to mark task as submitted: {str(e)}", exc_info=True)
+        raise RuntimeError(f"Failed to update task status: {str(e)}") from e

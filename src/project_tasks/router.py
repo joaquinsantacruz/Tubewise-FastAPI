@@ -4,11 +4,10 @@ from typing import List, Optional
 import boto3
 from uuid import uuid4
 from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, status, Query
-from pydantic import BaseModel
 from sqlmodel import Session, select
 from dotenv import load_dotenv
 
-from src.project_tasks.utils import validate_user_is_channel_manager, get_user_assigned_tasks
+from src.project_tasks.utils import mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, get_user_assigned_tasks
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.project_tasks.models import (
@@ -206,39 +205,27 @@ async def submit_task_delivery(
         except Exception as e:
             logger.debug(f"Failed to save attachment to database: {str(e)}", exc_info=True)
             raise HTTPException(status_code=500, detail=f"Failed to save attachment: {str(e)}")
-        
-    for link in links:
-        try:
-            link_obj = ProjectTaskExternalLink(
-                task_id=task_id,
-                url=link.url,
-                url_description=link.url_description,
-                uploaded_by=current_user.id
-            )
-            session.add(link_obj)
-
-            session.refresh(link_obj)
-            logger.debug(f"Successfully created external link record with id: {link_obj.id}")
-        except Exception as e:
-            logger.debug(f"Failed to save external link to database: {str(e)}", exc_info=True)
-            raise HTTPException(status_code=500, detail=f"Failed to save external link: {str(e)}")
     
-    # Change task status to "submitted" after delivery
     try:
-        submitted_status = session.exec(
-            select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.submitted)
-        ).first()
-        if not submitted_status:
-            logger.error("'submitted' status not found in database")
-            raise HTTPException(status_code=500, detail="'submitted' status not found")
-        
-        task.status_id = submitted_status.id
-        session.add(task)
-        logger.debug(f"Changed task {task_id} status to 'submitted' (id: {submitted_status.id})")
+        upload_links_to_task(
+            task_id=task_id,
+            current_user_id=current_user.id,
+            links=links,
+            session=session,
+            logger=logger
+        )
+        logger.debug(f"Successfully uploaded {len(links)} links to task {task_id}")
     except Exception as e:
-        logger.debug(f"Failed to update task status to submitted: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to update task status: {str(e)}")
-    
+        logger.debug(f"Failed to upload links to task: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to upload links: {str(e)}")
+
+    try:
+        mark_task_as_submitted(task, session, logger)
+        logger.debug(f"Successfully marked task {task_id} as submitted")
+    except Exception as e:
+        logger.debug(f"Failed to mark task as submitted: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to mark task as submitted: {str(e)}")
+
     session.commit()
     logger.debug(f"Successfully committed all attachments, links, and status update for task {task_id}")
     return {
