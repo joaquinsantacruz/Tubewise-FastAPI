@@ -37,6 +37,15 @@ class ChatMessageResponse(BaseModel):
     content: str
     created_at: datetime
 
+# Enhanced response models with user details
+class ChatMessageWithUserResponse(BaseModel):
+    id: int
+    sender_id: int
+    content: str
+    created_at: datetime
+    sender_name: str
+    sender_profile_picture: Optional[str] = None
+
 class DMThreadCreate(BaseModel):
     user2_id: int
     workspace_id: int
@@ -47,6 +56,15 @@ class DMThreadResponse(BaseModel):
     user2_id: int
     workspace_id: int
     created_at: datetime
+
+# Enhanced DM thread response with other user's details
+class DMThreadWithUserResponse(BaseModel):
+    id: int
+    workspace_id: int
+    created_at: datetime
+    other_user_id: int
+    other_user_name: str
+    other_user_profile_picture: Optional[str] = None
 
 class ProjectThreadResponse(BaseModel):
     id: int
@@ -153,7 +171,7 @@ def delete_group_chat(
     session.commit()
     return None
 
-@router.get("/workspaces/{workspace_id}/groups/{group_id}/messages", response_model=List[ChatMessageResponse])
+@router.get("/workspaces/{workspace_id}/groups/{group_id}/messages", response_model=List[ChatMessageWithUserResponse])
 def list_group_messages(
     workspace_id: int,
     group_id: int,
@@ -171,17 +189,32 @@ def list_group_messages(
         raise HTTPException(status_code=404, detail="Group chat not found")
     
     offset = (page - 1) * limit
+    # Join with user data to get sender information
     statement = (
-        select(ChatGroupMessage)
+        select(ChatGroupMessage, User.name, User.profile_picture)
+        .join(User, ChatGroupMessage.sender_id == User.id)
         .where(ChatGroupMessage.group_id == group_id)
-        .order_by(ChatGroupMessage.created_at.desc())
+        .order_by(ChatGroupMessage.created_at.asc())
         .offset(offset)
         .limit(limit)
     )
-    messages = session.exec(statement).all()
+    results = session.exec(statement).all()
+    
+    # Convert to response format
+    messages = []
+    for message, sender_name, sender_profile_picture in results:
+        messages.append(ChatMessageWithUserResponse(
+            id=message.id,
+            sender_id=message.sender_id,
+            content=message.content,
+            created_at=message.created_at,
+            sender_name=sender_name,
+            sender_profile_picture=sender_profile_picture
+        ))
+    
     return messages
 
-@router.post("/workspaces/{workspace_id}/groups/{group_id}/messages", response_model=ChatMessageResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/workspaces/{workspace_id}/groups/{group_id}/messages", response_model=ChatMessageWithUserResponse, status_code=status.HTTP_201_CREATED)
 def send_group_message(
     workspace_id: int,
     group_id: int,
@@ -205,10 +238,19 @@ def send_group_message(
     session.add(new_message)
     session.commit()
     session.refresh(new_message)
-    return new_message
+    
+    # Return with user details
+    return ChatMessageWithUserResponse(
+        id=new_message.id,
+        sender_id=new_message.sender_id,
+        content=new_message.content,
+        created_at=new_message.created_at,
+        sender_name=current_user.name,
+        sender_profile_picture=current_user.profile_picture
+    )
 
 # Direct Messages (DMs) Endpoints - Only for channel managers
-@router.get("/workspaces/{workspace_id}/dms", response_model=List[DMThreadResponse])
+@router.get("/workspaces/{workspace_id}/dms", response_model=List[DMThreadWithUserResponse])
 def list_dm_threads(
     workspace_id: int,
     session: Session = Depends(get_session),
@@ -229,12 +271,60 @@ def list_dm_threads(
     if not is_manager:
         raise HTTPException(status_code=403, detail="Only channel managers can access DM threads")
     
+    # Get DM threads where user is a participant
     statement = select(ChatDMThread).where(
         (ChatDMThread.workspace_id == workspace_id) &
         ((ChatDMThread.user1_id == current_user.id) | (ChatDMThread.user2_id == current_user.id))
     )
     threads = session.exec(statement).all()
-    return threads
+    
+    # Convert to response format
+    dm_threads_with_user = []
+    for thread in threads:
+        # Determine which user is the other user (not the current user)
+        other_user_id = thread.user1_id if thread.user2_id == current_user.id else thread.user2_id
+        other_user = session.exec(select(User).where(User.id == other_user_id)).first()
+        
+        dm_threads_with_user.append(DMThreadWithUserResponse(
+            id=thread.id,
+            workspace_id=thread.workspace_id,
+            created_at=thread.created_at,
+            other_user_id=other_user_id,
+            other_user_name=other_user.name,
+            other_user_profile_picture=other_user.profile_picture or "profile-placeholder.png"
+        ))
+    
+    return dm_threads_with_user
+
+@router.get("/workspaces/{workspace_id}/dms/{thread_id}", response_model=DMThreadWithUserResponse)
+def get_dm_thread(
+    workspace_id: int,
+    thread_id: int,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    """Get a specific DM thread with other user's details - only thread participants"""
+    # Get the DM thread
+    thread = session.exec(select(ChatDMThread).where(
+        (ChatDMThread.id == thread_id) & 
+        (ChatDMThread.workspace_id == workspace_id) &
+        ((ChatDMThread.user1_id == current_user.id) | (ChatDMThread.user2_id == current_user.id))
+    )).first()
+    if not thread:
+        raise HTTPException(status_code=404, detail="DM thread not found")
+    
+    # Determine which user is the other user (not the current user)
+    other_user_id = thread.user1_id if thread.user2_id == current_user.id else thread.user2_id
+    other_user = session.exec(select(User).where(User.id == other_user_id)).first()
+    
+    return DMThreadWithUserResponse(
+        id=thread.id,
+        workspace_id=thread.workspace_id,
+        created_at=thread.created_at,
+        other_user_id=other_user_id,
+        other_user_name=other_user.name,
+        other_user_profile_picture=other_user.profile_picture or "profile-placeholder.png"
+    )
 
 @router.post("/workspaces/{workspace_id}/dms", response_model=DMThreadResponse, status_code=status.HTTP_201_CREATED)
 def create_dm_thread(
@@ -259,13 +349,13 @@ def create_dm_thread(
         raise HTTPException(status_code=403, detail="Only channel managers can create DM threads")
     
     # Check if thread already exists
-    existing_thread = session.exec(
-        select(ChatDMThread).where(
-            (ChatDMThread.workspace_id == workspace_id) &
+    existing_thread = session.exec(select(ChatDMThread).where(
+        (ChatDMThread.workspace_id == workspace_id) &
+        (
             ((ChatDMThread.user1_id == current_user.id) & (ChatDMThread.user2_id == thread_data.user2_id)) |
             ((ChatDMThread.user1_id == thread_data.user2_id) & (ChatDMThread.user2_id == current_user.id))
         )
-    ).first()
+    )).first()
     
     if existing_thread:
         return existing_thread
@@ -287,35 +377,21 @@ def delete_dm_thread(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
-    """Delete a DM thread - only channel managers can delete"""
-    # Verify user has access to this thread
+    """Delete a DM thread - only participants can delete"""
+    # Get the DM thread
     thread = session.exec(select(ChatDMThread).where(
         (ChatDMThread.id == thread_id) & 
         (ChatDMThread.workspace_id == workspace_id) &
         ((ChatDMThread.user1_id == current_user.id) | (ChatDMThread.user2_id == current_user.id))
     )).first()
     if not thread:
-        raise HTTPException(status_code=403, detail="Access denied to this DM thread")
-    
-    # Check if user is a channel manager in the workspace
-    workspace_channels = session.exec(
-        select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace_id)
-    ).all()
-    
-    is_manager = False
-    for channel in workspace_channels:
-        if check_user_is_channel_manager(current_user.id, channel.id, session):
-            is_manager = True
-            break
-    
-    if not is_manager:
-        raise HTTPException(status_code=403, detail="Only channel managers can delete DM threads")
+        raise HTTPException(status_code=404, detail="DM thread not found")
     
     session.delete(thread)
     session.commit()
     return None
 
-@router.get("/workspaces/{workspace_id}/dms/{thread_id}/messages", response_model=List[ChatMessageResponse])
+@router.get("/workspaces/{workspace_id}/dms/{thread_id}/messages", response_model=List[ChatMessageWithUserResponse])
 def list_dm_messages(
     workspace_id: int,
     thread_id: int,
@@ -335,17 +411,32 @@ def list_dm_messages(
         raise HTTPException(status_code=403, detail="Access denied to this DM thread")
     
     offset = (page - 1) * limit
+    # Join with user data to get sender information
     statement = (
-        select(ChatDMMessage)
+        select(ChatDMMessage, User.name, User.profile_picture)
+        .join(User, ChatDMMessage.sender_id == User.id)
         .where(ChatDMMessage.thread_id == thread_id)
-        .order_by(ChatDMMessage.created_at.desc())
+        .order_by(ChatDMMessage.created_at.asc())
         .offset(offset)
         .limit(limit)
     )
-    messages = session.exec(statement).all()
+    results = session.exec(statement).all()
+    
+    # Convert to response format
+    messages = []
+    for message, sender_name, sender_profile_picture in results:
+        messages.append(ChatMessageWithUserResponse(
+            id=message.id,
+            sender_id=message.sender_id,
+            content=message.content,
+            created_at=message.created_at,
+            sender_name=sender_name,
+            sender_profile_picture=sender_profile_picture
+        ))
+    
     return messages
 
-@router.post("/workspaces/{workspace_id}/dms/{thread_id}/messages", response_model=ChatMessageResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/workspaces/{workspace_id}/dms/{thread_id}/messages", response_model=ChatMessageWithUserResponse, status_code=status.HTTP_201_CREATED)
 def send_dm(
     workspace_id: int,
     thread_id: int,
@@ -371,7 +462,16 @@ def send_dm(
     session.add(new_message)
     session.commit()
     session.refresh(new_message)
-    return new_message
+    
+    # Return with user details
+    return ChatMessageWithUserResponse(
+        id=new_message.id,
+        sender_id=new_message.sender_id,
+        content=new_message.content,
+        created_at=new_message.created_at,
+        sender_name=current_user.name,
+        sender_profile_picture=current_user.profile_picture or "profile-placeholder.png"
+    )
 
 # Project Chat Endpoints
 @router.get("/workspaces/{workspace_id}/projects", response_model=List[ProjectThreadResponse])
@@ -428,35 +528,20 @@ def create_project_thread(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
-    """Create a new project chat thread - only channel managers can create"""
+    """Create a project chat thread - accessible by channel members"""
     # Get the project
     project = session.exec(select(Project).where(Project.id == project_id)).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     
-    # Get the workspace from the project's channel
-    channel = session.exec(select(WorkspaceChannel).where(WorkspaceChannel.id == project.channel_id)).first()
-    if not channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
-    
-    # Check if user is a channel manager in any channel in this workspace
-    workspace_channels = session.exec(
-        select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == channel.workspace_id)
-    ).all()
-    
-    is_manager = False
-    for workspace_channel in workspace_channels:
-        if check_user_is_channel_manager(current_user.id, workspace_channel.id, session):
-            is_manager = True
-            break
-    
-    if not is_manager:
-        raise HTTPException(status_code=403, detail="Only channel managers can create project threads")
+    # Check if user has access to the project's channel
+    if not check_user_channel_access(current_user.id, project.channel_id, session):
+        raise HTTPException(status_code=403, detail="Access denied to this project")
     
     # Check if thread already exists
     existing_thread = session.exec(select(ChatProjectThread).where(ChatProjectThread.project_id == project_id)).first()
     if existing_thread:
-        return existing_thread
+        raise HTTPException(status_code=400, detail="Project thread already exists")
     
     new_thread = ChatProjectThread(project_id=project_id)
     session.add(new_thread)
@@ -471,7 +556,7 @@ def delete_project_thread(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
-    """Delete a project chat thread - only channel managers can delete"""
+    """Delete a project chat thread - accessible by channel managers"""
     # Get the thread and project
     thread = session.exec(select(ChatProjectThread).where(ChatProjectThread.id == thread_id)).first()
     if not thread:
@@ -481,30 +566,15 @@ def delete_project_thread(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     
-    # Get the workspace from the project's channel
-    channel = session.exec(select(WorkspaceChannel).where(WorkspaceChannel.id == project.channel_id)).first()
-    if not channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
-    
-    # Check if user is a channel manager in any channel in this workspace
-    workspace_channels = session.exec(
-        select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == channel.workspace_id)
-    ).all()
-    
-    is_manager = False
-    for workspace_channel in workspace_channels:
-        if check_user_is_channel_manager(current_user.id, workspace_channel.id, session):
-            is_manager = True
-            break
-    
-    if not is_manager:
+    # Check if user is a channel manager for this project's channel
+    if not check_user_is_channel_manager(current_user.id, project.channel_id, session):
         raise HTTPException(status_code=403, detail="Only channel managers can delete project threads")
     
     session.delete(thread)
     session.commit()
     return None
 
-@router.get("/workspaces/{workspace_id}/projects/{thread_id}/messages", response_model=List[ChatMessageResponse])
+@router.get("/workspaces/{workspace_id}/projects/{thread_id}/messages", response_model=List[ChatMessageWithUserResponse])
 def list_project_messages(
     workspace_id: int,
     thread_id: int,
@@ -528,17 +598,32 @@ def list_project_messages(
         raise HTTPException(status_code=403, detail="Access denied to this project chat")
     
     offset = (page - 1) * limit
+    # Join with user data to get sender information
     statement = (
-        select(ChatProjectMessage)
+        select(ChatProjectMessage, User.name, User.profile_picture)
+        .join(User, ChatProjectMessage.sender_id == User.id)
         .where(ChatProjectMessage.thread_id == thread_id)
-        .order_by(ChatProjectMessage.created_at.desc())
+        .order_by(ChatProjectMessage.created_at.asc())
         .offset(offset)
         .limit(limit)
     )
-    messages = session.exec(statement).all()
+    results = session.exec(statement).all()
+    
+    # Convert to response format
+    messages = []
+    for message, sender_name, sender_profile_picture in results:
+        messages.append(ChatMessageWithUserResponse(
+            id=message.id,
+            sender_id=message.sender_id,
+            content=message.content,
+            created_at=message.created_at,
+            sender_name=sender_name,
+            sender_profile_picture=sender_profile_picture
+        ))
+    
     return messages
 
-@router.post("/workspaces/{workspace_id}/projects/{thread_id}/messages", response_model=ChatMessageResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/workspaces/{workspace_id}/projects/{thread_id}/messages", response_model=ChatMessageWithUserResponse, status_code=status.HTTP_201_CREATED)
 def send_project_message(
     workspace_id: int,
     thread_id: int,
@@ -568,7 +653,16 @@ def send_project_message(
     session.add(new_message)
     session.commit()
     session.refresh(new_message)
-    return new_message
+    
+    # Return with user details
+    return ChatMessageWithUserResponse(
+        id=new_message.id,
+        sender_id=new_message.sender_id,
+        content=new_message.content,
+        created_at=new_message.created_at,
+        sender_name=current_user.name,
+        sender_profile_picture=current_user.profile_picture
+    )
 
 # Task Chat Endpoints
 @router.get("/workspaces/{workspace_id}/tasks", response_model=List[TaskThreadResponse])
@@ -640,7 +734,7 @@ def create_task_thread(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
-    """Create a new task chat thread - only channel managers can create"""
+    """Create a task chat thread - accessible by channel members or task assignee"""
     # Get the task and project
     task = session.exec(select(ProjectTask).where(ProjectTask.id == task_id)).first()
     if not task:
@@ -650,29 +744,17 @@ def create_task_thread(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     
-    # Get the workspace from the project's channel
-    channel = session.exec(select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == project.channel_id)).first()
-    if not channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
+    # Check if user has access to the project's channel OR is the task assignee
+    has_channel_access = check_user_channel_access(current_user.id, project.channel_id, session)
+    is_assignee = task.assignee_id == current_user.id
     
-    # Check if user is a channel manager in any channel in this workspace
-    workspace_channels = session.exec(
-        select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == channel.workspace_id)
-    ).all()
-    
-    is_manager = False
-    for workspace_channel in workspace_channels:
-        if check_user_is_channel_manager(current_user.id, workspace_channel.id, session):
-            is_manager = True
-            break
-    
-    if not is_manager:
-        raise HTTPException(status_code=403, detail="Only channel managers can create task threads")
+    if not has_channel_access and not is_assignee:
+        raise HTTPException(status_code=403, detail="Access denied to this task")
     
     # Check if thread already exists
     existing_thread = session.exec(select(ChatTaskThread).where(ChatTaskThread.task_id == task_id)).first()
     if existing_thread:
-        return existing_thread
+        raise HTTPException(status_code=400, detail="Task thread already exists")
     
     new_thread = ChatTaskThread(task_id=task_id)
     session.add(new_thread)
@@ -687,7 +769,7 @@ def delete_task_thread(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
-    """Delete a task chat thread - only channel managers can delete"""
+    """Delete a task chat thread - accessible by channel managers or task assignee"""
     # Get the thread and task
     thread = session.exec(select(ChatTaskThread).where(ChatTaskThread.id == thread_id)).first()
     if not thread:
@@ -701,30 +783,18 @@ def delete_task_thread(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     
-    # Get the workspace from the project's channel
-    channel = session.exec(select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == project.channel_id)).first()
-    if not channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
+    # Check if user is a channel manager for this project's channel OR is the task assignee
+    is_manager = check_user_is_channel_manager(current_user.id, project.channel_id, session)
+    is_assignee = task.assignee_id == current_user.id
     
-    # Check if user is a channel manager in any channel in this workspace
-    workspace_channels = session.exec(
-        select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == channel.workspace_id)
-    ).all()
-    
-    is_manager = False
-    for workspace_channel in workspace_channels:
-        if check_user_is_channel_manager(current_user.id, workspace_channel.id, session):
-            is_manager = True
-            break
-    
-    if not is_manager:
-        raise HTTPException(status_code=403, detail="Only channel managers can delete task threads")
+    if not is_manager and not is_assignee:
+        raise HTTPException(status_code=403, detail="Access denied to delete this task thread")
     
     session.delete(thread)
     session.commit()
     return None
 
-@router.get("/workspaces/{workspace_id}/tasks/{thread_id}/messages", response_model=List[ChatMessageResponse])
+@router.get("/workspaces/{workspace_id}/tasks/{thread_id}/messages", response_model=List[ChatMessageWithUserResponse])
 def list_task_messages(
     workspace_id: int,
     thread_id: int,
@@ -755,17 +825,32 @@ def list_task_messages(
         raise HTTPException(status_code=403, detail="Access denied to this task chat")
     
     offset = (page - 1) * limit
+    # Join with user data to get sender information
     statement = (
-        select(ChatTaskMessage)
+        select(ChatTaskMessage, User.name, User.profile_picture)
+        .join(User, ChatTaskMessage.sender_id == User.id)
         .where(ChatTaskMessage.thread_id == thread_id)
-        .order_by(ChatTaskMessage.created_at.desc())
+        .order_by(ChatTaskMessage.created_at.asc())
         .offset(offset)
         .limit(limit)
     )
-    messages = session.exec(statement).all()
+    results = session.exec(statement).all()
+    
+    # Convert to response format
+    messages = []
+    for message, sender_name, sender_profile_picture in results:
+        messages.append(ChatMessageWithUserResponse(
+            id=message.id,
+            sender_id=message.sender_id,
+            content=message.content,
+            created_at=message.created_at,
+            sender_name=sender_name,
+            sender_profile_picture=sender_profile_picture
+        ))
+    
     return messages
 
-@router.post("/workspaces/{workspace_id}/tasks/{thread_id}/messages", response_model=ChatMessageResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/workspaces/{workspace_id}/tasks/{thread_id}/messages", response_model=ChatMessageWithUserResponse, status_code=status.HTTP_201_CREATED)
 def send_task_message(
     workspace_id: int,
     thread_id: int,
@@ -802,4 +887,13 @@ def send_task_message(
     session.add(new_message)
     session.commit()
     session.refresh(new_message)
-    return new_message 
+    
+    # Return with user details
+    return ChatMessageWithUserResponse(
+        id=new_message.id,
+        sender_id=new_message.sender_id,
+        content=new_message.content,
+        created_at=new_message.created_at,
+        sender_name=current_user.name,
+        sender_profile_picture=current_user.profile_picture
+    ) 
