@@ -344,7 +344,10 @@ def list_task_attachments(
         select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.task_id == task_id)
     ).all()
 
+    user = session.get(User, current_user.id)
+
     return TaskAttachmentsAndLinksResponse(
+        user=user,
         attachments=attachments,
         external_links=external_links
     ) 
@@ -392,7 +395,7 @@ def get_task_by_id(
     return task_detail
 
 
-@router.patch("/{task_id}/request-modification", response_model=ProjectTaskWithDetails, status_code=status.HTTP_200_OK)
+@router.patch("/{task_id}/request-modification", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
 def request_task_modification(
     task_id: int,
     current_user: User = Depends(get_current_user),
@@ -431,12 +434,10 @@ def request_task_modification(
     session.commit()
     session.refresh(task)
 
-    return {
-        "task": task
-    }
+    return task
 
 
-@router.patch("/{task_id}/approve-delivery", response_model=ProjectTaskWithDetails, status_code=status.HTTP_200_OK)
+@router.patch("/{task_id}/approve-delivery", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
 def approve_task_delivery(
     task_id: int,
     current_user: User = Depends(get_current_user),
@@ -475,6 +476,4 @@ def approve_task_delivery(
     session.commit()
     session.refresh(task)
 
-    return {
-        "task": task
-    }
+    return task
