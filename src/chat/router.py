@@ -291,7 +291,7 @@ def list_dm_threads(
             created_at=thread.created_at,
             other_user_id=other_user_id,
             other_user_name=other_user.name,
-            other_user_profile_picture=other_user.profile_picture or "profile-placeholder.png"
+            other_user_profile_picture=other_user.profile_picture
         ))
     
     return dm_threads_with_user
@@ -323,7 +323,7 @@ def get_dm_thread(
         created_at=thread.created_at,
         other_user_id=other_user_id,
         other_user_name=other_user.name,
-        other_user_profile_picture=other_user.profile_picture or "profile-placeholder.png"
+        other_user_profile_picture=other_user.profile_picture
     )
 
 @router.post("/workspaces/{workspace_id}/dms", response_model=DMThreadResponse, status_code=status.HTTP_201_CREATED)
@@ -470,7 +470,7 @@ def send_dm(
         content=new_message.content,
         created_at=new_message.created_at,
         sender_name=current_user.name,
-        sender_profile_picture=current_user.profile_picture or "profile-placeholder.png"
+        sender_profile_picture=current_user.profile_picture
     )
 
 # Project Chat Endpoints
