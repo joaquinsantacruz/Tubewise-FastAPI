@@ -5,6 +5,7 @@ from src.db import get_session
 from src.auth.utils import get_current_user
 from src.users.models import User
 from src.ideas.models import (
+    Idea,
     IdeaCreate,
     IdeaUpdate,
     IdeaPublic,
@@ -22,7 +23,6 @@ from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.categories.utils import add_or_create_category_to_idea, remove_all_categories_from_idea
 from src.projects.models import ProjectPublic
 from src.projects.utils import create_project
-from src.models import Idea 
 from src.logging_config import get_logger
 from src.chat.models import ChatProjectThread
 
