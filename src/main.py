@@ -1,6 +1,7 @@
-from fastapi import FastAPI, WebSocket, Depends
+from fastapi import FastAPI, HTTPException, Request, WebSocket, Depends, status
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from fastapi.responses import JSONResponse
 from sqlmodel import Session
 from src.users.router import router as users_router
 from src.auth.router import router as auth_router
@@ -22,6 +23,7 @@ from dotenv import load_dotenv
 from starlette.middleware.sessions import SessionMiddleware
 from src.logging_config import setup_logging
 from src.middleware.logging_middleware import LoggingMiddleware, ErrorLoggingMiddleware
+from src.middleware.sns_alert import send_sns_alert
 import logging
 
 # Import all models to ensure they are registered with SQLModel
@@ -91,3 +93,40 @@ async def websocket_chat(
     session: Session = Depends(get_session)
 ):
     await websocket_chat_endpoint(websocket, workspace_id, session)
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    logger = logging.getLogger("main")
+
+    if exc.status_code >= int(os.getenv("SLACK_NOTIFICATION_THRESHOLD", "400")):
+        message = f"HTTP {exc.status_code} on {request.method} {request.url.path}\nDetail: {exc.detail}"
+        try:
+            send_sns_alert(message)
+        except Exception as e:
+            logger.error(f"Failed to send SNS alert: {e}")
+
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+    )
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger = logging.getLogger("main")
+
+    message = (
+        f"Unhandled Exception on {request.method} {request.url.path}\n"
+        f"Error: {type(exc).__name__}: {str(exc)}"
+    )
+
+    try:
+        send_sns_alert(message)
+    except Exception as sns_exc:
+        logger.error(f"Failed to send SNS alert for unhandled exception: {sns_exc}")
+
+    logger.error("Unhandled exception", exc_info=True)
+
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": "Internal server error"},
+    )

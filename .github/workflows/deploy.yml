@@ -181,6 +181,9 @@ jobs:
             echo "CLOUDWATCH_LOG_GROUP=/tubewise/dev-main-backend" >> "$GITHUB_ENV"
             echo "ENV=dev" >> "$GITHUB_ENV"
           fi
+          echo "TOPIC_ARN=arn:aws:sns:us-east-2:342262164469:tubewise-backend-alerts" >> "$GITHUB_ENV"
+          echo "ENABLE_SLACK_NOTIFICATIONS=true" >> "$GITHUB_ENV"
+          echo "SLACK_NOTIFICATION_THRESHOLD=400" >> "$GITHUB_ENV"
       - name: Verify System Requirements
         run: |
           # Get EC2 instance IP from environment secret
