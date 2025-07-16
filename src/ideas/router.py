@@ -23,8 +23,10 @@ from src.categories.utils import add_or_create_category_to_idea, remove_all_cate
 from src.projects.models import ProjectPublic
 from src.projects.utils import create_project
 from src.models import Idea 
+from src.logging_config import get_logger
 
 router = APIRouter()
+logger = get_logger(__name__)
 
 
 @router.post("/", response_model=IdeaPublic, status_code=status.HTTP_201_CREATED)
@@ -62,6 +64,8 @@ def create_idea(
             session=session
         )
     
+    logger.info(f"Idea created with ID: {created_idea.id} by user: {current_user.id}")
+
     return created_idea
 
 
