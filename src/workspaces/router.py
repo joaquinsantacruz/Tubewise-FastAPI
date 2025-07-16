@@ -17,42 +17,80 @@ def get_my_workspace_channels(
     session: Session = Depends(get_session)
 ):
     """
-    Get all workspaces owned by the current user, along with their channels.
+    Get all workspaces the current user owns or participates in, along with their channels.
 
     @route GET /my-workspaces
     @param {User} current_user - Authenticated user.
     @param {Session} session - Database session.
     @returns {dict} - List of workspaces with their channels.
     """
-    workspaces = session.exec(select(Workspace).where(Workspace.owner_id == current_user.id)).all()
-
-    if not workspaces:
-        return []
-
-    result = []
-    for workspace in workspaces:
-        channels = session.exec(
-            select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace.id)
+    try:
+        # Get workspaces the user owns
+        owned_workspaces = session.exec(select(Workspace).where(Workspace.owner_id == current_user.id)).all()
+        
+        # Get workspaces where user is a participant (channel manager or collaborator)
+        # Get all channels where the user is a member
+        user_channels = session.exec(
+            select(ChannelUser.channel_id).where(ChannelUser.user_id == current_user.id)
         ).all()
+        
+        channel_ids = [channel_id for channel_id in user_channels]
+        
+        # Get workspaces for these channels
+        participated_workspaces = []
+        if channel_ids:
+            participated_channels = session.exec(
+                select(WorkspaceChannel).where(WorkspaceChannel.id.in_(channel_ids))
+            ).all()
+            
+            # Get unique workspace IDs
+            workspace_ids = set(channel.workspace_id for channel in participated_channels)
+            if workspace_ids:
+                participated_workspaces = session.exec(
+                    select(Workspace).where(Workspace.id.in_(workspace_ids))
+                ).all()
+        
+        # Combine and deduplicate workspaces
+        all_workspaces = list(owned_workspaces) + list(participated_workspaces)
+        unique_workspaces = {workspace.id: workspace for workspace in all_workspaces}.values()
+        
+        if not unique_workspaces:
+            return []
 
-        channels_data = [
-            WorkspaceChannelMinimal(
-                id=channel.id,
-                channel_name=channel.channel_name,
-                logo=channel.logo
-            ) for channel in channels
-        ]
+        result = []
+        for workspace in unique_workspaces:
+            # Get all channels in this workspace
+            channels = session.exec(
+                select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace.id)
+            ).all()
 
-        result.append(
-            WorkspaceWithChannels(
-                id=workspace.id,
-                name=workspace.name,
-                owner_id=workspace.owner_id,
-                channels=channels_data
+            channels_data = []
+            for channel in channels:
+                channels_data.append(
+                    WorkspaceChannelMinimal(
+                        id=channel.id,
+                        channel_name=channel.channel_name,
+                        logo=channel.logo
+                    )
+                )
+
+            result.append(
+                WorkspaceWithChannels(
+                    id=workspace.id,
+                    name=workspace.name,
+                    owner_id=workspace.owner_id,
+                    channels=channels_data
+                )
             )
-        )
 
-    return result
+        return result
+        
+    except Exception as e:
+        # Log the error for debugging
+        print(f"Error in get_my_workspace_channels: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 
 @router.get("/{workspace_id}", response_model=WorkspacePublic, status_code=status.HTTP_200_OK)

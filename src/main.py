@@ -15,6 +15,7 @@ from src.project_templates.router import router as project_templates_router
 from src.template_tasks.router import router as template_tasks_router
 from src.chat.router import router as chat_router
 from src.chat.websocket import websocket_chat_endpoint
+
 from src.db import get_session
 import os
 from dotenv import load_dotenv

@@ -13,6 +13,7 @@ from src.chat.models import (
 )
 from src.projects.models import Project
 from src.project_tasks.models import ProjectTask
+
 from src.logging_config import get_logger
 
 # Get logger for this module
@@ -24,6 +25,8 @@ class ConnectionManager:
         self.user_connections: Dict[int, WebSocket] = {}
         self.chat_subscriptions: Dict[str, List[int]] = {}  # chat_type:thread_id -> [user_ids]
         self.user_subscriptions: Dict[int, List[str]] = {}  # user_id -> [chat_type:thread_id]
+        
+
     
     def disconnect_user(self, user_id: int):
         """Safely disconnect a user and clean up resources"""
@@ -39,6 +42,8 @@ class ConnectionManager:
                     user_ids.remove(user_id)
                     if not user_ids:
                         del self.chat_subscriptions[chat_key]
+            
+            
         except Exception as e:
             logger.error(f"Error disconnecting user {user_id}: {e}")
 
@@ -78,7 +83,7 @@ class ConnectionManager:
 
     async def send_to_user(self, user_id: int, message: str):
         """Send message to a specific user with timeout"""
-        if user_id in self.user_connections:
+        if user_id in self.user_connections and self.user_connections[user_id]:
             try:
                 # Add timeout to prevent hanging
                 await asyncio.wait_for(
@@ -91,11 +96,14 @@ class ConnectionManager:
             except Exception as e:
                 logger.error(f"Error sending message to user {user_id}: {e}")
                 self.disconnect_user(user_id)
+        else:
+            logger.warning(f"User {user_id} not connected or connection is None")
 
     async def broadcast_to_chat(self, message: str, chat_type: str, thread_id: int):
         """Broadcast message to all users subscribed to a specific chat"""
         try:
             chat_key = f"{chat_type}:{thread_id}"
+            
             if chat_key in self.chat_subscriptions:
                 # Create tasks for all sends to run concurrently
                 tasks = []
@@ -107,9 +115,10 @@ class ConnectionManager:
                 if tasks:
                     await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), timeout=10.0)
         except asyncio.TimeoutError:
-            logger.warning(f"Timeout broadcasting message to chat {chat_key}")
+            pass
         except Exception as e:
             logger.error(f"Error broadcasting message to chat {chat_type}:{thread_id}: {e}")
+
 
 manager = ConnectionManager()
 
@@ -201,10 +210,15 @@ async def websocket_chat_endpoint(
                         continue
                     
                     manager.subscribe_to_chat(user.id, chat_type, thread_id)
+                    
+                    # Send confirmation with current subscription state
+                    chat_key = f"{chat_type}:{thread_id}"
+                    subscribed_users = manager.chat_subscriptions.get(chat_key, [])
                     await manager.send_to_user(user.id, json.dumps({
                         "type": "subscribed",
                         "chat_type": chat_type,
-                        "thread_id": thread_id
+                        "thread_id": thread_id,
+                        "subscribed_users": subscribed_users
                     }))
                     
                 elif action == "unsubscribe":
@@ -303,6 +317,13 @@ async def websocket_chat_endpoint(
                             "sender_profile_picture": user.profile_picture
                         }
                     }
+                    
+                    # Ensure sender is subscribed to the chat
+                    chat_key = f"{chat_type}:{thread_id}"
+                    if chat_key not in manager.chat_subscriptions:
+                        manager.chat_subscriptions[chat_key] = []
+                    if user.id not in manager.chat_subscriptions[chat_key]:
+                        manager.chat_subscriptions[chat_key].append(user.id)
                     
                     await manager.broadcast_to_chat(json.dumps(message_payload), chat_type, thread_id)
                     

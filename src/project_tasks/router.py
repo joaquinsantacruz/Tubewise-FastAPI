@@ -122,6 +122,7 @@ def assign_collaborator_to_task(
     session.add(task)
     session.commit()
     session.refresh(task)
+
     return task
 
 
@@ -238,6 +239,7 @@ async def submit_task_delivery(
 
     session.commit()
     logger.debug(f"Successfully committed all attachments, links, and status update for task {task_id}")
+
     return {
         "uploaded_files": len(files),
         "uploaded_links": len(links),
