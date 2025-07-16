@@ -271,6 +271,9 @@ jobs:
           PROFILE_PICTURE_BUCKET=${{ secrets.PROFILE_PICTURE_BUCKET }}
           PROFILE_PICTURE_CLOUDFRONT_DOMAIN=${{ secrets.PROFILE_PICTURE_CLOUDFRONT_DOMAIN }}
           S3_TASK_ATTACHMENTS_BUCKET_NAME=${{ secrets.S3_TASK_ATTACHMENTS_BUCKET_NAME }}
+          TOPIC_ARN=arn:aws:sns:us-east-2:342262164469:tubewise-backend-alerts
+          ENABLE_SLACK_NOTIFICATIONS=true
+          SLACK_NOTIFICATION_THRESHOLD=400
           ENV_EOF
           # Copy env file to active
           scp -i key.pem env_vars ubuntu@$INSTANCE_IP:/home/ubuntu/app/active/.env
