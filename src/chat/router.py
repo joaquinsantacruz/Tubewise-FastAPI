@@ -13,6 +13,7 @@ from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.projects.models import Project
 from src.project_tasks.models import ProjectTask
 from src.projects.utils import check_user_is_channel_manager
+from src.ideas.models import Idea
 from pydantic import BaseModel
 
 router = APIRouter(tags=["chat"])
@@ -71,6 +72,13 @@ class ProjectThreadResponse(BaseModel):
     project_id: int
     created_at: datetime
 
+# Enhanced project thread response with project details
+class ProjectThreadWithDetailsResponse(BaseModel):
+    id: int
+    project_id: int
+    created_at: datetime
+    project_title: str
+
 class TaskThreadResponse(BaseModel):
     id: int
     task_id: int
@@ -94,6 +102,8 @@ def check_user_is_task_assignee(user_id: int, task_id: int, session: Session) ->
     """Check if a user is assigned to a specific task."""
     task = session.exec(select(ProjectTask).where(ProjectTask.id == task_id)).first()
     return task and task.assignee_id == user_id
+
+
 
 # Group Chat Endpoints
 @router.get("/workspaces/{workspace_id}/groups", response_model=List[ChatGroupResponse])
@@ -474,7 +484,7 @@ def send_dm(
     )
 
 # Project Chat Endpoints
-@router.get("/workspaces/{workspace_id}/projects", response_model=List[ProjectThreadResponse])
+@router.get("/workspaces/{workspace_id}/projects", response_model=List[ProjectThreadWithDetailsResponse])
 def list_project_threads(
     workspace_id: int,
     session: Session = Depends(get_session),
@@ -499,16 +509,37 @@ def list_project_threads(
         select(ChatProjectThread).where(ChatProjectThread.project_id.in_(project_ids))
     ).all()
     
-    return threads
+    project_threads_with_details = []
+    for thread in threads:
+        # Get project details with status relationship
+        project = session.exec(
+            select(Project)
+            .where(Project.id == thread.project_id)
+        ).first()
+        
+        if project:
+            # Get project title from the idea relationship
+            idea = session.exec(
+                select(Idea).where(Idea.id == project.idea_id)
+            ).first()
+            
+            project_threads_with_details.append(ProjectThreadWithDetailsResponse(
+                id=thread.id,
+                project_id=thread.project_id,
+                created_at=thread.created_at,
+                project_title=idea.title if idea else "Unknown Project"
+            ))
+    
+    return project_threads_with_details
 
-@router.get("/workspaces/{workspace_id}/projects/{project_id}/thread", response_model=Optional[ChatProjectThread])
+@router.get("/workspaces/{workspace_id}/projects/{project_id}/thread", response_model=Optional[ProjectThreadWithDetailsResponse])
 def get_project_thread(
     workspace_id: int,
     project_id: int,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
-    """Get project chat thread - accessible by channel members"""
+    """Get project chat thread with details - accessible by channel members"""
     # Get the project
     project = session.exec(select(Project).where(Project.id == project_id)).first()
     if not project:
@@ -519,7 +550,20 @@ def get_project_thread(
         raise HTTPException(status_code=403, detail="Access denied to this project")
     
     thread = session.exec(select(ChatProjectThread).where(ChatProjectThread.project_id == project_id)).first()
-    return thread
+    if not thread:
+        return None
+    
+    # Get project title from the idea relationship
+    idea = session.exec(
+        select(Idea).where(Idea.id == project.idea_id)
+    ).first()
+    
+    return ProjectThreadWithDetailsResponse(
+        id=thread.id,
+        project_id=thread.project_id,
+        created_at=thread.created_at,
+        project_title=idea.title if idea else "Unknown Project"
+    )
 
 @router.post("/workspaces/{workspace_id}/projects/{project_id}/thread", response_model=ChatProjectThread, status_code=status.HTTP_201_CREATED)
 def create_project_thread(

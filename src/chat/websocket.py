@@ -167,6 +167,12 @@ async def websocket_chat_endpoint(
                     chat_type = message_data.get("chat_type")  # "group", "dm", "project", "task"
                     thread_id = message_data.get("thread_id")
                     
+                    # Convert thread_id to int if it's a string
+                    try:
+                        thread_id = int(thread_id) if thread_id is not None else None
+                    except (ValueError, TypeError):
+                        thread_id = None
+                    
                     if not chat_type or not thread_id:
                         await manager.send_to_user(user.id, json.dumps({
                             "type": "error",
@@ -206,6 +212,12 @@ async def websocket_chat_endpoint(
                     chat_type = message_data.get("chat_type")
                     thread_id = message_data.get("thread_id")
                     
+                    # Convert thread_id to int if it's a string
+                    try:
+                        thread_id = int(thread_id) if thread_id is not None else None
+                    except (ValueError, TypeError):
+                        thread_id = None
+                    
                     if chat_type and thread_id:
                         manager.unsubscribe_from_chat(user.id, chat_type, thread_id)
                         await manager.send_to_user(user.id, json.dumps({
@@ -219,6 +231,15 @@ async def websocket_chat_endpoint(
                     chat_type = message_data.get("chat_type")
                     thread_id = message_data.get("thread_id")
                     content = message_data.get("content", "")
+                    
+                    # Convert thread_id to int if it's a string
+                    try:
+                        thread_id = int(thread_id) if thread_id is not None else None
+                    except (ValueError, TypeError):
+                        thread_id = None
+                    
+                    # Add debugging for message parameters
+                    logger.info(f"WebSocket message attempt: user_id={user.id}, chat_type={chat_type}, thread_id={thread_id}, workspace_id={workspace_id}")
                     
                     if not chat_type or not thread_id or not content:
                         await manager.send_to_user(user.id, json.dumps({
@@ -241,6 +262,7 @@ async def websocket_chat_endpoint(
                         continue
                     
                     if not has_access:
+                        logger.warning(f"Access denied to chat: user_id={user.id}, chat_type={chat_type}, thread_id={thread_id}, workspace_id={workspace_id}")
                         await manager.send_to_user(user.id, json.dumps({
                             "type": "error",
                             "message": "Access denied to this chat"
@@ -324,15 +346,43 @@ async def websocket_chat_endpoint(
             manager.disconnect_user(user.id)
 
 async def verify_chat_access(user: User, chat_type: str, thread_id: int, workspace_id: int, session: Session) -> bool:
-    """Verify user has access to the specified chat"""
+    """Verify user has access to the specified chat - same permissions as REST APIs"""
     try:
         if chat_type == "group":
+            # Same logic as REST API - no workspace access check for group chats
+            # Group chats are accessible by all users in the workspace
             group = session.exec(select(ChatGroup).where(
                 (ChatGroup.id == thread_id) & (ChatGroup.workspace_id == workspace_id)
             )).first()
+            
+            # Add debugging
+            if not group:
+                logger.warning(f"Group chat not found: thread_id={thread_id}, workspace_id={workspace_id}")
+            else:
+                logger.info(f"Group chat access granted: group_id={group.id}, workspace_id={group.workspace_id}")
+            
             return group is not None
         
         elif chat_type == "dm":
+            # Same logic as REST API - only channel managers can access DM threads
+            # Check if user is a channel manager in any channel in this workspace
+            from src.workspaceChannels.models import WorkspaceChannel
+            from src.projects.utils import check_user_is_channel_manager
+            
+            workspace_channels = session.exec(
+                select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace_id)
+            ).all()
+            
+            is_manager = False
+            for channel in workspace_channels:
+                if check_user_is_channel_manager(user.id, channel.id, session):
+                    is_manager = True
+                    break
+            
+            if not is_manager:
+                return False
+            
+            # Check if user is a participant in the DM thread
             thread = session.exec(select(ChatDMThread).where(
                 (ChatDMThread.id == thread_id) & 
                 (ChatDMThread.workspace_id == workspace_id) &
@@ -341,6 +391,7 @@ async def verify_chat_access(user: User, chat_type: str, thread_id: int, workspa
             return thread is not None
         
         elif chat_type == "project":
+            # Same logic as REST API - check channel access
             thread = session.exec(select(ChatProjectThread).where(ChatProjectThread.id == thread_id)).first()
             if not thread:
                 return False
@@ -354,6 +405,7 @@ async def verify_chat_access(user: User, chat_type: str, thread_id: int, workspa
             return check_user_channel_access(user.id, project.channel_id, session)
         
         elif chat_type == "task":
+            # Same logic as REST API - check channel access or task assignee
             thread = session.exec(select(ChatTaskThread).where(ChatTaskThread.id == thread_id)).first()
             if not thread:
                 return False
