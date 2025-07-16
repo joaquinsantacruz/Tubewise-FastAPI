@@ -23,6 +23,7 @@ from src.categories.utils import add_or_create_category_to_idea, remove_all_cate
 from src.projects.models import ProjectPublic
 from src.projects.utils import create_project
 from src.models import Idea 
+from src.chat.models import ChatProjectThread
 
 router = APIRouter()
 
@@ -149,6 +150,11 @@ def convert_to_project(
     session.add(project)
     session.commit()
     session.refresh(project)
+    
+    project_thread = ChatProjectThread(project_id=project.id)
+    session.add(project_thread)
+    session.commit()
+    
     return project
     
 
