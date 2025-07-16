@@ -11,6 +11,7 @@ from src.db import get_session
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.users.models import User
 from common.mail.mail_service import send_email
+from src.chat.utils import create_dm_threads_for_new_user
 
 router = APIRouter()
 
@@ -188,6 +189,15 @@ def accept_invite(
     session.refresh(invite)
     
     workspace_id = get_workspace_id_by_workspacechannel(invite.workspace_channel_id, session)
+    
+    # Create DM threads between the new user and all channel managers in the workspace
+    create_dm_threads_for_new_user(
+        new_user_id=invited_user.id,
+        channel_id=invite.workspace_channel_id,
+        workspace_id=workspace_id,
+        session=session
+    )
+    session.commit()
 
     
     return WorkspaceChannelInvitePublic(

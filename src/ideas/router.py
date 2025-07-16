@@ -24,6 +24,7 @@ from src.projects.models import ProjectPublic
 from src.projects.utils import create_project
 from src.models import Idea 
 from src.logging_config import get_logger
+from src.chat.models import ChatProjectThread
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -153,6 +154,11 @@ def convert_to_project(
     session.add(project)
     session.commit()
     session.refresh(project)
+    
+    project_thread = ChatProjectThread(project_id=project.id)
+    session.add(project_thread)
+    session.commit()
+    
     return project
     
 

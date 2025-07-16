@@ -11,6 +11,7 @@ from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelCreat
 from src.db import get_session
 from src.users.models import User, UserWithRole, UserWithRole
 from src.workspaceChannels.utils import create_default_project_template
+from src.chat.utils import create_dm_threads_for_new_user
 
 import googleapiclient.discovery
 from google_auth_oauthlib.flow import Flow
@@ -69,7 +70,7 @@ def get_workspace_channels_user_joined(
     user_channels = session.exec(stmt).all()
     
     if not user_channels:
-        return {}
+        return []
 
     channel_ids = [uc.channel_id for uc in user_channels]
     
@@ -77,7 +78,7 @@ def get_workspace_channels_user_joined(
     channels = session.exec(stmt).all()
 
     if not channels:
-        return {}
+        return []
     
     workspaces_channels = defaultdict(list)
     workspace_ids = set()
@@ -379,6 +380,15 @@ def create_channel(
 
     session.commit()
     session.refresh(new_channel)
+    
+    # Create DM threads between the new channel manager and all other channel managers in the workspace
+    create_dm_threads_for_new_user(
+        new_user_id=current_user.id,
+        channel_id=new_channel.id,
+        workspace_id=channel.workspace_id,
+        session=session
+    )
+    session.commit()
 
     return new_channel
 
@@ -509,6 +519,18 @@ def youtube_channel_callback(
         
         # Create the default project template for the new channel
         create_default_project_template(workspace_channel.id, current_user.id, session)
+        
+        session.commit()
+        session.refresh(workspace_channel)
+        
+        # Create DM threads between the new channel manager and all other channel managers in the workspace
+        create_dm_threads_for_new_user(
+            new_user_id=current_user.id,
+            channel_id=workspace_channel.id,
+            workspace_id=workspace_id,
+            session=session
+        )
+        session.commit()
         
         return workspace_channel
     else:
