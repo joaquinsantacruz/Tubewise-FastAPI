@@ -43,8 +43,8 @@ from src.project_tasks.models import (
     TaskStatusUpdate, TaskStatusPublic
 )
 from src.chat.models import (
-    ChatGroup, ChatGroupMessage, ChatDMThread, ChatDMMessage,
-    ChatProjectThread, ChatProjectMessage, ChatTaskThread, ChatTaskMessage
+    ChatGroup, ChatGroupMessage, ChatProjectThread, ChatProjectMessage,
+    ChatTaskThread, ChatTaskMessage
 )
 
 __all__ = [
@@ -106,6 +106,6 @@ __all__ = [
     "TaskStatusUpdate", "TaskStatusPublic"
     
     # Chat
-    "ChatGroup", "ChatGroupMessage", "ChatDMThread", "ChatDMMessage",
-    "ChatProjectThread", "ChatProjectMessage", "ChatTaskThread", "ChatTaskMessage",
+    "ChatGroup", "ChatGroupMessage", "ChatProjectThread", "ChatProjectMessage",
+    "ChatTaskThread", "ChatTaskMessage",
 ]

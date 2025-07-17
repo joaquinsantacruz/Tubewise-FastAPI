@@ -9,8 +9,8 @@ from src.db import get_session
 from src.auth.utils import get_current_user_ws
 from src.users.models import User
 from src.chat.models import (
-    ChatGroup, ChatGroupMessage, ChatDMThread, ChatDMMessage,
-    ChatProjectThread, ChatProjectMessage, ChatTaskThread, ChatTaskMessage
+    ChatGroup, ChatGroupMessage, ChatProjectThread, ChatProjectMessage,
+    ChatTaskThread, ChatTaskMessage
 )
 from src.projects.models import Project
 from src.project_tasks.models import ProjectTask
@@ -412,7 +412,7 @@ async def websocket_chat_endpoint(
                 
                 if action == "subscribe":
                     # Subscribe to a chat
-                    chat_type = message_data.get("chat_type")  # "group", "dm", "project", "task"
+                    chat_type = message_data.get("chat_type")  # "group", "project", "task"
                     thread_id = message_data.get("thread_id")
                     
                     # Convert thread_id to int if it's a string
@@ -651,36 +651,6 @@ async def verify_chat_access(user: User, chat_type: str, thread_id: int, workspa
             cache_manager.cache_access(cache_key, has_access)
             return has_access
         
-        elif chat_type == "dm":
-            # Same logic as REST API - only channel managers can access DM threads
-            # Check if user is a channel manager in any channel in this workspace
-            from src.workspaceChannels.models import WorkspaceChannel
-            from src.projects.utils import check_user_is_channel_manager
-            
-            workspace_channels = session.exec(
-                select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace_id)
-            ).all()
-            
-            is_manager = False
-            for channel in workspace_channels:
-                if check_user_is_channel_manager(user.id, channel.id, session):
-                    is_manager = True
-                    break
-            
-            if not is_manager:
-                has_access = False
-            else:
-                # Check if user is a participant in the DM thread
-                thread = session.exec(select(ChatDMThread).where(
-                    (ChatDMThread.id == thread_id) & 
-                    (ChatDMThread.workspace_id == workspace_id) &
-                    ((ChatDMThread.user1_id == user.id) | (ChatDMThread.user2_id == user.id))
-                )).first()
-                has_access = thread is not None
-            
-            cache_manager.cache_access(cache_key, has_access)
-            return has_access
-        
         elif chat_type == "project":
             # Same logic as REST API - check channel access
             thread = session.exec(select(ChatProjectThread).where(ChatProjectThread.id == thread_id)).first()
@@ -734,12 +704,6 @@ async def save_message_to_db(user: User, chat_type: str, thread_id: int, content
         if chat_type == "group":
             message = ChatGroupMessage(
                 group_id=thread_id,
-                sender_id=user.id,
-                content=content
-            )
-        elif chat_type == "dm":
-            message = ChatDMMessage(
-                thread_id=thread_id,
                 sender_id=user.id,
                 content=content
             )
