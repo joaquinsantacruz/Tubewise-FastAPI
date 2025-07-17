@@ -1,8 +1,11 @@
 import logging
+import os
+import boto3
 from typing import Optional, List
 from fastapi import HTTPException
 from sqlmodel import Session, select
 from datetime import datetime, timezone
+from botocore.exceptions import ClientError, NoCredentialsError
 
 from src.roles.models import Role, RoleEnum
 from src.template_tasks.models import TemplateTask
@@ -195,3 +198,231 @@ def mark_task_as_submitted(
     except Exception as e:
         logger.debug(f"Failed to mark task as submitted: {str(e)}", exc_info=True)
         raise RuntimeError(f"Failed to update task status: {str(e)}") from e
+
+
+def get_s3_client():
+    """
+    Get S3 client instance with proper error handling.
+    
+    Returns:
+        boto3.client: S3 client instance
+        
+    Raises:
+        HTTPException: If AWS credentials are not configured
+    """
+    try:
+        return boto3.client(
+            's3',
+            aws_access_key_id=os.getenv('AWS_ACCESS_KEY_ID'),
+            aws_secret_access_key=os.getenv('AWS_SECRET_ACCESS_KEY'),
+            region_name=os.getenv('AWS_REGION', 'us-east-1')
+        )
+    except NoCredentialsError:
+        raise HTTPException(
+            status_code=500,
+            detail="AWS credentials not configured"
+        )
+
+
+def generate_presigned_upload_url(
+    bucket_name: str,
+    object_key: str,
+    expiration: int = 1800,  # 30 minutes
+    max_file_size: int = 10 * 1024 * 1024  # 10MB
+) -> dict:
+    """
+    Generate a presigned URL for uploading files to S3.
+    
+    Args:
+        bucket_name: S3 bucket name
+        object_key: S3 object key (file path)
+        expiration: URL expiration time in seconds (default: 30 minutes)
+        max_file_size: Maximum file size in bytes (default: 10MB)
+        
+    Returns:
+        dict: Presigned URL and fields for upload
+        
+    Raises:
+        HTTPException: If presigned URL generation fails
+    """
+    try:
+        s3_client = get_s3_client()
+        
+        conditions = [
+            ["content-length-range", 1, max_file_size]
+        ]
+        
+        presigned_post = s3_client.generate_presigned_post(
+            Bucket=bucket_name,
+            Key=object_key,
+            Fields=None,
+            Conditions=conditions,
+            ExpiresIn=expiration
+        )
+        
+        return {
+            "url": presigned_post["url"],
+            "fields": presigned_post["fields"],
+            "max_file_size": max_file_size,
+            "expires_in": expiration
+        }
+        
+    except ClientError as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to generate upload URL: {str(e)}"
+        )
+
+
+def generate_presigned_download_url(
+    bucket_name: str,
+    object_key: str,
+    expiration: int = 1800  # 30 minutes
+) -> str:
+    """
+    Generate a presigned URL for downloading files from S3.
+    
+    Args:
+        bucket_name: S3 bucket name
+        object_key: S3 object key (file path)
+        expiration: URL expiration time in seconds (default: 30 minutes)
+        
+    Returns:
+        str: Presigned download URL
+        
+    Raises:
+        HTTPException: If presigned URL generation fails
+    """
+    try:
+        s3_client = get_s3_client()
+        
+        presigned_url = s3_client.generate_presigned_url(
+            'get_object',
+            Params={'Bucket': bucket_name, 'Key': object_key},
+            ExpiresIn=expiration
+        )
+        
+        return presigned_url
+        
+    except ClientError as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to generate download URL: {str(e)}"
+        )
+
+
+def validate_file_size(file_size: int, max_size: int = 10 * 1024 * 1024) -> None:
+    """
+    Validate file size against maximum allowed size.
+    
+    Args:
+        file_size: Size of the file in bytes
+        max_size: Maximum allowed size in bytes (default: 10MB)
+        
+    Raises:
+        HTTPException: If file size exceeds maximum
+    """
+    if file_size > max_size:
+        max_size_mb = max_size / (1024 * 1024)
+        file_size_mb = file_size / (1024 * 1024)
+        raise HTTPException(
+            status_code=413,
+            detail=f"File size ({file_size_mb:.1f}MB) exceeds maximum allowed size ({max_size_mb:.1f}MB)"
+        )
+
+
+def generate_unique_s3_key(user_id: int, task_id: int, filename: str) -> str:
+    """
+    Generate a unique S3 key for file storage.
+    
+    Args:
+        user_id: ID of the user uploading the file
+        task_id: ID of the task the file belongs to
+        filename: Original filename
+        
+    Returns:
+        str: Unique S3 key
+    """
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    # Remove any path separators from filename for security
+    safe_filename = filename.replace('/', '_').replace('\\', '_')
+    return f"task-attachments/{task_id}/{user_id}_{timestamp}_{safe_filename}"
+
+
+def build_task_with_details(task: ProjectTask, session: Session) -> dict:
+    """
+    Build a ProjectTaskWithDetails response by fetching related data.
+    
+    Args:
+        task: The ProjectTask instance
+        session: Database session
+        
+    Returns:
+        dict: Task data with all related details
+        
+    Raises:
+        HTTPException: If required related data is not found
+    """
+    from src.projects.models import Project
+    from src.ideas.models import Idea
+    from src.template_tasks.models import TemplateTask
+    from src.users.models import User
+    from src.priorities.models import Priority
+    
+    # Get project
+    project = session.get(Project, task.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail=f"Project {task.project_id} not found")
+    
+    # Get idea for project title
+    idea = session.get(Idea, project.idea_id) if project.idea_id else None
+    project_title = idea.title if idea else f"Project {project.id}"
+    
+    # Get template task name if applicable
+    template_task_name = None
+    if task.template_task_id:
+        template_task = session.get(TemplateTask, task.template_task_id)
+        template_task_name = template_task.name if template_task else None
+    
+    # Get assignee name
+    assignee_name = None
+    if task.assignee_id:
+        assignee = session.get(User, task.assignee_id)
+        assignee_name = f"{assignee.first_name} {assignee.last_name}" if assignee else None
+    
+    # Get creator name
+    creator_name = None
+    if task.created_by:
+        creator = session.get(User, task.created_by)
+        creator_name = f"{creator.first_name} {creator.last_name}" if creator else None
+    
+    # Get priority name
+    priority = session.get(Priority, task.priority_id)
+    if not priority:
+        raise HTTPException(status_code=404, detail=f"Priority {task.priority_id} not found")
+    
+    # Get status name
+    status_obj = session.get(TaskStatus, task.status_id)
+    if not status_obj:
+        raise HTTPException(status_code=404, detail=f"Status {task.status_id} not found")
+    
+    return {
+        "id": task.id,
+        "project_id": task.project_id,
+        "template_task_id": task.template_task_id,
+        "is_from_template": task.is_from_template,
+        "name": task.name,
+        "instruction": task.instruction,
+        "assignee_id": task.assignee_id,
+        "deadline": task.deadline,
+        "priority_id": task.priority_id,
+        "status_id": task.status_id,
+        "created_by": task.created_by,
+        "created_at": task.created_at,
+        "project_title": project_title,
+        "template_task_name": template_task_name,
+        "assignee_name": assignee_name,
+        "creator_name": creator_name,
+        "priority_name": priority.name,
+        "status_name": status_obj.name.value
+    }

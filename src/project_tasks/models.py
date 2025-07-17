@@ -66,12 +66,14 @@ class ProjectTaskAttachment(SQLModel, table=True):
     
     id: Optional[int] = Field(default=None, primary_key=True)
     task_id: int = Field(foreign_key="project_tasks.id", index=True)
-    file_url: str = Field(min_length=1)
-    file_name: Optional[str] = None
+    s3_key: str = Field(min_length=1)
+    file_name: str = Field(min_length=1)
     file_type: Optional[str] = None
+    file_size: Optional[int] = None
     uploaded_by: int = Field(foreign_key="users.id", index=True)
     uploaded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-      # Relationships
+    
+    # Relationships
     task: ProjectTask = Relationship(back_populates="attachments")
     uploader: "User" = Relationship()
 
@@ -177,25 +179,28 @@ class ProjectTaskWithDetails(ProjectTaskPublic):
 class ProjectTaskAttachmentCreate(SQLModel):
     """Schema for creating a task attachment"""
     task_id: int
-    file_url: str
-    file_name: Optional[str] = None
+    s3_key: str
+    file_name: str
     file_type: Optional[str] = None
+    file_size: Optional[int] = None
 
 
 class ProjectTaskAttachmentUpdate(SQLModel):
     """Schema for updating a task attachment"""
-    file_url: Optional[str] = None
+    s3_key: Optional[str] = None
     file_name: Optional[str] = None
     file_type: Optional[str] = None
+    file_size: Optional[int] = None
 
 
 class ProjectTaskAttachmentPublic(SQLModel):
     """Public schema for task attachments"""
     id: int
     task_id: int
-    file_url: str
-    file_name: Optional[str]
+    s3_key: str
+    file_name: str
     file_type: Optional[str]
+    file_size: Optional[int]
     uploaded_by: int
     uploaded_at: datetime
 
@@ -245,8 +250,75 @@ class DeliveryLink(BaseModel):
     url_description: Optional[str] = None
 
 
+class ProjectTaskAttachmentWithPresignedUrl(SQLModel):
+    """Attachment schema with presigned URL for frontend access"""
+    id: int
+    task_id: int
+    file_name: str
+    file_type: Optional[str]
+    file_size: Optional[int]
+    uploaded_by: int
+    uploaded_at: datetime
+    download_url: str
+
+
+class AttachmentUploadRequest(SQLModel):
+    """Request model for initiating file upload"""
+    file_name: str
+    file_type: Optional[str] = None
+    file_size: int
+
+
+class AttachmentUploadResponse(SQLModel):
+    """Response model for file upload initiation"""
+    upload_url: str
+    upload_fields: dict
+    s3_key: str
+    max_file_size: int
+    expires_in: int
+
+
+class FileUploadRequest(SQLModel):
+    """Request model for a single file upload"""
+    file_name: str
+    file_size: int
+    file_type: Optional[str] = None
+
+
+class LinkRequest(SQLModel):
+    """Request model for external links"""
+    url: str
+    url_description: Optional[str] = None
+
+
+class TaskDeliveryRequest(SQLModel):
+    """Request model for task delivery with files and links"""
+    files: Optional[List[FileUploadRequest]] = Field(default_factory=list)
+    links: Optional[List[LinkRequest]] = Field(default_factory=list)
+    message: Optional[str] = None
+
+
+class FileUploadUrlResponse(SQLModel):
+    """Response model for individual file upload URL"""
+    file_name: str
+    upload_url: str
+    upload_fields: dict
+    s3_key: str
+    max_file_size: int
+    expires_in: int
+
+
+class TaskDeliveryResponse(SQLModel):
+    """Response model for task delivery preparation"""
+    files_upload_urls: List[FileUploadUrlResponse] = Field(default_factory=list)
+    links_saved: int
+    message: str
+    next_steps: str
+    task_ready_for_submission: bool
+
+
 class TaskAttachmentsAndLinksResponse(SQLModel):
     """Response model for task attachments and external links"""
     user: UserPublic
-    attachments: List[ProjectTaskAttachmentPublic] = Field(default_factory=list)
+    attachments: List[ProjectTaskAttachmentWithPresignedUrl] = Field(default_factory=list)
     external_links: List[ProjectTaskExternalLinkPublic] = Field(default_factory=list)
