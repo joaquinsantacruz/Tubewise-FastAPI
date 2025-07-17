@@ -54,10 +54,13 @@ def update_project_task(
     
     # If updating assignee_id, validate that the new assignee is a channel member and not the current user
     if task_update.assignee_id is not None:
-        # Check if assignee is trying to assign task to themselves
-        if task_update.assignee_id == current_user.id:
-            raise HTTPException(status_code=403, detail="Cannot assign task to yourself")
-        
+         
+        current_status = session.get(TaskStatus, task.status_id)
+        if current_status.name not in [TaskStatusEnum.not_started, TaskStatusEnum.in_progress]:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Cannot reassign task because its current status is '{current_status.name}'. Only 'not_started' or 'in_progress' tasks can be reassigned."
+            )
         # Validate that the new assignee is a channel member
         statement = select(ChannelUser).where(
             ChannelUser.user_id == task_update.assignee_id,
@@ -94,28 +97,27 @@ def assign_collaborator_to_task(
         raise HTTPException(status_code=404, detail="Project not found")
     
     validate_user_is_channel_manager(current_user.id, project.channel_id, session)
-    
-    # if not current_user.is_channel_manager:
-    #     raise HTTPException(
-    #         status_code=403,
-    #         detail="Only a channel manager may assign a task to themselves"
-    #     )
-    # Validate that the new assignee is a channel member
+    current_status = session.get(TaskStatus, task.status_id)
+    if current_status.name not in [TaskStatusEnum.not_started, TaskStatusEnum.in_progress]:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Cannot reassign task because its status is '{current_status.name}'. Only 'not_started' or 'in_progress' tasks can be reassigned."
+        )
+
     statement = select(ChannelUser).where(
         ChannelUser.user_id == assignee_id,
         ChannelUser.channel_id == project.channel_id
     )
-
     channel_member = session.exec(statement).first()
     if not channel_member:
         raise HTTPException(status_code=403, detail="Assignee must be a member of the project channel")
-    
+
     in_progress_status = session.exec(
         select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.in_progress)
     ).first()
     if not in_progress_status:
         raise HTTPException(status_code=500, detail="'in_progress' status not found")
-    
+
     task.assignee_id = assignee_id
     task.instruction = instruction if instruction else task.instruction
     task.status_id = in_progress_status.id
