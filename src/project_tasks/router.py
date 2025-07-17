@@ -1,7 +1,5 @@
-import json
 import os
-from typing import List, Optional
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlmodel import Session, select
 from dotenv import load_dotenv
 from src.project_tasks.utils import (
@@ -15,8 +13,7 @@ from src.project_tasks.models import (
     ProjectTask, ProjectTaskAttachment, ProjectTaskExternalLink,
     ProjectTaskPublic, ProjectTaskWithDetails, TaskStatusEnum, TaskStatus, ProjectTaskUpdate,
     MyTaskResponse, TaskAttachmentsAndLinksResponse, ProjectTaskAttachmentWithPresignedUrl,
-    AttachmentUploadRequest, AttachmentUploadResponse, FileUploadRequest, LinkRequest,
-    TaskDeliveryRequest, FileUploadUrlResponse, TaskDeliveryResponse
+    AttachmentConfirmRequest, TaskDeliveryRequest, FileUploadUrlResponse, TaskDeliveryResponse
 )
 from src.project_tasks.utils import get_s3_client
 from src.ideas.models import Idea
@@ -252,7 +249,7 @@ async def submit_task_delivery(
 @router.post("/{task_id}/attachments/confirm", response_model=ProjectTaskAttachment, status_code=status.HTTP_201_CREATED)
 def confirm_attachment_upload(
     task_id: int,
-    attachment_data: dict,
+    attachment_data: AttachmentConfirmRequest,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
@@ -277,19 +274,13 @@ def confirm_attachment_upload(
     if not (is_manager or is_assignee):
         raise HTTPException(status_code=403, detail="Not authorized to confirm attachments for this task")
 
-    # Validate required fields
-    required_fields = ["s3_key", "file_name", "file_size"]
-    for field in required_fields:
-        if field not in attachment_data:
-            raise HTTPException(status_code=400, detail=f"Missing required field: {field}")
-
     # Create attachment record
     attachment = ProjectTaskAttachment(
         task_id=task_id,
-        s3_key=attachment_data["s3_key"],
-        file_name=attachment_data["file_name"],
-        file_type=attachment_data.get("file_type"),
-        file_size=attachment_data["file_size"],
+        s3_key=attachment_data.s3_key,
+        file_name=attachment_data.file_name,
+        file_type=attachment_data.file_type,
+        file_size=attachment_data.file_size,
         uploaded_by=current_user.id
     )
 

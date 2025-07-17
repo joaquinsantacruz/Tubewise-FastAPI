@@ -278,6 +278,14 @@ class AttachmentUploadResponse(SQLModel):
     expires_in: int
 
 
+class AttachmentConfirmRequest(BaseModel):
+    """Request model for confirming file upload"""
+    s3_key: str
+    file_name: str
+    file_size: int
+    file_type: Optional[str] = None
+
+
 class FileUploadRequest(BaseModel):
     """Request model for a single file upload"""
     file_name: str
