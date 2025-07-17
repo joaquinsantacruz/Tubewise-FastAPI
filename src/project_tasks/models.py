@@ -123,7 +123,7 @@ class ProjectTaskCreate(SQLModel):
     status_id: int
 
 
-class ProjectTaskUpdate(SQLModel):
+class ProjectTaskUpdate(BaseModel):
     """Schema for updating a project task"""
     name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     instruction: Optional[str] = None
@@ -262,7 +262,7 @@ class ProjectTaskAttachmentWithPresignedUrl(SQLModel):
     download_url: str
 
 
-class AttachmentUploadRequest(SQLModel):
+class AttachmentUploadRequest(BaseModel):
     """Request model for initiating file upload"""
     file_name: str
     file_type: Optional[str] = None
@@ -278,20 +278,20 @@ class AttachmentUploadResponse(SQLModel):
     expires_in: int
 
 
-class FileUploadRequest(SQLModel):
+class FileUploadRequest(BaseModel):
     """Request model for a single file upload"""
     file_name: str
     file_size: int
     file_type: Optional[str] = None
 
 
-class LinkRequest(SQLModel):
+class LinkRequest(BaseModel):
     """Request model for external links"""
     url: str
     url_description: Optional[str] = None
 
 
-class TaskDeliveryRequest(SQLModel):
+class TaskDeliveryRequest(BaseModel):
     """Request model for task delivery with files and links"""
     files: Optional[List[FileUploadRequest]] = Field(default_factory=list)
     links: Optional[List[LinkRequest]] = Field(default_factory=list)

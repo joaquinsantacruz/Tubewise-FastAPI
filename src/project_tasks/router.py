@@ -204,15 +204,12 @@ async def submit_task_delivery(
 
     # Save external links immediately
     links_saved = 0
-    if delivery_request.links:
-        # Convert LinkRequest objects to the format expected by upload_links_to_task
-        links_data = [{"url": link.url, "url_description": link.url_description} for link in delivery_request.links]
-        
+    if delivery_request.links:        
         try:
             upload_links_to_task(
                 task_id=task_id,
                 current_user_id=current_user.id,
-                links=links_data,
+                links=delivery_request.links,
                 session=session,
                 logger=logger
             )

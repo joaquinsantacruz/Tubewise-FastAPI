@@ -139,7 +139,7 @@ def get_user_assigned_tasks(
 def upload_links_to_task(
     task_id: int,
     current_user_id: int,
-    links: List[str],
+    links: List,
     session: Session,
     logger: logging.Logger
 ) -> None:
@@ -149,7 +149,7 @@ def upload_links_to_task(
     Args:
         task_id (int): ID of the project task to which links will be added.
         current_user_id (int): ID of the user uploading the links.
-        links (List[str]): List of external links to upload.
+        links (List): List of external link objects with url and url_description attributes.
         session (Session): Active database session.
         logger (logging.Logger): Logger instance for logging messages.
     
@@ -165,12 +165,11 @@ def upload_links_to_task(
                 uploaded_by=current_user_id
             )
             session.add(link_obj)
-
-            session.refresh(link_obj)
+            session.flush()
             logger.debug(f"Successfully created external link record with id: {link_obj.id}")
         except Exception as e:
             logger.debug(f"Failed to save external link to database: {str(e)}", exc_info=True)
-            raise RuntimeError("Failed to save external link") from e
+            raise RuntimeError(f"Failed to save external link: {str(e)}") from e
 
 def mark_task_as_submitted(
     task: ProjectTask,
