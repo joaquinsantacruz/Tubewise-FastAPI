@@ -92,9 +92,6 @@ def create_template_task(
     if template.channel_id:
         validate_user_is_channel_manager(current_user.id, template.channel_id, session)
     
-    # Validate default_collaborator_id if provided
-    if task_data.default_collaborator_id:
-        validate_collaborator_exists(task_data.default_collaborator_id, template.channel_id, session)
     
     # Get the next order number for this template
     max_order = session.exec(
@@ -145,10 +142,6 @@ def update_template_task(
     # Validate that user has permission to modify this template
     if template.channel_id:
         validate_user_is_channel_manager(current_user.id, template.channel_id, session)
-    
-    # Validate default_collaborator_id if provided (and not None)
-    if task_data.default_collaborator_id is not None:
-        validate_collaborator_exists(task_data.default_collaborator_id, template.channel_id, session)
     
     # Update the template task fields
     if task_data.name is not None:
