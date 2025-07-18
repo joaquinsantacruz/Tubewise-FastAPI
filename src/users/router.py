@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
-from sqlmodel import Session, select
-from typing import List
+from sqlmodel import Session
+from typing import Annotated
 from src.db import get_session
 from src.users.models import User, UserPublic, UserUpdate
 from src.users.utils import extract_s3_key_from_url, convert_s3_to_cloudfront_url, get_profile_picture_bucket_config
@@ -19,7 +19,7 @@ router = APIRouter()
 
 @router.get("/me", response_model=UserPublic, status_code=status.HTTP_200_OK)
 def get_current_user_profile(
-    current_user: User = Depends(get_current_user),
+    current_user: Annotated[User, Depends(get_current_user)],
 ):
     if not current_user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -64,44 +64,6 @@ def delete_user(
     session.delete(user)
     session.commit()
     return None
-
-
-@router.get("/{user_id}", response_model=UserPublic, status_code=status.HTTP_200_OK)
-def get_user(
-    user_id: int,
-    session: Session = Depends(get_session)
-):
-    """Get user by ID - For testing purposes"""
-    user = session.exec(select(User).where(User.id == user_id)).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    return user
-
-
-@router.get("/name/{user_name}", response_model=List[UserPublic], status_code=status.HTTP_200_OK)
-def get_users_by_name(
-    user_name: str,
-    session: Session = Depends(get_session)
-):
-    users = session.exec(
-        select(User).where(User.name.ilike(f"%{user_name}%"))
-    ).all()
-
-    if not users:
-        raise HTTPException(status_code=404, detail="No users found with that name")
-    
-    return users
-
-
-@router.get("/", response_model=List[UserPublic], status_code=status.HTTP_200_OK)
-def list_users(
-    skip: int = 0, 
-    limit: int = 100, 
-    session: Session = Depends(get_session),
-):
-    """List all users - For testing purposes"""
-    users = session.exec(select(User).offset(skip).limit(limit)).all()
-    return users
 
 
 @router.post("/me/profile-picture", response_model=UserPublic, status_code=status.HTTP_200_OK)
