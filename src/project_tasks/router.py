@@ -28,7 +28,6 @@ load_dotenv()
 router = APIRouter()
 
 
-
 @router.patch("/{task_id}", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
 def update_project_task(
     task_id: int,

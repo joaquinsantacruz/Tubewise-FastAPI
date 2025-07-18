@@ -1,7 +1,8 @@
 from fastapi import FastAPI, HTTPException, Request, WebSocket, Depends, status
 from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
 from fastapi.responses import JSONResponse
+from fastapi.openapi.utils import get_openapi
+from contextlib import asynccontextmanager
 from sqlmodel import Session
 from src.users.router import router as users_router
 from src.auth.router import router as auth_router
@@ -50,7 +51,17 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     lifespan=lifespan,
     title="Tubewise API",
-    version="0.1.0",)
+    version="0.1.0",
+    openapi_components={
+        "securitySchemes": {
+            "BearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+            }
+        }
+    }
+)
 
 origins = os.getenv("CORS_ORIGINS", "").split(",")
 
