@@ -1,20 +1,21 @@
-from io import BytesIO
-import json
 import os
-from typing import List, Optional
-import boto3
-from uuid import uuid4
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlmodel import Session, select
 from dotenv import load_dotenv
-from src.project_tasks.utils import mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, get_user_assigned_tasks
+from src.project_tasks.utils import (
+    mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, 
+    get_user_assigned_tasks, generate_presigned_upload_url, generate_presigned_download_url,
+    validate_file_size, generate_unique_s3_key, build_task_with_details
+)
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.project_tasks.models import (
     ProjectTask, ProjectTaskAttachment, ProjectTaskExternalLink,
     ProjectTaskPublic, ProjectTaskWithDetails, TaskStatusEnum, TaskStatus, ProjectTaskUpdate,
-    MyTaskResponse, TaskAttachmentsAndLinksResponse
+    MyTaskResponse, TaskAttachmentsAndLinksResponse, ProjectTaskAttachmentWithPresignedUrl,
+    AttachmentConfirmRequest, TaskDeliveryRequest, FileUploadUrlResponse, TaskDeliveryResponse
 )
+from src.project_tasks.utils import get_s3_client
 from src.ideas.models import Idea
 from src.workspaceChannels.models import WorkspaceChannel
 from src.projects.models import Project
@@ -128,45 +129,32 @@ def assign_collaborator_to_task(
     return task
 
 
-s3_client = boto3.client(
-    "s3",
-    aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-    aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-    region_name=os.getenv("AWS_REGION"),
-)
-
-
-@router.post("/{task_id}/deliveries", status_code=status.HTTP_201_CREATED)
+@router.post("/{task_id}/deliveries", response_model=TaskDeliveryResponse, status_code=status.HTTP_201_CREATED)
 async def submit_task_delivery(
     task_id: int,
-    files: List[UploadFile] = File(default=[]),
-    links_json: str = Form(default="[]"),
-    message: Optional[str] = Body(default=None),
+    delivery_request: TaskDeliveryRequest,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    logger.debug(f"Starting upload attachment for task_id: {task_id}, user_id: {current_user.id}")
-    
-    try:
-        links = json.loads(links_json)
-    except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="Invalid links JSON")
-
+    """
+    Unified endpoint for task delivery preparation.
+    - Generates presigned URLs for multiple files
+    - Saves external links immediately
+    - Does NOT mark task as submitted (use separate endpoint for that)
+    """
+    logger.debug(f"Starting task delivery preparation for task_id: {task_id}, user_id: {current_user.id}")
     
     task = session.get(ProjectTask, task_id)
     if not task:
         logger.debug(f"Task not found: {task_id}")
         raise HTTPException(status_code=404, detail="Task not found")
 
-    logger.debug(f"Task found: {task_id}, project_id: {task.project_id}")
-
     project = session.get(Project, task.project_id)
     if not project:
         logger.debug(f"Project not found: {task.project_id}")
         raise HTTPException(status_code=404, detail="Project not found")
 
-    logger.debug(f"Project found: {project.id}, channel_id: {project.channel_id}")
-
+    # Authorization check
     is_assignee = task.assignee_id == current_user.id
     is_manager = False
     try:
@@ -176,62 +164,187 @@ async def submit_task_delivery(
     except Exception as e:
         logger.debug(f"User {current_user.id} - {current_user.email} is not channel manager: {str(e)}")
 
-    logger.debug(f"Authorization check - is_assignee: {is_assignee}, is_manager: {is_manager}")
+    if not (is_manager or is_assignee):
+        logger.debug(f"User {current_user.id} - {current_user.email} not authorized for task {task_id}")
+        raise HTTPException(status_code=403, detail="Not authorized to work on this task")
+
+    # Generate presigned URLs for files
+    files_upload_urls = []
+    bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
+    
+    if delivery_request.files:
+        if not bucket_name:
+            raise HTTPException(status_code=500, detail="S3 bucket not configured")
+            
+        for file_request in delivery_request.files:
+            # Validate file size
+            validate_file_size(file_request.file_size)
+            
+            # Generate unique S3 key
+            s3_key = generate_unique_s3_key(current_user.id, task_id, file_request.file_name)
+            
+            # Generate presigned URL
+            upload_data = generate_presigned_upload_url(
+                bucket_name=bucket_name,
+                object_key=s3_key,
+                max_file_size=file_request.file_size
+            )
+            
+            files_upload_urls.append(FileUploadUrlResponse(
+                file_name=file_request.file_name,
+                upload_url=upload_data["url"],
+                upload_fields=upload_data["fields"],
+                s3_key=s3_key,
+                max_file_size=upload_data["max_file_size"],
+                expires_in=upload_data["expires_in"]
+            ))
+            
+        logger.debug(f"Generated {len(files_upload_urls)} presigned URLs for task {task_id}")
+
+    # Save external links immediately
+    links_saved = 0
+    if delivery_request.links:        
+        try:
+            upload_links_to_task(
+                task_id=task_id,
+                current_user_id=current_user.id,
+                links=delivery_request.links,
+                session=session,
+                logger=logger
+            )
+            links_saved = len(delivery_request.links)
+            logger.debug(f"Successfully saved {links_saved} links to task {task_id}")
+        except Exception as e:
+            logger.debug(f"Failed to save links to task: {str(e)}", exc_info=True)
+            raise HTTPException(status_code=500, detail=f"Failed to save links: {str(e)}")
+
+    session.commit()
+    logger.debug(f"Successfully processed delivery preparation for task {task_id}")
+
+    # Check if task is ready for submission
+    existing_attachments = len(session.exec(
+        select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
+    ).all())
+    
+    total_files = existing_attachments + len(files_upload_urls)
+    total_deliverables = total_files + links_saved
+    task_ready = total_deliverables > 0
+
+    next_steps = []
+    if files_upload_urls:
+        next_steps.append(f"Upload {len(files_upload_urls)} files using the provided URLs")
+        next_steps.append("Confirm each upload using the /attachments/confirm endpoint")
+    if task_ready:
+        next_steps.append("Submit the task using the /submit endpoint")
+    else:
+        next_steps.append("Add at least one file or link before submitting")
+
+    return TaskDeliveryResponse(
+        files_upload_urls=files_upload_urls,
+        links_saved=links_saved,
+        message=f"Delivery preparation completed. Generated {len(files_upload_urls)} upload URLs, saved {links_saved} links.",
+        next_steps=", ".join(next_steps),
+        task_ready_for_submission=task_ready
+    )
+
+
+@router.post("/{task_id}/attachments/confirm", response_model=ProjectTaskAttachment, status_code=status.HTTP_201_CREATED)
+def confirm_attachment_upload(
+    task_id: int,
+    attachment_data: AttachmentConfirmRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Confirm successful upload and create attachment record in database."""
+    task = session.get(ProjectTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    project = session.get(Project, task.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    # Check permissions
+    is_assignee = task.assignee_id == current_user.id
+    is_manager = False
+    try:
+        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+        is_manager = True
+    except:
+        pass
 
     if not (is_manager or is_assignee):
-        logger.debug(f"User {current_user.id} - {current_user.email} not authorized to upload attachment for task {task_id}")
-        raise HTTPException(status_code=403, detail="Not authorized to upload an attachment")
+        raise HTTPException(status_code=403, detail="Not authorized to confirm attachments for this task")
 
-    bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
+    # Create attachment record
+    attachment = ProjectTaskAttachment(
+        task_id=task_id,
+        s3_key=attachment_data.s3_key,
+        file_name=attachment_data.file_name,
+        file_type=attachment_data.file_type,
+        file_size=attachment_data.file_size,
+        uploaded_by=current_user.id
+    )
 
-    for file in files:
-        logger.debug(f"File details - name: {file.filename}, content_type: {file.content_type}, size: {file.size if hasattr(file, 'size') else 'unknown'}")
+    session.add(attachment)
+    session.commit()
+    session.refresh(attachment)
 
-        file_ext = file.filename.split(".")[-1]
-        s3_key = f"task_{task_id}/{uuid4()}.{file_ext}"
+    return attachment
 
-        logger.debug(f"Uploading to S3 - bucket: {bucket_name}, key: {s3_key}")
 
-        try:
-            contents = await file.read()
-            s3_client.upload_fileobj(BytesIO(contents), bucket_name, s3_key)
-            logger.debug(f"Successfully uploaded file to S3: {s3_key}")
-        except Exception as e:
-            logger.debug(f"Failed to upload file to S3: {str(e)}", exc_info=True)
-            raise HTTPException(status_code=500, detail=f"Failed to upload file to S3: {str(e)}")
-
-        s3_url = f"https://{bucket_name}.s3.amazonaws.com/{s3_key}"
-        logger.debug(f"Generated S3 URL: {s3_url}")
-
-        try:
-            attachment = ProjectTaskAttachment(
-                task_id=task_id,
-                file_url=s3_url,
-                file_name=file.filename,
-                file_type=file.content_type,
-                uploaded_by=current_user.id,
-            )
-            session.add(attachment)
-            session.flush()
-            session.refresh(attachment)
-            logger.debug(f"Successfully created attachment record with id: {attachment.id}")
-        except Exception as e:
-            logger.debug(f"Failed to save attachment to database: {str(e)}", exc_info=True)
-            raise HTTPException(status_code=500, detail=f"Failed to save attachment: {str(e)}")
+@router.post("/{task_id}/submit", status_code=status.HTTP_200_OK)
+async def submit_task(
+    task_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    Mark task as submitted. 
+    This should be called after files are uploaded and confirmed.
+    """
+    logger.debug(f"Marking task {task_id} as submitted by user {current_user.id}")
     
-    try:
-        upload_links_to_task(
-            task_id=task_id,
-            current_user_id=current_user.id,
-            links=links,
-            session=session,
-            logger=logger
-        )
-        logger.debug(f"Successfully uploaded {len(links)} links to task {task_id}")
-    except Exception as e:
-        logger.debug(f"Failed to upload links to task: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to upload links: {str(e)}")
+    task = session.get(ProjectTask, task_id)
+    if not task:
+        logger.debug(f"Task not found: {task_id}")
+        raise HTTPException(status_code=404, detail="Task not found")
 
+    project = session.get(Project, task.project_id)
+    if not project:
+        logger.debug(f"Project not found: {task.project_id}")
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    # Authorization check
+    is_assignee = task.assignee_id == current_user.id
+    is_manager = False
+    try:
+        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+        is_manager = True
+        logger.debug(f"User {current_user.id} - {current_user.email} is channel manager")
+    except Exception as e:
+        logger.debug(f"User {current_user.id} - {current_user.email} is not channel manager: {str(e)}")
+
+    if not (is_manager or is_assignee):
+        logger.debug(f"User {current_user.id} - {current_user.email} not authorized for task {task_id}")
+        raise HTTPException(status_code=403, detail="Not authorized to submit this task")
+
+    # Check if task has deliverables
+    attachments = session.exec(
+        select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
+    ).all()
+
+    links = session.exec(
+        select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.task_id == task_id)
+    ).all()
+    
+    if not attachments and not links:
+        raise HTTPException(
+            status_code=400, 
+            detail="Cannot submit task without deliverables. Upload files or add links first."
+        )
+
+    # Mark task as submitted
     try:
         mark_task_as_submitted(task, session, logger)
         logger.debug(f"Successfully marked task {task_id} as submitted")
@@ -240,14 +353,14 @@ async def submit_task_delivery(
         raise HTTPException(status_code=500, detail=f"Failed to mark task as submitted: {str(e)}")
 
     session.commit()
-    logger.debug(f"Successfully committed all attachments, links, and status update for task {task_id}")
+    logger.debug(f"Task {task_id} submitted successfully")
 
     return {
-        "uploaded_files": len(files),
-        "uploaded_links": len(links),
-        "status_updated": "submitted"
+        "task_id": task_id,
+        "status": "submitted",
+        "deliverables_count": len(attachments),
+        "message": "Task submitted successfully"
     }
-
 
 
 @router.delete("/{task_id}/attachments/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -280,16 +393,19 @@ def delete_task_attachment(
     if not attachment or attachment.task_id != task_id:
         raise HTTPException(status_code=404, detail="Attachment not found")
 
-    s3_key = "/".join(attachment.file_url.split("/")[3:])
+    # Delete from S3 using the s3_key
     try:
-        s3_client.delete_object(Bucket=os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME"), Key=s3_key)
+        s3_client = get_s3_client()
+        bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
+        s3_client.delete_object(Bucket=bucket_name, Key=attachment.s3_key)
     except Exception as e:
+        logger.error(f"Failed to delete file from S3: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to delete file from S3: {str(e)}")
 
     session.delete(attachment)
     session.commit()
-    
-    
+
+
 @router.get("/my-tasks", response_model=list[MyTaskResponse], status_code=status.HTTP_200_OK)
 def get_tasks_by_collaborator(
     current_user: User = Depends(get_current_user),
@@ -343,6 +459,29 @@ def list_task_attachments(
         select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
     ).all()
 
+    # Generate presigned download URLs for attachments
+    bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
+    attachments_with_urls = []
+    
+    for attachment in attachments:
+        try:
+            download_url = generate_presigned_download_url(bucket_name, attachment.s3_key)
+            attachment_with_url = ProjectTaskAttachmentWithPresignedUrl(
+                id=attachment.id,
+                task_id=attachment.task_id,
+                file_name=attachment.file_name,
+                file_type=attachment.file_type,
+                file_size=attachment.file_size,
+                uploaded_by=attachment.uploaded_by,
+                uploaded_at=attachment.uploaded_at,
+                download_url=download_url
+            )
+            attachments_with_urls.append(attachment_with_url)
+        except Exception as e:
+            logger.error(f"Failed to generate download URL for attachment {attachment.id}: {str(e)}")
+            # Skip this attachment if URL generation fails
+            continue
+
     # Get external links
     external_links = session.exec(
         select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.task_id == task_id)
@@ -352,7 +491,7 @@ def list_task_attachments(
 
     return TaskAttachmentsAndLinksResponse(
         user=user,
-        attachments=attachments,
+        attachments=attachments_with_urls,
         external_links=external_links
     ) 
 
@@ -441,7 +580,7 @@ def request_task_modification(
     return task
 
 
-@router.patch("/{task_id}/approve-delivery", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
+@router.patch("/{task_id}/approve-delivery", response_model=ProjectTaskWithDetails, status_code=status.HTTP_200_OK)
 def approve_task_delivery(
     task_id: int,
     current_user: User = Depends(get_current_user),
@@ -468,16 +607,18 @@ def approve_task_delivery(
         )
     
     # Update the task status to 'approved'
-    requested_modification_status = session.exec(
+    approved_status = session.exec(
         select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.approved)
     ).first()
     
-    if not requested_modification_status:
+    if not approved_status:
         raise HTTPException(status_code=500, detail="'approved' status not found")
     
-    task.status_id = requested_modification_status.id
+    task.status_id = approved_status.id
     session.add(task)
     session.commit()
     session.refresh(task)
 
-    return task
+    # Build the detailed response
+    task_details = build_task_with_details(task, session)
+    return ProjectTaskWithDetails(**task_details)
