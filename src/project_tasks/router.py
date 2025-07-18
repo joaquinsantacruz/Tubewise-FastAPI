@@ -331,8 +331,12 @@ async def submit_task(
     attachments = session.exec(
         select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
     ).all()
+
+    links = session.exec(
+        select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.task_id == task_id)
+    ).all()
     
-    if not attachments:
+    if not attachments and not links:
         raise HTTPException(
             status_code=400, 
             detail="Cannot submit task without deliverables. Upload files or add links first."

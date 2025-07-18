@@ -9,7 +9,7 @@ from botocore.exceptions import ClientError, NoCredentialsError
 
 from src.roles.models import Role, RoleEnum
 from src.template_tasks.models import TemplateTask
-from src.project_tasks.models import ProjectTask, ProjectTaskExternalLink, TaskStatus, TaskStatusEnum
+from src.project_tasks.models import LinkRequest, ProjectTask, ProjectTaskExternalLink, TaskStatus, TaskStatusEnum
 from src.workspaceChannels.models import ChannelUser
 from src.projects.models import Project
 from src.workspaceChannels.models import WorkspaceChannel
@@ -139,7 +139,7 @@ def get_user_assigned_tasks(
 def upload_links_to_task(
     task_id: int,
     current_user_id: int,
-    links: List,
+    links: List[LinkRequest],
     session: Session,
     logger: logging.Logger
 ) -> None:

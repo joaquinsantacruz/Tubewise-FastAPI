@@ -9,6 +9,7 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+import os
 
 # revision identifiers, used by Alembic.
 revision: str = 'fix_task_attachments_s3_keys'
@@ -51,9 +52,10 @@ def downgrade() -> None:
     op.add_column('task_attachments', sa.Column('file_url', sa.String(), nullable=True))
     
     # Copy data back from s3_key to file_url (construct basic URL)
-    op.execute("""
+    bucket_name = os.getenv('S3_TASK_ATTACHMENTS_BUCKET_NAME')
+    op.execute(f"""
         UPDATE task_attachments 
-        SET file_url = 'https://bucket-name.s3.amazonaws.com/' || s3_key
+        SET file_url = 'https://{bucket_name}.s3.amazonaws.com/' || s3_key
         WHERE s3_key IS NOT NULL
     """)
     
