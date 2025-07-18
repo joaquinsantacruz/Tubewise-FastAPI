@@ -19,7 +19,7 @@ router = APIRouter()
 
 @router.get("/me", response_model=UserPublic, status_code=status.HTTP_200_OK)
 def get_current_user_profile(
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: User = Depends(get_current_user),
 ):
     if not current_user:
         raise HTTPException(status_code=404, detail="User not found")
