@@ -10,6 +10,9 @@ from src.middleware.sns_alert import send_api_error_alert
 
 logger = get_logger(__name__)
 
+REQUEST_BODY_LIMIT = 1000
+UUID_LENGTH = 36  # Standard UUID length
+BODY_CONTENT_TRUNCATION_LENGTH = 200  # Length to truncate body content in logs
 
 class LoggingMiddleware(BaseHTTPMiddleware):
     """
@@ -68,7 +71,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
                 request_body = None
                 if hasattr(request, '_body'):
                     try:
-                        request_body = request._body.decode('utf-8')[:1000]  # Increased limit for POST data
+                        request_body = request._body.decode('utf-8')[:REQUEST_BODY_LIMIT]  # Increased limit for POST data
                     except:
                         request_body = "[Unable to decode request body]"
                 
@@ -215,7 +218,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
                 if user_index + 1 < len(path_parts):
                     potential_user_id = path_parts[user_index + 1]
                     # Check if it looks like a user ID (number or UUID)
-                    if potential_user_id.isdigit() or len(potential_user_id) == 36:
+                    if potential_user_id.isdigit() or len(potential_user_id) == UUID_LENGTH:
                         return potential_user_id
             
             return "N/A"
@@ -240,7 +243,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
                 if workspace_index + 1 < len(path_parts):
                     potential_workspace_id = path_parts[workspace_index + 1]
                     # Check if it looks like a workspace ID (number or UUID)
-                    if potential_workspace_id.isdigit() or len(potential_workspace_id) == 36:
+                    if potential_workspace_id.isdigit() or len(potential_workspace_id) == UUID_LENGTH:
                         return potential_workspace_id
             
             # Try to get from request body if it's JSON
@@ -274,7 +277,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
             path_parts = request.url.path.split('/')
             path_params = {}
             for i, part in enumerate(path_parts):
-                if part.isdigit() or (len(part) == 36 and '-' in part):  # Likely an ID (number or UUID)
+                if part.isdigit() or (len(part) == UUID_LENGTH and '-' in part):  # Likely an ID (number or UUID)
                     if i > 0 and path_parts[i-1]:
                         param_name = f"{path_parts[i-1]}_id"
                         path_params[param_name] = part
@@ -300,9 +303,9 @@ class LoggingMiddleware(BaseHTTPMiddleware):
                             parameters['body_params'] = body_data
                     else:
                         # For form data or other content types
-                        parameters['body_content'] = request_body[:200] + "..." if len(request_body) > 200 else request_body
+                        parameters['body_content'] = request_body[:BODY_CONTENT_TRUNCATION_LENGTH ] + "..." if len(request_body) > BODY_CONTENT_TRUNCATION_LENGTH  else request_body
                 except json.JSONDecodeError:
-                    parameters['body_content'] = request_body[:200] + "..." if len(request_body) > 200 else request_body
+                    parameters['body_content'] = request_body[:BODY_CONTENT_TRUNCATION_LENGTH ] + "..." if len(request_body) > BODY_CONTENT_TRUNCATION_LENGTH  else request_body
             
             return parameters if parameters else {"message": "No parameters found"}
         except Exception as e:

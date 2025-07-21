@@ -4,6 +4,8 @@ import json
 from datetime import datetime, timezone
 from typing import Dict, Any
 
+REQUEST_BODY_LIMIT = 1000
+
 def send_sns_alert(
     message: str, 
     alert_type: str = "General Alert",
@@ -82,7 +84,7 @@ def send_api_error_alert(
     }
     
     # Add request body if it's not too large and doesn't contain sensitive data
-    if request_body and len(str(request_body)) < 1000:
+    if request_body and len(str(request_body)) < REQUEST_BODY_LIMIT:
         # Remove potential sensitive information
         safe_body = str(request_body)
         sensitive_fields = ["password", "token", "key", "secret", "authorization"]
