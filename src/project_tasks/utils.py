@@ -15,6 +15,7 @@ from src.workspaceChannels.models import ChannelUser
 from src.projects.models import Project
 from src.workspaceChannels.models import WorkspaceChannel
 from src.ideas.models import Idea
+from src.users.models import User
 
 def assign_tasks_to_project_from_template(
     project_id: int,
@@ -81,6 +82,33 @@ def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Ses
             status_code=403,
             detail="Only channel managers can perform this action"
         )
+
+
+def verify_user_has_task_access(user_id: int, task: ProjectTask, project: Project, session: Session) -> bool:
+    """
+    Verify if a user has access to a task (either as assignee or channel manager).
+    
+    Args:
+        user_id: The ID of the user to verify
+        task: The ProjectTask instance
+        project: The Project instance
+        session: Database session
+        
+    Returns:
+        bool: True if user has access, False otherwise
+    """
+    # Check if user is the assignee
+    is_assignee = task.assignee_id == user_id
+    
+    # Check if user is a channel manager
+    is_manager = False
+    try:
+        validate_user_is_channel_manager(user_id, project.channel_id, session)
+        is_manager = True
+    except:
+        pass
+    
+    return is_assignee or is_manager
 
 
 def get_user_assigned_tasks(

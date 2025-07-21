@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from src.project_tasks.utils import (
     mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, 
     get_user_assigned_tasks, generate_presigned_upload_url, generate_presigned_download_url,
-    validate_file_size, generate_unique_s3_key, build_task_with_details
+    validate_file_size, generate_unique_s3_key, build_task_with_details, verify_user_has_task_access
 )
 from src.db import get_session
 from src.auth.utils import get_current_user
@@ -28,6 +28,8 @@ logger = get_logger(__name__)
 load_dotenv()
 router = APIRouter()
 
+PREVIEW_URL_EXPIRATION_SECONDS = 3600
+DOWNLOAD_URL_EXPIRATION_SECONDS = 1800
 
 @router.patch("/{task_id}", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
 def update_project_task(
@@ -643,16 +645,8 @@ def preview_task_attachment(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    # Check permissions - either assignee or channel manager
-    is_assignee = task.assignee_id == current_user.id
-    is_manager = False
-    try:
-        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
-        is_manager = True
-    except:
-        pass
-
-    if not (is_manager or is_assignee):
+    # Check permissions
+    if not verify_user_has_task_access(current_user.id, task, project, session):
         raise HTTPException(status_code=403, detail="Not authorized to preview this attachment")
 
     # Get the specific attachment
@@ -669,7 +663,7 @@ def preview_task_attachment(
         preview_url = generate_presigned_download_url(
             bucket_name, 
             attachment.s3_key, 
-            expiration=3600  # 1 hour for preview
+            expiration=PREVIEW_URL_EXPIRATION_SECONDS
         )
         
         return AttachmentPreviewResponse(
@@ -677,7 +671,7 @@ def preview_task_attachment(
             file_name=attachment.file_name,
             file_type=attachment.file_type,
             preview_url=preview_url,
-            expires_in=3600,
+            expires_in=PREVIEW_URL_EXPIRATION_SECONDS,
             message="Preview URL generated successfully"
         )
         
@@ -705,16 +699,8 @@ def download_task_attachment(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    # Check permissions - either assignee or channel manager
-    is_assignee = task.assignee_id == current_user.id
-    is_manager = False
-    try:
-        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
-        is_manager = True
-    except:
-        pass
-
-    if not (is_manager or is_assignee):
+    # Check permissions
+    if not verify_user_has_task_access(current_user.id, task, project, session):
         raise HTTPException(status_code=403, detail="Not authorized to download this attachment")
 
     # Get the specific attachment
@@ -738,7 +724,7 @@ def download_task_attachment(
                 'Key': attachment.s3_key,
                 'ResponseContentDisposition': f'attachment; filename="{attachment.file_name}"'
             },
-            ExpiresIn=1800  # 30 minutes for download
+            ExpiresIn=DOWNLOAD_URL_EXPIRATION_SECONDS
         )
         
         return AttachmentDownloadResponse(
@@ -747,7 +733,7 @@ def download_task_attachment(
             file_type=attachment.file_type,
             file_size=attachment.file_size,
             download_url=download_url,
-            expires_in=1800,
+            expires_in=DOWNLOAD_URL_EXPIRATION_SECONDS,
             message="Download URL generated successfully"
         )
         
