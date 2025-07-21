@@ -445,8 +445,6 @@ def reset_password(
         user = session.exec(select(User).where(User.email == email)).first()
         if not user:
             logger.error(f"User not found for valid token: {email}")
-            session.delete(db_token)
-            session.commit()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="User not found"
