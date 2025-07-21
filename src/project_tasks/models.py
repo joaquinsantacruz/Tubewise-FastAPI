@@ -330,3 +330,24 @@ class TaskAttachmentsAndLinksResponse(SQLModel):
     user: UserPublic
     attachments: List[ProjectTaskAttachmentWithPresignedUrl] = Field(default_factory=list)
     external_links: List[ProjectTaskExternalLinkPublic] = Field(default_factory=list)
+
+
+class AttachmentPreviewResponse(SQLModel):
+    """Response model for attachment preview URL"""
+    attachment_id: int
+    file_name: str
+    file_type: Optional[str]
+    preview_url: str
+    expires_in: int
+    message: str
+
+
+class AttachmentDownloadResponse(SQLModel):
+    """Response model for attachment download URL"""
+    attachment_id: int
+    file_name: str
+    file_type: Optional[str]
+    file_size: Optional[int]
+    download_url: str
+    expires_in: int
+    message: str

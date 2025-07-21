@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from src.project_tasks.utils import (
     mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, 
     get_user_assigned_tasks, generate_presigned_upload_url, generate_presigned_download_url,
-    validate_file_size, generate_unique_s3_key, build_task_with_details
+    validate_file_size, generate_unique_s3_key, build_task_with_details, verify_user_has_task_access
 )
 from src.db import get_session
 from src.auth.utils import get_current_user
@@ -13,7 +13,8 @@ from src.project_tasks.models import (
     ProjectTask, ProjectTaskAttachment, ProjectTaskExternalLink,
     ProjectTaskPublic, ProjectTaskWithDetails, TaskStatusEnum, TaskStatus, ProjectTaskUpdate,
     MyTaskResponse, TaskAttachmentsAndLinksResponse, ProjectTaskAttachmentWithPresignedUrl,
-    AttachmentConfirmRequest, TaskDeliveryRequest, FileUploadUrlResponse, TaskDeliveryResponse
+    AttachmentConfirmRequest, TaskDeliveryRequest, FileUploadUrlResponse, TaskDeliveryResponse,
+    AttachmentPreviewResponse, AttachmentDownloadResponse
 )
 from src.project_tasks.utils import get_s3_client
 from src.ideas.models import Idea
@@ -27,6 +28,8 @@ logger = get_logger(__name__)
 load_dotenv()
 router = APIRouter()
 
+PREVIEW_URL_EXPIRATION_SECONDS = 3600
+DOWNLOAD_URL_EXPIRATION_SECONDS = 1800
 
 @router.patch("/{task_id}", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
 def update_project_task(
@@ -621,3 +624,119 @@ def approve_task_delivery(
     # Build the detailed response
     task_details = build_task_with_details(task, session)
     return ProjectTaskWithDetails(**task_details)
+
+
+@router.get("/{task_id}/attachments/{attachment_id}/preview", response_model=AttachmentPreviewResponse, status_code=status.HTTP_200_OK)
+def preview_task_attachment(
+    task_id: int,
+    attachment_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    Generate a presigned URL for previewing a task attachment.
+    Returns a URL that can be used in browsers or image viewers for preview.
+    """
+    task = session.get(ProjectTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    
+    project = session.get(Project, task.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    # Check permissions
+    if not verify_user_has_task_access(current_user.id, task, project, session):
+        raise HTTPException(status_code=403, detail="Not authorized to preview this attachment")
+
+    # Get the specific attachment
+    attachment = session.get(ProjectTaskAttachment, attachment_id)
+    if not attachment or attachment.task_id != task_id:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+
+    # Generate presigned URL for preview (longer expiration for preview usage)
+    bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
+    if not bucket_name:
+        raise HTTPException(status_code=500, detail="S3 bucket not configured")
+    
+    try:
+        preview_url = generate_presigned_download_url(
+            bucket_name, 
+            attachment.s3_key, 
+            expiration=PREVIEW_URL_EXPIRATION_SECONDS
+        )
+        
+        return AttachmentPreviewResponse(
+            attachment_id=attachment.id,
+            file_name=attachment.file_name,
+            file_type=attachment.file_type,
+            preview_url=preview_url,
+            expires_in=PREVIEW_URL_EXPIRATION_SECONDS,
+            message="Preview URL generated successfully"
+        )
+        
+    except Exception as e:
+        logger.error(f"Failed to generate preview URL for attachment {attachment_id}: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to generate preview URL: {str(e)}")
+
+
+@router.get("/{task_id}/attachments/{attachment_id}/download", response_model=AttachmentDownloadResponse, status_code=status.HTTP_200_OK)
+def download_task_attachment(
+    task_id: int,
+    attachment_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    Generate a presigned URL for downloading a task attachment.
+    Returns a URL optimized for file download with appropriate headers.
+    """
+    task = session.get(ProjectTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    
+    project = session.get(Project, task.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    # Check permissions
+    if not verify_user_has_task_access(current_user.id, task, project, session):
+        raise HTTPException(status_code=403, detail="Not authorized to download this attachment")
+
+    # Get the specific attachment
+    attachment = session.get(ProjectTaskAttachment, attachment_id)
+    if not attachment or attachment.task_id != task_id:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+
+    # Generate presigned URL for download with Content-Disposition header
+    bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
+    if not bucket_name:
+        raise HTTPException(status_code=500, detail="S3 bucket not configured")
+    
+    try:
+        s3_client = get_s3_client()
+        
+        # Generate presigned URL with response-content-disposition for download
+        download_url = s3_client.generate_presigned_url(
+            'get_object',
+            Params={
+                'Bucket': bucket_name, 
+                'Key': attachment.s3_key,
+                'ResponseContentDisposition': f'attachment; filename="{attachment.file_name}"'
+            },
+            ExpiresIn=DOWNLOAD_URL_EXPIRATION_SECONDS
+        )
+        
+        return AttachmentDownloadResponse(
+            attachment_id=attachment.id,
+            file_name=attachment.file_name,
+            file_type=attachment.file_type,
+            file_size=attachment.file_size,
+            download_url=download_url,
+            expires_in=DOWNLOAD_URL_EXPIRATION_SECONDS,
+            message="Download URL generated successfully"
+        )
+        
+    except Exception as e:
+        logger.error(f"Failed to generate download URL for attachment {attachment_id}: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to generate download URL: {str(e)}")
