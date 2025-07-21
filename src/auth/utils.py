@@ -145,38 +145,41 @@ def create_password_reset_token(email: str):
     return encoded_jwt, expire
 
 
-def verify_password_reset_token(token: str):
+
+def verify_password_reset_token(token: str) -> str | None:
     """
-    Verifies a password reset token.
-    
+    Verifies a password reset JWT token.
+
     Args:
         token: The password reset token to verify
-        
+
     Returns:
-        str: The email address associated with the token
-        
+        str | None: The email address (sub) if token is valid, or None if invalid
+
     Raises:
-        HTTPException: If token is invalid or expired
+        None: Always returns None for expired/invalid tokens instead of raising
     """
     try:
-        payload = jwt.decode(token, os.getenv("SECRET_KEY"), algorithms=[os.getenv("ALGORITHM")])
-        email = payload.get("sub")
-        token_type = payload.get("type")
-        
-        if email is None or token_type != "password_reset":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid token"
-            )
-            
-        return email
-        
-    except jwt.PyJWTError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Token validation failed"
+        payload = jwt.decode(
+            token,
+            os.getenv("SECRET_KEY"),
+            algorithms=[os.getenv("ALGORITHM")]
         )
+        email = payload.get("sub")
+        if not email:
+            logger.warning("Token does not contain 'sub' (email).")
+            return None
+        return email
 
+    except jwt.ExpiredSignatureError:
+        logger.warning("Password reset token has expired.")
+        return None
+    except jwt.InvalidTokenError as e:
+        logger.warning(f"Invalid password reset token: {str(e)}")
+        return None
+    except Exception as e:
+        logger.error(f"Unexpected error verifying reset token: {str(e)}")
+        return None
 
 def create_google_auth_url(redirect_type: str = "login") -> str:
     """
