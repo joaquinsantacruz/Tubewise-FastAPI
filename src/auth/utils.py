@@ -130,7 +130,7 @@ def create_password_reset_token(email: str):
     Returns:
         tuple: (token, expires_at) The JWT token and expiry time
     """
-    expires_delta = timedelta(hours=24)
+    expires_delta = timedelta(minutes=10)
     expire = datetime.now(timezone.utc) + expires_delta
     
     to_encode = {
