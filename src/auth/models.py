@@ -35,17 +35,6 @@ class GoogleRedirectRequest(BaseModel):
     type: str = "login"
 
 
-class PasswordReset(SQLModel, table=True):
-    __tablename__ = "password_reset"
-    
-    id: Optional[int] = Field(default=None, primary_key=True)
-    email: str = Field(index=True)
-    token: str = Field(index=True)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    expires_at: datetime
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc),
-                                  sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})
-
 class SignupWithProfileRequest(BaseModel):
     name: str
     email: EmailStr

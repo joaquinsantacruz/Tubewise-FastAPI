@@ -120,67 +120,6 @@ async def get_current_user(
     return user
 
 
-def create_password_reset_token(email: str):
-    """
-    Creates a JWT token for password reset.
-    
-    Args:
-        email: User email for password reset
-        
-    Returns:
-        tuple: (token, expires_at) The JWT token and expiry time
-    """
-    expires_delta = timedelta(minutes=10)
-    expire = datetime.now(timezone.utc) + expires_delta
-    
-    to_encode = {
-        "sub": email,
-        "exp": expire,
-        "type": "password_reset"
-    }
-    
-    encoded_jwt = jwt.encode(to_encode, os.getenv("SECRET_KEY"), algorithm=os.getenv("ALGORITHM"))
-    
-    logger.info(f"Password reset token created for: {email}")
-    return encoded_jwt, expire
-
-
-
-def verify_password_reset_token(token: str) -> str | None:
-    """
-    Verifies a password reset JWT token.
-
-    Args:
-        token: The password reset token to verify
-
-    Returns:
-        str | None: The email address (sub) if token is valid, or None if invalid
-
-    Raises:
-        None: Always returns None for expired/invalid tokens instead of raising
-    """
-    try:
-        payload = jwt.decode(
-            token,
-            os.getenv("SECRET_KEY"),
-            algorithms=[os.getenv("ALGORITHM")]
-        )
-        email = payload.get("sub")
-        if not email:
-            logger.warning("Token does not contain 'sub' (email).")
-            return None
-        return email
-
-    except jwt.ExpiredSignatureError:
-        logger.warning("Password reset token has expired.")
-        return None
-    except jwt.InvalidTokenError as e:
-        logger.warning(f"Invalid password reset token: {str(e)}")
-        return None
-    except Exception as e:
-        logger.error(f"Unexpected error verifying reset token: {str(e)}")
-        return None
-
 def create_google_auth_url(redirect_type: str = "login") -> str:
     """
     Generates a URL for authentication with Google OAuth2.

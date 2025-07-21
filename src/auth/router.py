@@ -15,10 +15,10 @@ from starlette.requests import Request
 
 from src.db import get_session
 from src.users.models import User, UserCreate, UserLogin, UserPublic
-from src.auth.models import GoogleRedirectResponse, GoogleTokenRequest, LogInUserResponse, PasswordResetRequest, PasswordReset, RefreshTokenRequest, RefreshTokenResponse, Token
+from src.auth.models import GoogleRedirectResponse, GoogleTokenRequest, LogInUserResponse, PasswordResetRequest, RefreshTokenRequest, RefreshTokenResponse, Token
 from src.auth.utils import (
     create_jwt_token, hash_password, verify_google_token, verify_password,
-    create_password_reset_token, verify_password_reset_token, check_token_expiration
+    check_token_expiration
 )
 from src.users.utils import get_profile_picture_bucket_config, convert_s3_to_cloudfront_url, get_user_by_email
 from common.mail.mail_service import send_forgot_password_email
@@ -384,31 +384,17 @@ async def forgot_password(
             # This prevents email enumeration attacks
             return {"message": "If your email is registered, you will receive a password reset link"}
 
-        # Generate a JWT token for password reset
-        token, expires_at = create_password_reset_token(request.email)
-        # Delete any existing reset tokens for this user
-        existing_resets = session.exec(
-            select(PasswordReset).where(PasswordReset.email == request.email)
-        ).all()
-        
-        for reset in existing_resets:
-            session.delete(reset)
-        
-        # Store the token in the password_resets table
-        password_reset = PasswordReset(
-            email=request.email,
-            token=token,
-            expires_at=expires_at
+        # Generate a simple JWT token for password reset (expires in 1 hour)
+        reset_token_expires = timedelta(hours=1)
+        reset_token = create_jwt_token(
+            data={"sub": request.email, "purpose": "password_reset"},
+            expires_delta=reset_token_expires
         )
-        
-        session.add(password_reset)
-        session.commit()
      
         # Send email with reset link
-        
         await send_forgot_password_email(
             email=user.email,
-            token=token,
+            token=reset_token,
             background_tasks=background_tasks
         )
         
@@ -444,46 +430,21 @@ def reset_password(
         HTTPException: If token is invalid or expired
     """
     try:
-        # Verify the token and get the email
-        email = verify_password_reset_token(token)
-        logger.info(f"Token verified, email extracted: {email}")
-        if not email:
-            logger.warning(f"Token verification failed: {token[:10]}...")
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid or expired token"
-            )
-      # Check if the token exists in the database and hasn't been used
-        db_token = session.exec(
-            select(PasswordReset).where(
-                PasswordReset.token == token,
-                PasswordReset.email == email,
-            )
-        ).first()
-        logger.info(f"Token fetched from DB: {bool(db_token)}")
+        # Verify the JWT token directly
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        email = payload.get("sub")
+        purpose = payload.get("purpose")
         
-        if not db_token:
-            logger.warning(f"Invalid or used password reset token: {token[:10]}...")
+        if not email or purpose != "password_reset":
+            logger.warning(f"Invalid password reset token payload")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid or expired token"
-            )
-  
-       # Check if token is expired
-        if db_token.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
-            logger.warning(f"Expired password reset token: {token[:10]}...")
-            session.delete(db_token)
-            session.commit()
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Token expired"
+                detail="Invalid token"
             )
         # Get the user and update password
         user = session.exec(select(User).where(User.email == email)).first()
         if not user:
             logger.error(f"User not found for valid token: {email}")
-            session.delete(db_token)
-            session.commit()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="User not found"
@@ -493,22 +454,32 @@ def reset_password(
         hashed_password = hash_password(new_password)
         user.hashed_password = hashed_password
         
-    # Save changes
+        # Save changes
         session.add(user)
-        session.delete(db_token)
         session.commit()
         logger.info(f"Password reset successful for: {email}")
         return {"message": "Password has been reset successfully"}
         
+    except jwt.ExpiredSignatureError:
+        logger.warning("Expired password reset token")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Token expired"
+        )
+    except jwt.InvalidTokenError:
+        logger.warning("Invalid password reset token")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid token"
+        )
     except HTTPException:
         raise
-        
     except Exception as e:
-       logger.error(f"Exception in reset_password: {str(e)}")
-    raise HTTPException(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        detail="Error processing request"
-    ) 
+        logger.error(f"Exception in reset_password: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error processing request"
+        ) 
 
 
 
