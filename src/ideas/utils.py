@@ -6,6 +6,9 @@ from src.workspaceChannels.models import ChannelUser
 from src.roles.models import Role, RoleEnum
 from src.categories.utils import apply_category_filter 
 from src.categories.models import IdeaCategory
+from src.projects.models import Project
+from src.chat.models import ChatProjectThread, ChatTaskThread
+from src.project_tasks.models import ProjectTask
 
 def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
     """
@@ -367,3 +370,97 @@ def soft_delete_idea(idea_id: int, user_id: int, session: Session) -> None:
     session.add(idea)
     session.commit()
     session.refresh(idea)
+
+
+def revert_project_to_idea(idea_id: int, user_id: int, session: Session) -> Idea:
+    """
+    Revert a project back to an idea by:
+    1. Setting state back to 'idea'
+    2. Deleting all task chat threads associated with project tasks
+    3. Deleting all project tasks
+    4. Deleting the project chat thread
+    5. Deleting the associated project record
+    
+    Args:
+        idea_id: The ID of the idea to revert
+        user_id: The ID of the user reverting the project
+        session: Database session
+        
+    Returns:
+        Idea: The reverted idea
+        
+    Raises:
+        HTTPException: If idea not found, not a project, or user is not a channel manager
+    """
+    # Get the idea first to check channel access
+    statement = select(Idea).where(Idea.id == idea_id)
+    idea = session.exec(statement).first()
+    
+    if not idea:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Idea not found"
+        )
+    
+    # Validate user is channel manager
+    validate_user_is_channel_manager(user_id, idea.channel_id, session)
+    
+    # Get the ID of the 'idea' state from the idea_states table
+    idea_state_id = session.exec(
+        select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.idea)
+    ).first()
+
+    if idea_state_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Idea state not configured in idea_states table"
+        )
+
+    # Check if it's actually a project
+    project_state_id = session.exec(
+        select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.project)
+    ).first()
+    
+    if idea.state_id != project_state_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This idea is not a project, nothing to revert"
+        )
+    
+    # Find and delete the associated project record
+    project_statement = select(Project).where(Project.idea_id == idea_id)
+    project = session.exec(project_statement).first()
+    
+    if project:
+        # Delete all task chat threads and tasks associated with this project
+        task_statement = select(ProjectTask).where(ProjectTask.project_id == project.id)
+        tasks = session.exec(task_statement).all()
+        
+        for task in tasks:
+            # Delete chat thread for each task if it exists
+            task_chat_thread_statement = select(ChatTaskThread).where(ChatTaskThread.task_id == task.id)
+            task_chat_thread = session.exec(task_chat_thread_statement).first()
+            
+            if task_chat_thread:
+                session.delete(task_chat_thread)
+            
+            # Delete the task itself
+            session.delete(task)
+        
+        # Delete the associated project chat thread if it exists
+        project_chat_thread_statement = select(ChatProjectThread).where(ChatProjectThread.project_id == project.id)
+        project_chat_thread = session.exec(project_chat_thread_statement).first()
+        
+        if project_chat_thread:
+            session.delete(project_chat_thread)
+        
+        # Delete the project record
+        session.delete(project)
+    
+    # Revert the idea state back to 'idea'
+    idea.state_id = idea_state_id
+    session.add(idea)
+    session.commit()
+    session.refresh(idea)
+    
+    return idea

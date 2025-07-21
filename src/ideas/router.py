@@ -17,7 +17,8 @@ from src.ideas.utils import (
     update_idea_with_validation,
     convert_idea_to_project,
     get_ideas_for_channel,
-    validate_user_is_channel_manager
+    validate_user_is_channel_manager,
+    revert_project_to_idea
 )
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.categories.utils import add_or_create_category_to_idea, remove_all_categories_from_idea
@@ -160,6 +161,38 @@ def convert_to_project(
     session.commit()
     
     return project
+
+
+@router.put("/{idea_id}/undo-project-conversion", response_model=IdeaPublic, status_code=status.HTTP_200_OK)
+def undo_project_conversion(
+    idea_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Undo a project conversion by reverting it back to an idea.
+    This will:
+    1. Delete all task chat threads associated with project tasks
+    2. Delete all project tasks
+    3. Delete the project chat thread
+    4. Delete the project record
+    5. Change idea state back to 'idea'
+    
+    User must be a channel manager for the channel containing the idea.
+    """
+    try:
+        reverted_idea = revert_project_to_idea(idea_id, current_user.id, session)
+        logger.info(f"Project conversion undone for idea ID: {idea_id} by user: {current_user.id}")
+        return reverted_idea
+    except HTTPException as e:
+        logger.error(f"Failed to undo project conversion for idea {idea_id}: {e.detail}")
+        raise e
+    except Exception as e:
+        logger.error(f"Unexpected error undoing project conversion for idea {idea_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to undo project conversion"
+        )
     
 
 @router.get("/channel/{channel_id}", response_model=List[IdeaPublic])
