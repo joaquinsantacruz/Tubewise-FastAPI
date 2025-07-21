@@ -6,9 +6,13 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
 from src.logging_config import get_logger, log_request_info, log_response_info
+from src.middleware.sns_alert import send_api_error_alert
 
 logger = get_logger(__name__)
 
+REQUEST_BODY_LIMIT = 1000
+UUID_LENGTH = 36  # Standard UUID length
+BODY_CONTENT_TRUNCATION_LENGTH = 200  # Length to truncate body content in logs
 
 class LoggingMiddleware(BaseHTTPMiddleware):
     """
@@ -60,6 +64,46 @@ class LoggingMiddleware(BaseHTTPMiddleware):
             }
             
             self.logger.error("Request processing error", extra={'extra_fields': error_info}, exc_info=True)
+            
+            # Send structured alert for critical errors
+            try:
+                # Get request body for debugging (if available)
+                request_body = None
+                if hasattr(request, '_body'):
+                    try:
+                        request_body = request._body.decode('utf-8')[:REQUEST_BODY_LIMIT]  # Increased limit for POST data
+                    except:
+                        request_body = "[Unable to decode request body]"
+                
+                # Extract user and workspace context
+                current_user_id = self._extract_user_id(request)
+                workspace_id = self._extract_workspace_id(request)
+                
+                # Get all request parameters (URL params + POST body)
+                request_parameters = self._extract_all_parameters(request, request_body)
+                
+                # Extract status code from HTTPException if available
+                status_code = None
+                if hasattr(e, 'status_code'):
+                    status_code = e.status_code
+                
+                # Send detailed API error alert
+                send_api_error_alert(
+                    error_message=f"Unhandled exception: {str(e)}",
+                    endpoint=str(request.url.path),
+                    method=request.method,
+                    status_code=status_code,
+                    client_ip=self._get_client_ip(request),
+                    user_agent=request.headers.get('user-agent', ''),
+                    request_body=request_body,
+                    error_details=f"Error Type: {type(e).__name__}, Processing Time: {process_time:.3f}s",
+                    current_user_id=current_user_id,
+                    workspace_id=workspace_id,
+                    request_parameters=request_parameters
+                )
+            except Exception as alert_error:
+                self.logger.error(f"Failed to send error alert: {alert_error}")
+            
             raise
     
     async def _extract_request_info(self, request: Request) -> Dict[str, Any]:
@@ -140,6 +184,132 @@ class LoggingMiddleware(BaseHTTPMiddleware):
         """
         import uuid
         return str(uuid.uuid4())
+    
+    def _extract_user_id(self, request: Request) -> str:
+        """
+        Extract user ID from JWT token or request context
+        """
+        try:
+            # Try to get from Authorization header
+            auth_header = request.headers.get('authorization', '')
+            if auth_header.startswith('Bearer '):
+                token = auth_header[7:]  # Remove 'Bearer ' prefix
+                
+                # Basic JWT decode without verification (just for user ID)
+                import base64
+                import json
+                
+                # JWT has 3 parts separated by dots
+                parts = token.split('.')
+                if len(parts) == 3:
+                    # Decode the payload (second part)
+                    payload = parts[1]
+                    # Add padding if needed
+                    payload += '=' * (4 - len(payload) % 4)
+                    decoded = base64.urlsafe_b64decode(payload)
+                    user_data = json.loads(decoded)
+                    return str(user_data.get('user_id', user_data.get('sub', 'N/A')))
+            
+            # Try to get from path parameters (e.g., /api/users/{user_id}/...)
+            path = request.url.path
+            path_parts = path.split('/')
+            if 'users' in path_parts:
+                user_index = path_parts.index('users')
+                if user_index + 1 < len(path_parts):
+                    potential_user_id = path_parts[user_index + 1]
+                    # Check if it looks like a user ID (number or UUID)
+                    if potential_user_id.isdigit() or len(potential_user_id) == UUID_LENGTH:
+                        return potential_user_id
+            
+            return "N/A"
+        except Exception:
+            return "N/A"
+    
+    def _extract_workspace_id(self, request: Request) -> str:
+        """
+        Extract workspace ID from request path or parameters
+        """
+        try:
+            # Try to get from query parameters
+            workspace_id = request.query_params.get('workspace_id')
+            if workspace_id:
+                return str(workspace_id)
+            
+            # Try to get from path parameters (e.g., /api/workspaces/{workspace_id}/...)
+            path = request.url.path
+            path_parts = path.split('/')
+            if 'workspaces' in path_parts:
+                workspace_index = path_parts.index('workspaces')
+                if workspace_index + 1 < len(path_parts):
+                    potential_workspace_id = path_parts[workspace_index + 1]
+                    # Check if it looks like a workspace ID (number or UUID)
+                    if potential_workspace_id.isdigit() or len(potential_workspace_id) == UUID_LENGTH:
+                        return potential_workspace_id
+            
+            # Try to get from request body if it's JSON
+            if hasattr(request, '_body') and request.headers.get('content-type') == 'application/json':
+                try:
+                    body_bytes = request._body
+                    if body_bytes:
+                        body_data = json.loads(body_bytes.decode('utf-8'))
+                        if isinstance(body_data, dict) and 'workspace_id' in body_data:
+                            return str(body_data['workspace_id'])
+                except:
+                    pass
+            
+            return "N/A"
+        except Exception:
+            return "N/A"
+    
+    def _extract_all_parameters(self, request: Request, request_body: str = None) -> Dict[str, Any]:
+        """
+        Extract all request parameters (URL params, path params, and POST body)
+        """
+        try:
+            parameters = {}
+            
+            # URL Query parameters
+            query_params = dict(request.query_params)
+            if query_params:
+                parameters['url_params'] = query_params
+            
+            # Path parameters (extract meaningful ones)
+            path_parts = request.url.path.split('/')
+            path_params = {}
+            for i, part in enumerate(path_parts):
+                if part.isdigit() or (len(part) == UUID_LENGTH and '-' in part):  # Likely an ID (number or UUID)
+                    if i > 0 and path_parts[i-1]:
+                        param_name = f"{path_parts[i-1]}_id"
+                        path_params[param_name] = part
+            if path_params:
+                parameters['path_params'] = path_params
+            
+            # POST/PUT body parameters
+            if request_body and request_body != "[Unable to decode request body]":
+                try:
+                    if request.headers.get('content-type', '').startswith('application/json'):
+                        body_data = json.loads(request_body)
+                        if isinstance(body_data, dict):
+                            # Filter sensitive data
+                            safe_body = {}
+                            sensitive_fields = ["password", "token", "key", "secret", "authorization", "auth"]
+                            for key, value in body_data.items():
+                                if any(sensitive in key.lower() for sensitive in sensitive_fields):
+                                    safe_body[key] = "[REDACTED]"
+                                else:
+                                    safe_body[key] = value
+                            parameters['body_params'] = safe_body
+                        else:
+                            parameters['body_params'] = body_data
+                    else:
+                        # For form data or other content types
+                        parameters['body_content'] = request_body[:BODY_CONTENT_TRUNCATION_LENGTH ] + "..." if len(request_body) > BODY_CONTENT_TRUNCATION_LENGTH  else request_body
+                except json.JSONDecodeError:
+                    parameters['body_content'] = request_body[:BODY_CONTENT_TRUNCATION_LENGTH ] + "..." if len(request_body) > BODY_CONTENT_TRUNCATION_LENGTH  else request_body
+            
+            return parameters if parameters else {"message": "No parameters found"}
+        except Exception as e:
+            return {"error": f"Failed to extract parameters: {str(e)}"}
 
 
 class ErrorLoggingMiddleware(BaseHTTPMiddleware):
@@ -177,6 +347,36 @@ class ErrorLoggingMiddleware(BaseHTTPMiddleware):
                 extra={'extra_fields': error_context},
                 exc_info=True
             )
+            
+            # Send structured alert for unhandled exceptions
+            try:
+                # Extract user and workspace context
+                current_user_id = self._extract_user_id(request)
+                workspace_id = self._extract_workspace_id(request)
+                
+                # Get all request parameters
+                request_parameters = self._extract_all_parameters(request, None)
+                
+                # Extract status code from HTTPException if available
+                status_code = None
+                if hasattr(e, 'status_code'):
+                    status_code = e.status_code
+                
+                send_api_error_alert(
+                    error_message=f"Unhandled exception: {str(e)}",
+                    endpoint=str(request.url.path),
+                    method=request.method,
+                    status_code=status_code,
+                    client_ip=error_context.get('client_ip'),
+                    user_agent=error_context.get('user_agent'),
+                    error_details=f"Exception Type: {type(e).__name__}",
+                    current_user_id=current_user_id,
+                    workspace_id=workspace_id,
+                    request_parameters=request_parameters
+                )
+            except Exception as alert_error:
+                self.logger.error(f"Failed to send unhandled exception alert: {alert_error}")
+            
             raise
     
     def _get_client_ip(self, request: Request) -> str:
