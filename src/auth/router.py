@@ -446,21 +446,21 @@ def reset_password(
     try:
         # Verify the token and get the email
         email = verify_password_reset_token(token)
-        print(f"Token verified, email extracted: {email}")
+        logger.info(f"Token verified, email extracted: {email}")
         if not email:
             logger.warning(f"Token verification failed: {token[:10]}...")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid or expired token"
             )
-#         # Check if the token exists in the database and hasn't been used
+      # Check if the token exists in the database and hasn't been used
         db_token = session.exec(
             select(PasswordReset).where(
                 PasswordReset.token == token,
                 PasswordReset.email == email,
             )
         ).first()
-        print(f"Token fetched from DB: {bool(db_token)}")
+        logger.info(f"Token fetched from DB: {bool(db_token)}")
         
         if not db_token:
             logger.warning(f"Invalid or used password reset token: {token[:10]}...")
@@ -469,7 +469,7 @@ def reset_password(
                 detail="Invalid or expired token"
             )
   
-#         # Check if token is expired
+       # Check if token is expired
         if db_token.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
             logger.warning(f"Expired password reset token: {token[:10]}...")
             session.delete(db_token)
@@ -478,10 +478,8 @@ def reset_password(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Token expired"
             )
-        
-#         # Get the user and update password
+        # Get the user and update password
         user = session.exec(select(User).where(User.email == email)).first()
-        print(f"User found: {bool(user)}")
         if not user:
             logger.error(f"User not found for valid token: {email}")
             session.delete(db_token)
@@ -491,21 +489,18 @@ def reset_password(
                 detail="User not found"
             )
             
-#         # Hash and set the new password
+      # Hash and set the new password
         hashed_password = hash_password(new_password)
         user.hashed_password = hashed_password
-        print("Password hashed and set.")
         
-#         # Save changes
+    # Save changes
         session.add(user)
         session.delete(db_token)
         session.commit()
-        print("Changes committed to DB.")
         logger.info(f"Password reset successful for: {email}")
         return {"message": "Password has been reset successfully"}
         
     except HTTPException:
-
         raise
         
     except Exception as e:
