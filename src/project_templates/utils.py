@@ -331,12 +331,17 @@ def validate_collaborator_exists(
             detail=f"User with ID {user_id} not found"
         )
     
+    allowed = {
+        RoleEnum.collaborator.value,
+        RoleEnum.channel_manager.value
+    }
+    
     # Check if user is part of the channel with collaborator role
     channel_user = session.exec(
         select(ChannelUser).join(Role).where(
             ChannelUser.user_id == user_id,
             ChannelUser.channel_id == channel_id,
-            Role.name == RoleEnum.collaborator
+            Role.name.in_(allowed)
         )
     ).first()
     
