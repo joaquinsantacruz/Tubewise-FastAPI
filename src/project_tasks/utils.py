@@ -418,7 +418,7 @@ def build_task_with_details(task: ProjectTask, session: Session) -> dict:
     assignee_name = None
     if task.assignee_id:
         assignee = session.get(User, task.assignee_id)
-        assignee_name = f"{assignee.first_name} {assignee.last_name}" if assignee else None
+        assignee_name = f"{assignee.name}" if assignee else None
     
     # Get creator name
     creator_name = None
