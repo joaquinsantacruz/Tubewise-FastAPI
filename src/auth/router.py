@@ -441,24 +441,24 @@ def reset_password(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid token"
             )
-        
         # Get the user and update password
         user = session.exec(select(User).where(User.email == email)).first()
         if not user:
             logger.error(f"User not found for valid token: {email}")
+            session.delete(db_token)
+            session.commit()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="User not found"
             )
             
-        # Hash and set the new password
+      # Hash and set the new password
         hashed_password = hash_password(new_password)
         user.hashed_password = hashed_password
         
         # Save changes
         session.add(user)
         session.commit()
-        
         logger.info(f"Password reset successful for: {email}")
         return {"message": "Password has been reset successfully"}
         
@@ -475,14 +475,15 @@ def reset_password(
             detail="Invalid token"
         )
     except HTTPException:
-        # Re-raise HTTPExceptions as they already have the correct format
         raise
     except Exception as e:
-        logger.error(f"Error processing password reset: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error processing request"
-        )
+       logger.error(f"Exception in reset_password: {str(e)}")
+    raise HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="Error processing request"
+    ) 
+
+
 
 @router.post("/refresh-token", response_model=RefreshTokenResponse, status_code=status.HTTP_200_OK)
 def refresh_access_token(
@@ -566,3 +567,4 @@ def refresh_access_token(
             status_code=status.HTTP_400_BAD_REQUEST, 
             detail="Invalid refresh token"
         )
+    

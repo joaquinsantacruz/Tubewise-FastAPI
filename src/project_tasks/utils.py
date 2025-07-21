@@ -6,7 +6,8 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 from datetime import datetime, timezone
 from botocore.exceptions import ClientError, NoCredentialsError
-
+from botocore.client import Config
+from fastapi import HTTPException
 from src.roles.models import Role, RoleEnum
 from src.template_tasks.models import TemplateTask
 from src.project_tasks.models import LinkRequest, ProjectTask, ProjectTaskExternalLink, TaskStatus, TaskStatusEnum
@@ -199,9 +200,10 @@ def mark_task_as_submitted(
         raise RuntimeError(f"Failed to update task status: {str(e)}") from e
 
 
+
 def get_s3_client():
     """
-    Get S3 client instance with proper error handling.
+    Get S3 client instance with Signature V4 enabled.
     
     Returns:
         boto3.client: S3 client instance
@@ -215,6 +217,7 @@ def get_s3_client():
             aws_access_key_id=os.getenv('AWS_ACCESS_KEY_ID'),
             aws_secret_access_key=os.getenv('AWS_SECRET_ACCESS_KEY'),
             region_name=os.getenv('AWS_REGION')
+            config=Config(signature_version='s3v4') 
         )
     except NoCredentialsError:
         raise HTTPException(
