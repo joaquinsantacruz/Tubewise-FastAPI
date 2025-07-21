@@ -477,11 +477,11 @@ def reset_password(
     except HTTPException:
         raise
     except Exception as e:
-       logger.error(f"Exception in reset_password: {str(e)}")
-    raise HTTPException(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        detail="Error processing request"
-    ) 
+        logger.error(f"Exception in reset_password: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error processing request"
+        ) 
 
 
 
