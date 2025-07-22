@@ -74,8 +74,6 @@ async def register(
         profile_picture=None
     )
     session.add(db_user)
-    session.commit()
-    session.refresh(db_user)
 
     # If profile picture is provided, upload it now using the user ID
     if profile_picture:
@@ -90,7 +88,7 @@ async def register(
         if len(file_content) > max_size:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="File size must be less than 5MB"
+                detail="Profile Picture size must be less than 5MB"
             )
         try:
             bucket_name, cloudfront_domain = get_profile_picture_bucket_config()
@@ -109,14 +107,14 @@ async def register(
                 profile_picture_url = s3_url
             # Update user with the new profile picture URL
             db_user.profile_picture = profile_picture_url
-            session.add(db_user)
-            session.commit()
-            session.refresh(db_user)
         except Exception as e:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Failed to upload profile picture: {str(e)}"
             )
+    session.add(db_user)
+    session.commit()
+    session.refresh(db_user)
     logger.info(f"User registered successfully: {db_user.email}")
     return db_user
 
