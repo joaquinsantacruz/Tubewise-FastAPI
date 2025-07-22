@@ -39,7 +39,6 @@ def get_received_invites(
     invites = session.exec(statement).all()
     return invites
 
-
 @router.get("/channel/send/", response_model=List[WorkspaceChannelInvitePublic])
 def get_invites(
     channel: Optional[int] = Query(None),
@@ -140,70 +139,76 @@ def accept_invite(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    statement = select(WorkspaceChannelInvite).where(WorkspaceChannelInvite.invite_token == invite_token)
-    invite = session.exec(statement).first()
+    try:   
+        statement = select(WorkspaceChannelInvite).where(WorkspaceChannelInvite.invite_token == invite_token)
+        invite = session.exec(statement).first()
+        if not invite:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invite not found")
 
-    if not invite:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invite not found")
+        user_statement = select(User).where(User.email == invite.user_invited_email)
+        invited_user = session.exec(user_statement).first()
+        if not invited_user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "user_id": current_user.id,
+                    "user_email": current_user.email,
+                    "user": invite.user_invited_email
+                }
+            )
+        if current_user.id != invited_user.id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User not invited")
 
-    user_statement = select(User).where(User.email == invite.user_invited_email)
-    invited_user = session.exec(user_statement).first()
+        existing = session.exec(
+            select(ChannelUser).where(
+                ChannelUser.channel_id == invite.workspace_channel_id,
+                ChannelUser.user_id == invited_user.id
+            )
+        ).first()
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="User is already a member of this channel"
+            )
 
-    if not invited_user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "user_id": current_user.id,
-                "user_email": current_user.email,
-                "user": invite.user_invited_email
-            }
+        channel_user = ChannelUser(
+            channel_id=invite.workspace_channel_id,
+            user_id=invited_user.id,
+            role_id=2,
+            joined_at=datetime.now(timezone.utc)
         )
-
-    if current_user.id != invited_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User not invited")
-
-    existing = session.exec(
-        select(ChannelUser).where(
-            ChannelUser.channel_id == invite.workspace_channel_id,
-            ChannelUser.user_id == invited_user.id
+        session.add(channel_user)
+        invite.status = InviteStatus.Accepted.value
+        session.add(invite)
+        session.commit()
+        session.refresh(invite)
+        
+        workspace_id = get_workspace_id_by_workspacechannel(invite.workspace_channel_id, session)
+        # Create DM threads between the new user and all channel managers in the workspace
+        create_dm_threads_for_new_user(
+            new_user_id=invited_user.id,
+            channel_id=invite.workspace_channel_id,
+            workspace_id=workspace_id,
+            session=session
         )
-    ).first()
-
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="User is already a member of this channel"
+        session.commit()
+        
+        
+        return WorkspaceChannelInvitePublic(
+            id=invite.id,
+            workspace_id=workspace_id,
+            user_invited_email=invite.user_invited_email,
+            workspace_channel_id=invite.workspace_channel_id,
+            invite_token=invite.invite_token,
+            status=invite.status,
+            created_at=invite.created_at,
+            expires_at=invite.expires_at,
+            updated_at=invite.updated_at,
         )
-
-    channel_user = ChannelUser(
-        channel_id=invite.workspace_channel_id,
-        user_id=invited_user.id,
-        role_id=2,
-        joined_at=datetime.now(timezone.utc)
-    )
-
-    session.add(channel_user)
-    invite.status = InviteStatus.Accepted.value
-    session.add(invite)
-    session.commit()
-    session.refresh(invite)
-    
-    workspace_id = get_workspace_id_by_workspacechannel(invite.workspace_channel_id, session)
-    
-    # Create DM threads between the new user and all channel managers in the workspace
-    create_dm_threads_for_new_user(
-        new_user_id=invited_user.id,
-        channel_id=invite.workspace_channel_id,
-        workspace_id=workspace_id,
-        session=session
-    )
-    session.commit()
-
-    
-    return WorkspaceChannelInvitePublic(
-    **invite.model_dump(),
-    workspace_id=workspace_id
-    )
+    except Exception as e:
+        print(f"[ERROR] Error accepting invite: {e}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error accepting invite") 
+   
 
 
 @router.patch("/{invite_token}/decline", response_model=WorkspaceChannelInvitePublic, status_code=status.HTTP_200_OK)

@@ -44,7 +44,7 @@ def create_dm_threads_for_new_user(
                 (ChannelUser.role_id == channel_manager_role_id)
             )
         ).all()
-        channel_manager_user_ids.update([user_id for (user_id,) in channel_managers])
+        channel_manager_user_ids.update(channel_managers)
     
     # Remove the new user from the list if they are a channel manager
     channel_manager_user_ids.discard(new_user_id)
