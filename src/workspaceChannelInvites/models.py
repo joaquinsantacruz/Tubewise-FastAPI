@@ -3,13 +3,15 @@ from typing import Optional
 from sqlmodel import Field, SQLModel, Relationship
 import sqlalchemy as sa
 from enum import Enum
-from src.workspaceChannels.models import WorkspaceChannelMinimal
+from src.workspaceChannels.models import WorkspaceChannelMinimal, WorkspaceChannel
+from src.users.models import User
 
 
 class InviteStatus(str, Enum):
     Pending = "Pending"
     Accepted = "Accepted"
     Denied = "Denied"
+    Expired = "Expired"
 
 
 class WorkspaceChannelInvite(SQLModel, table=True):
@@ -28,11 +30,11 @@ class WorkspaceChannelInvite(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)}
     )
-
+    last_sent_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     # Relationships
     workspace_channel: Optional["WorkspaceChannel"] = Relationship(back_populates="invites")
     user_owner: Optional["User"] = Relationship(back_populates="invites")
-
+    __table_args__ = (sa.UniqueConstraint("workspace_channel_id", "user_invited_email", name="unique_invite"),) 
 
 class WorkspaceChannelInviteCreate(SQLModel):
     """Schema for creating a workspace invite"""
