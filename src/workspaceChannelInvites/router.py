@@ -12,7 +12,7 @@ from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.users.models import User
 from common.mail.mail_service import send_email
 from src.chat.utils import create_dm_threads_for_new_user
-
+from src.workspaceChannelInvites.utils import to_utc
 router = APIRouter()
 
 from sqlmodel import select
@@ -57,16 +57,7 @@ def get_invites(
 
     invites = session.exec(statement).all()
     return invites
-
-
-def to_utc(dt: datetime) -> datetime:
-    if dt.tzinfo is None:
-        # Treat naive datetime as UTC (or use local timezone if appropriate)
-        return dt.replace(tzinfo=timezone.utc)
-    else:
-        # Convert to UTC if already timezone-aware
-        return dt.astimezone(timezone.utc)
-    
+  
 @router.post("/", response_model=WorkspaceChannelInvitePublicSend, status_code=status.HTTP_201_CREATED)
 async def invite_user_to_workspace(
     invite_data: WorkspaceChannelInviteCreate,
