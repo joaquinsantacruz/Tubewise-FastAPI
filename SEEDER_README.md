@@ -27,9 +27,8 @@ This seeder populates the database tables with default values that are necessary
 - ID: 1, name: "not_started"
 - ID: 2, name: "in_progress"
 - ID: 3, name: "submitted"
-- ID: 4, name: "approved"
-- ID: 5, name: "modification_requested"
-- ID: 6, name: "completed"
+- ID: 4, name: "modification_requested"
+- ID: 5, name: "completed"
 
 ## Ways to run the seeder:
 
