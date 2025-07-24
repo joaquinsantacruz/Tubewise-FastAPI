@@ -19,7 +19,7 @@ def get_categories_by_workspace(
     results = session.exec(statement).all()
 
     if not results:
-        raise HTTPException(status_code=404, detail="No categories found for this workspace")
+        return []
 
     return results
 
