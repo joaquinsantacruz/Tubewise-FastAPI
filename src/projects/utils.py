@@ -290,8 +290,13 @@ def project_to_details_response_with_actions(project: Project, session: Session)
     Returns:
         dict: Response data with all required fields including actions
     """
+
+    completed_status_id = session.exec(
+        select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.completed)
+    ).first().id
+
     total_tasks = len(project.tasks) if project.tasks else 0
-    completed_tasks = len([task for task in project.tasks if task.status_id == 6]) if project.tasks else 0
+    completed_tasks = len([task for task in project.tasks if task.status_id == completed_status_id]) if project.tasks else 0
     uncompleted_tasks = total_tasks - completed_tasks
     return ProjectDetailsWithActions(
         id=project.id,
