@@ -378,7 +378,8 @@ def get_tasks_by_project_id(
             "user": {
             "id": task_data.assignee.id if task_data.assignee else None,
             "name": task_data.assignee.name if task_data.assignee else None,
-            "email": task_data.assignee.email if task_data.assignee else None
+            "email": task_data.assignee.email if task_data.assignee else None,
+            "profile_picture": task_data.assignee.profile_picture if task_data.assignee else None
             } if task_data.assignee else None
 
         }
