@@ -290,6 +290,9 @@ def project_to_details_response_with_actions(project: Project, session: Session)
     Returns:
         dict: Response data with all required fields including actions
     """
+    total_tasks = len(project.tasks) if project.tasks else 0
+    completed_tasks = len([task for task in project.tasks if task.status_id == 6]) if project.tasks else 0
+    uncompleted_tasks = total_tasks - completed_tasks
     return ProjectDetailsWithActions(
         id=project.id,
         idea_id=project.idea_id,
@@ -303,7 +306,8 @@ def project_to_details_response_with_actions(project: Project, session: Session)
         channel_name=project.channel.channel_name if project.channel else "",
         creator_name=project.creator.name if project.creator else "",
         status_name=project.status.name.value if project.status else "",
-        completed_tasks=len([task for task in project.tasks if task.status_id == 6]),
+        completed_tasks=completed_tasks,
+        uncompleted_tasks=uncompleted_tasks,
         actions=get_project_actions(project.id, session)
     )
 
