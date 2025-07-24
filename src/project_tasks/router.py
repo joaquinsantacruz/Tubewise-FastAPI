@@ -608,15 +608,15 @@ def approve_task_delivery(
             detail="Only channel managers can approve deliveries"
         )
     
-    # Update the task status to 'approved'
-    approved_status = session.exec(
-        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.approved)
+    # Update the task status to 'completed'
+    completed_status = session.exec(
+        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.completed)
     ).first()
     
-    if not approved_status:
-        raise HTTPException(status_code=500, detail="'approved' status not found")
+    if not completed_status:
+        raise HTTPException(status_code=500, detail="'completed' status not found")
     
-    task.status_id = approved_status.id
+    task.status_id = completed_status.id
     session.add(task)
     session.commit()
     session.refresh(task)

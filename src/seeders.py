@@ -156,9 +156,8 @@ def seed_task_statuses(session: Session):
         (1, TaskStatusEnum.not_started),
         (2, TaskStatusEnum.in_progress),
         (3, TaskStatusEnum.submitted),
-        (4, TaskStatusEnum.approved),
-        (5, TaskStatusEnum.modification_requested),
-        (6, TaskStatusEnum.completed)
+        (4, TaskStatusEnum.modification_requested),
+        (5, TaskStatusEnum.completed)
     ]
     
     # Add missing statuses
