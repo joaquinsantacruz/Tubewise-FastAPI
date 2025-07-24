@@ -119,4 +119,5 @@ class ProjectWithDetails(ProjectPublic):
 class ProjectDetailsWithActions(ProjectWithDetails):
     """Project details with actions available for the channel manager"""
     completed_tasks: int
+    uncompleted_tasks: int
     actions: str
