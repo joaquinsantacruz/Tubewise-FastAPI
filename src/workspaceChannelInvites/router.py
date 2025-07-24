@@ -130,7 +130,7 @@ async def invite_user_to_workspace(
         ):
             raise HTTPException(
                 status_code=400,
-                detail="Invite was already sent recently. Try again later."
+                detail="Invite was already sent recently. Try again after 24 hours."
             )
         existing_invite.last_sent_at = now
 
