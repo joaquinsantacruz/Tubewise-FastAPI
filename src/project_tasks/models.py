@@ -15,7 +15,6 @@ class TaskStatusEnum(str, Enum):
     not_started = "not_started"
     in_progress = "in_progress"
     submitted = "submitted"
-    approved = "approved"
     modification_requested = "modification_requested"
     completed = "completed"
 
