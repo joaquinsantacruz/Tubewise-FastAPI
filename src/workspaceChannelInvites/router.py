@@ -156,13 +156,12 @@ async def invite_user_to_workspace(
         session.refresh(existing_invite)
         return existing_invite
 
-    # No existing invite → create new
     invite_token = uuid4().hex[:9]
     
     invite = WorkspaceChannelInvite(
         **invite_data_values,
         invite_token=invite_token,
-        expires_at=now + timedelta(minutes=10),
+        expires_at=now + timedelta(days=7),
         last_sent_at=now,
         workspace_owner_id=current_user.id,
         status=InviteStatus.Pending.value
