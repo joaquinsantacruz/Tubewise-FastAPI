@@ -106,7 +106,7 @@ async def invite_user_to_workspace(
 
         if expires_at < now:
             existing_invite.invite_token = uuid4().hex[:9]
-            existing_invite.expires_at = now + timedelta(minutes=10)
+            existing_invite.expires_at = now + timedelta(days=7)
             existing_invite.last_sent_at = now
             existing_invite.created_at = now
             existing_invite.updated_at = now
