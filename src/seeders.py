@@ -208,10 +208,11 @@ def seed_project_templates(session: Session):
             "Upload and schedule"
         ]
         
-        for task_name in template_tasks:
+        for idx, task_name in enumerate(template_tasks):
             template_task = TemplateTask(
                 name=task_name,
-                template_id=template.id
+                template_id=template.id,
+                order=idx + 1
             )
             session.add(template_task)
             logger.info(f"    Added template task: {task_name}")
@@ -253,11 +254,12 @@ def seed_template_tasks(session: Session):
     
     # Add missing tasks
     added_count = 0
-    for task_name in required_tasks:
+    for idx, task_name in enumerate(required_tasks):
         if task_name not in existing_names:
             template_task = TemplateTask(
                 name=task_name,
-                template_id=template.id
+                template_id=template.id,
+                order=idx + 1
             )
             session.add(template_task)
             added_count += 1

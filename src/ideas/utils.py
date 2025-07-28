@@ -170,7 +170,7 @@ def get_ideas_for_channel(
         category_names = [
             ic.category.name for ic in idea.idea_categories if ic.category
         ]
-        idea_dict = idea.dict()
+        idea_dict = idea.model_dump()
         idea_dict["categories"] = category_names
         result.append(idea_dict)
 

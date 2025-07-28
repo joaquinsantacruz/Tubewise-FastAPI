@@ -220,3 +220,63 @@ API documentation is available at `/docs` when the server is running.
 ## License
 
 This project is licensed under the MIT License - see the LICENSE file for details.
+
+## Notifications System
+
+### Live Notifications for Task Status Changes
+- **Live notifications are now sent automatically whenever a task status is changed** (including assignment, submission, approval, modification requested, etc.).
+- The backend creates a notification record and sends a real-time WebSocket message to the relevant user (usually the assignee).
+- The frontend receives these instantly and can update the UI accordingly.
+
+#### Example Event Flow
+1. Channel manager assigns a task or changes its status.
+2. Backend calls `create_notification(...)` for the assignee.
+3. Notification is saved in the database and sent live via WebSocket:
+   ```json
+   {
+     "type": "notification",
+     "notification": {
+       "id": 1,
+       "user_id": 42,
+       "type": "task_status_updated",
+       "object_type": "task",
+       "object_id": 123,
+       "data": {"message": "Status of task 'Design Logo' updated by Alice"},
+       ...
+     }
+   }
+   ```
+4. The frontend listens for `type: notification` and updates the UI in real time.
+
+### Sending Notifications (Backend)
+- Use the async function `create_notification` from `src.notifications.service` in your backend logic (already integrated for all task status changes):
+  ```python
+  from src.notifications.service import create_notification
+  await create_notification(
+      session,
+      user_id=assignee_id,
+      type="task_status_updated",
+      actor_id=current_user.id,
+      object_type="task",
+      object_id=task.id,
+      data={"message": f"Status of task '{task.name}' updated by {current_user.name}"}
+  )
+  ```
+- This is called automatically in all relevant endpoints.
+
+### Receiving Notifications (Frontend via WebSocket)
+- Connect to the WebSocket endpoint (same as chat/messages):
+  - Example: `ws://localhost:8000/ws/workspaces/{workspace_id}/chat`
+- Listen for messages with `"type": "notification"` and update the UI.
+
+### Notification APIs (if implemented)
+- **Fetch notifications for a user:**
+  - `GET /notifications` (not implemented by default, but can be added)
+- **Mark notification as read:**
+  - `POST /notifications/{id}/read` (not implemented by default, but can be added)
+- All notification logic is available in `src/notifications/service.py` for backend use.
+
+### Notes
+- If a user is not connected via WebSocket, the notification is still stored in the DB and will be delivered next time they fetch notifications.
+- No REST API endpoints for notifications are present by default; add them if you want REST access.
+- The notification system is fully integrated with the existing WebSocket manager and does not require frontend changes beyond listening for `type: notification` messages.

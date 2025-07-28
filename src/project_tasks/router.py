@@ -23,6 +23,8 @@ from src.projects.models import Project
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser
 from src.logging_config import get_logger
+from src.notifications.service import create_notification
+
 logger = get_logger(__name__)
 
 load_dotenv()
@@ -32,7 +34,7 @@ PREVIEW_URL_EXPIRATION_SECONDS = 3600
 DOWNLOAD_URL_EXPIRATION_SECONDS = 1800
 
 @router.patch("/{task_id}", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
-def update_project_task(
+async def update_project_task(
     task_id: int,
     task_update: ProjectTaskUpdate,
     current_user: User = Depends(get_current_user),
@@ -80,11 +82,32 @@ def update_project_task(
     session.add(task)
     session.commit()
     session.refresh(task)
+    # Send notification if assignee or status changed
+    if task_update.assignee_id is not None:
+        await create_notification(
+            session,
+            user_id=task_update.assignee_id,
+            type="task_assigned",
+            actor_id=current_user.id,
+            object_type="task",
+            object_id=task.id,
+            data={"message": f"You have been assigned to task '{task.name}' by {current_user.name}"}
+        )
+    if task_update.status_id is not None:
+        await create_notification(
+            session,
+            user_id=task.assignee_id,
+            type="task_status_updated",
+            actor_id=current_user.id,
+            object_type="task",
+            object_id=task.id,
+            data={"message": f"Status of task '{task.name}' updated by {current_user.name}"}
+        )
     return task
 
 
 @router.put("/{task_id}/assign-collaborator", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
-def assign_collaborator_to_task(
+async def assign_collaborator_to_task(
     task_id: int,
     assignee_id: int = Query(...),
     instruction: str = Query(None),
@@ -127,6 +150,16 @@ def assign_collaborator_to_task(
     session.add(task)
     session.commit()
     session.refresh(task)
+    # Send notification to new assignee
+    await create_notification(
+        session,
+        user_id=assignee_id,
+        type="task_assigned",
+        actor_id=current_user.id,
+        object_type="task",
+        object_id=task.id,
+        data={"message": f"You have been assigned to task '{task.name}' by {current_user.name}"}
+    )
 
     return task
 
@@ -356,7 +389,17 @@ async def submit_task(
 
     session.commit()
     logger.debug(f"Task {task_id} submitted successfully")
-
+    # Send notification to assignee and/or manager
+    if task.assignee_id:
+        await create_notification(
+            session,
+            user_id=task.assignee_id,
+            type="task_submitted",
+            actor_id=current_user.id,
+            object_type="task",
+            object_id=task.id,
+            data={"message": f"Task '{task.name}' has been submitted by {current_user.name}"}
+        )
     return {
         "task_id": task_id,
         "status": "submitted",
@@ -543,7 +586,7 @@ def get_task_by_id(
 
 
 @router.patch("/{task_id}/request-modification", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
-def request_task_modification(
+async def request_task_modification(
     task_id: int,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
@@ -580,12 +623,22 @@ def request_task_modification(
     session.add(task)
     session.commit()
     session.refresh(task)
-
+    # Notify assignee
+    if task.assignee_id:
+        await create_notification(
+            session,
+            user_id=task.assignee_id,
+            type="task_modification_requested",
+            actor_id=current_user.id,
+            object_type="task",
+            object_id=task.id,
+            data={"message": f"Modification requested for task '{task.name}' by {current_user.name}"}
+        )
     return task
 
 
 @router.patch("/{task_id}/approve-delivery", response_model=ProjectTaskWithDetails, status_code=status.HTTP_200_OK)
-def approve_task_delivery(
+async def approve_task_delivery(
     task_id: int,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
@@ -622,7 +675,17 @@ def approve_task_delivery(
     session.add(task)
     session.commit()
     session.refresh(task)
-
+    # Notify assignee
+    if task.assignee_id:
+        await create_notification(
+            session,
+            user_id=task.assignee_id,
+            type="task_approved",
+            actor_id=current_user.id,
+            object_type="task",
+            object_id=task.id,
+            data={"message": f"Task '{task.name}' has been approved by {current_user.name}"}
+        )
     # Build the detailed response
     task_details = build_task_with_details(task, session)
     return ProjectTaskWithDetails(**task_details)

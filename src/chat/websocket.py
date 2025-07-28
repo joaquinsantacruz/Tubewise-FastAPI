@@ -1,6 +1,6 @@
 from fastapi import WebSocket, WebSocketDisconnect, WebSocketException, Depends, HTTPException
 from sqlmodel import Session, select
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 import json
 import asyncio
 import time
@@ -10,11 +10,19 @@ from src.auth.utils import get_current_user_ws
 from src.users.models import User
 from src.chat.models import (
     ChatGroup, ChatGroupMessage, ChatProjectThread, ChatProjectMessage,
-    ChatTaskThread, ChatTaskMessage
+    ChatTaskThread, ChatTaskMessage, UnreadCount
 )
 from src.projects.models import Project
 from src.project_tasks.models import ProjectTask
-
+from src.chat.utils import (
+    increment_unread_count_for_thread_participants, 
+    get_thread_participants,
+    get_all_unread_counts_for_user,
+    mark_thread_as_read,
+    calculate_unread_count_for_user,
+    get_workspace_users
+)
+from src.chat.router import check_user_channel_access
 from src.logging_config import get_logger
 
 # Get logger for this module
@@ -25,6 +33,8 @@ MESSAGE_SIZE_LIMIT = 10000  # 10KB maximum message size
 MESSAGE_LENGTH_LIMIT = 5000  # 5000 characters maximum
 RATE_LIMIT_MESSAGES = 10  # Maximum messages per minute per user
 RATE_LIMIT_WINDOW = 60  # Rate limit window in seconds
+HEARTBEAT_INTERVAL = 30  # 30 seconds heartbeat interval
+SUBSCRIPTION_HEALTH_CHECK_INTERVAL = 30  # 30 seconds subscription health check
 
 class MessageRateLimiter:
     def __init__(self):
@@ -214,7 +224,9 @@ class ConnectionManager:
         self.chat_subscriptions: Dict[str, set] = {}  # chat_type:thread_id -> {user_ids}
         self.user_subscriptions: Dict[int, set] = {}  # user_id -> {chat_type:thread_id}
         self.connection_heartbeats: Dict[int, float] = {}  # user_id -> last_heartbeat_time
+        self.connection_states: Dict[int, str] = {}  # user_id -> "connected", "connecting", "disconnected"
         self.heartbeat_timeout = 300  # 5 minutes timeout
+        self.subscription_health_check_tasks: Dict[int, asyncio.Task] = {}
         
 
     
@@ -227,6 +239,13 @@ class ConnectionManager:
                 del self.user_subscriptions[user_id]
             if user_id in self.connection_heartbeats:
                 del self.connection_heartbeats[user_id]
+            if user_id in self.connection_states:
+                self.connection_states[user_id] = "disconnected"
+            
+            # Cancel subscription health check task
+            if user_id in self.subscription_health_check_tasks:
+                self.subscription_health_check_tasks[user_id].cancel()
+                del self.subscription_health_check_tasks[user_id]
             
             # Remove user from all chat subscriptions
             for chat_key, user_ids in list(self.chat_subscriptions.items()):
@@ -243,6 +262,18 @@ class ConnectionManager:
     def update_heartbeat(self, user_id: int):
         """Update heartbeat timestamp for a user"""
         self.connection_heartbeats[user_id] = time.time()
+
+    def set_connection_state(self, user_id: int, state: str):
+        """Set connection state for a user"""
+        self.connection_states[user_id] = state
+
+    def get_connection_state(self, user_id: int) -> str:
+        """Get connection state for a user"""
+        return self.connection_states.get(user_id, "disconnected")
+
+    def get_user_subscriptions(self, user_id: int) -> Set[str]:
+        """Get all subscriptions for a user"""
+        return self.user_subscriptions.get(user_id, set())
 
     def cleanup_stale_connections(self):
         """Clean up connections that haven't sent heartbeat in timeout period"""
@@ -331,6 +362,71 @@ class ConnectionManager:
         except Exception as e:
             logger.error(f"Error broadcasting message to chat {chat_type}:{thread_id}: {e}")
 
+    async def start_subscription_health_check(self, user_id: int, session: Session):
+        """Start periodic subscription health check for a user"""
+        async def health_check_task():
+            while True:
+                try:
+                    await asyncio.sleep(SUBSCRIPTION_HEALTH_CHECK_INTERVAL)
+                    
+                    # Check if user is still connected
+                    if user_id not in self.user_connections:
+                        break
+                    
+                    # Get current subscriptions
+                    current_subscriptions = self.get_user_subscriptions(user_id)
+                    
+                    # Send subscription status
+                    status_payload = {
+                        "type": "subscription_status",
+                        "subscriptions": list(current_subscriptions),
+                        "connection_state": self.get_connection_state(user_id)
+                    }
+                    
+                    await self.send_to_user(user_id, json.dumps(status_payload))
+                    
+                except asyncio.CancelledError:
+                    break
+                except Exception as e:
+                    logger.error(f"Error in subscription health check for user {user_id}: {e}")
+                    break
+        
+        # Cancel existing task if any
+        if user_id in self.subscription_health_check_tasks:
+            self.subscription_health_check_tasks[user_id].cancel()
+        
+        # Start new task
+        task = asyncio.create_task(health_check_task())
+        self.subscription_health_check_tasks[user_id] = task
+
+    async def resubscribe_user(self, user_id: int, session: Session):
+        """Re-subscribe user to all their previous subscriptions"""
+        try:
+            # Get user's previous subscriptions
+            previous_subscriptions = self.get_user_subscriptions(user_id)
+            
+            # Re-subscribe to each chat
+            for chat_key in previous_subscriptions:
+                chat_type, thread_id = chat_key.split(":", 1)
+                thread_id = int(thread_id)
+                
+                # Verify access and re-subscribe
+                user = cache_manager.get_user(user_id)
+                if user:
+                    has_access = await verify_chat_access_cached(user, chat_type, thread_id, 1, session)  # workspace_id=1 for now
+                    if has_access:
+                        self.subscribe_to_chat(user_id, chat_type, thread_id)
+            
+            # Send re-subscription confirmation
+            resubscribe_payload = {
+                "type": "resubscribed",
+                "subscriptions": list(previous_subscriptions)
+            }
+            await self.send_to_user(user_id, json.dumps(resubscribe_payload))
+            
+        except Exception as e:
+            logger.error(f"Error re-subscribing user {user_id}: {e}")
+
 
 manager = ConnectionManager()
 
@@ -365,6 +461,9 @@ async def websocket_chat_endpoint(
         # Accept the WebSocket connection first (FastAPI best practice)
         await websocket.accept()
         
+        # Set connection state to connecting
+        manager.set_connection_state(0, "connecting")  # Temporary user_id=0
+        
         # Authenticate user via WebSocket with timeout
         try:
             user = await asyncio.wait_for(
@@ -392,6 +491,10 @@ async def websocket_chat_endpoint(
         manager.user_connections[user.id] = websocket
         manager.user_subscriptions[user.id] = set()
         manager.update_heartbeat(user.id) # Initialize heartbeat
+        manager.set_connection_state(user.id, "connected")
+        
+        # Start subscription health check
+        await manager.start_subscription_health_check(user.id, session)
         
         logger.info(f"User {user.id} connected to WebSocket")
         
@@ -479,6 +582,20 @@ async def websocket_chat_endpoint(
                             "thread_id": thread_id
                         }))
                     
+                elif action == "resubscribe":
+                    # Re-subscribe to all previous subscriptions
+                    await manager.resubscribe_user(user.id, session)
+                    
+                elif action == "get_connection_status":
+                    # Get current connection status and subscriptions
+                    status_payload = {
+                        "type": "connection_status",
+                        "connection_state": manager.get_connection_state(user.id),
+                        "subscriptions": list(manager.get_user_subscriptions(user.id)),
+                        "heartbeat_timeout": manager.heartbeat_timeout
+                    }
+                    await manager.send_to_user(user.id, json.dumps(status_payload))
+                
                 elif action == "message":
                     # Send a message to a chat
                     chat_type = message_data.get("chat_type")
@@ -578,10 +695,101 @@ async def websocket_chat_endpoint(
                         manager.chat_subscriptions[chat_key] = set()
                     manager.chat_subscriptions[chat_key].add(user.id)
                     
+                    # Update unread counts for all participants except sender
+                    try:
+                        updated_unread_records = increment_unread_count_for_thread_participants(
+                            session=session,
+                            thread_type=chat_type,
+                            thread_id=thread_id,
+                            sender_id=user.id,
+                            exclude_user_ids=[user.id]  # Exclude sender
+                        )
+                        
+                        logger.info(f"Updated unread counts for {len(updated_unread_records)} participants")
+                        
+                        # Send unread count updates only to connected users who have access to the specific thread
+                        for connected_user_id in manager.user_connections.keys():
+                            if connected_user_id != user.id:  # Don't send to sender
+                                # Check if this connected user has access to the specific thread
+                                try:
+                                    # Get the connected user object
+                                    connected_user = cache_manager.get_user(connected_user_id)
+                                    if not connected_user:
+                                        # If not in cache, get from database
+                                        connected_user = session.exec(select(User).where(User.id == connected_user_id)).first()
+                                        if connected_user:
+                                            cache_manager.cache_user(connected_user)
+                                    
+                                    if connected_user:
+                                        # Verify access to this specific thread
+                                        has_access = await verify_chat_access_cached(
+                                            connected_user, chat_type, thread_id, workspace_id, session
+                                        )
+                                        
+                                        if has_access:
+                                            try:
+                                                # Get the unread count for this specific user
+                                                user_unread_count = calculate_unread_count_for_user(
+                                                    session, connected_user_id, chat_type, thread_id
+                                                )
+                                                
+                                                # Get or create unread record for this user
+                                                unread_record = session.exec(
+                                                    select(UnreadCount).where(
+                                                        (UnreadCount.user_id == connected_user_id) &
+                                                        (UnreadCount.thread_type == chat_type) &
+                                                        (UnreadCount.thread_id == thread_id)
+                                                    )
+                                                ).first()
+                                                
+                                                if not unread_record:
+                                                    # Create a new record if it doesn't exist
+                                                    unread_record = UnreadCount(
+                                                        user_id=connected_user_id,
+                                                        thread_type=chat_type,
+                                                        thread_id=thread_id,
+                                                        unread_count=user_unread_count,
+                                                        is_read=user_unread_count == 0,
+                                                        last_read_at=datetime.utcnow() if user_unread_count == 0 else datetime.min
+                                                    )
+                                                    session.add(unread_record)
+                                                    session.commit()
+                                                    session.refresh(unread_record)
+                                                else:
+                                                    # Update existing record
+                                                    unread_record.unread_count = user_unread_count
+                                                    unread_record.is_read = user_unread_count == 0
+                                                    session.commit()
+                                                    session.refresh(unread_record)
+                                                
+                                                # Send unread count update to this user
+                                                unread_update_payload = {
+                                                    "type": "unread_count_update",
+                                                    "thread_type": chat_type,
+                                                    "thread_id": thread_id,
+                                                    "unread_count": unread_record.unread_count,
+                                                    "user_id": unread_record.user_id,
+                                                    "is_read": unread_record.is_read,
+                                                    "last_read_at": unread_record.last_read_at.isoformat()
+                                                }
+                                                
+                                                logger.info(f"Sending unread count update to user {connected_user_id}: {unread_record.unread_count}")
+                                                await manager.send_to_user(connected_user_id, json.dumps(unread_update_payload))
+                                                
+                                            except Exception as e:
+                                                logger.error(f"Failed to send unread count update to user {connected_user_id}: {e}")
+                                        else:
+                                            logger.info(f"User {connected_user_id} is connected but doesn't have access to thread {chat_type}:{thread_id}")
+                                except Exception as e:
+                                    logger.error(f"Error checking access for user {connected_user_id}: {e}")
+                            
+                    except Exception as e:
+                        logger.error(f"Error updating unread counts: {e}")
+                    
                     # Track message processing
                     
                     await manager.broadcast_to_chat(json.dumps(message_payload), chat_type, thread_id)
-                    
+                
                 elif action == "typing":
                     # Send typing indicator
                     chat_type = message_data.get("chat_type")
@@ -597,6 +805,138 @@ async def websocket_chat_endpoint(
                         }
                         await manager.broadcast_to_chat(json.dumps(typing_payload), chat_type, thread_id)
                 
+                elif action == "get_unread_counts":
+                    # Get all unread counts for the user
+                    try:
+                        unread_data = get_all_unread_counts_for_user(session, user.id)
+                        
+                        unread_counts_payload = {
+                            "type": "unread_counts",
+                            "group_chats": [
+                                {
+                                    "thread_id": uc.thread_id,
+                                    "thread_type": uc.thread_type,
+                                    "unread_count": uc.unread_count,
+                                    "last_read_at": uc.last_read_at.isoformat(),
+                                    "is_read": uc.is_read
+                                } for uc in unread_data["group_chats"]
+                            ],
+                            "project_threads": [
+                                {
+                                    "thread_id": uc.thread_id,
+                                    "thread_type": uc.thread_type,
+                                    "unread_count": uc.unread_count,
+                                    "last_read_at": uc.last_read_at.isoformat(),
+                                    "is_read": uc.is_read
+                                } for uc in unread_data["project_threads"]
+                            ],
+                            "task_threads": [
+                                {
+                                    "thread_id": uc.thread_id,
+                                    "thread_type": uc.thread_type,
+                                    "unread_count": uc.unread_count,
+                                    "last_read_at": uc.last_read_at.isoformat(),
+                                    "is_read": uc.is_read
+                                } for uc in unread_data["task_threads"]
+                            ],
+                            "total_unread": unread_data["total_unread"]
+                        }
+                        
+                        await manager.send_to_user(user.id, json.dumps(unread_counts_payload))
+                        
+                    except Exception as e:
+                        logger.error(f"Error getting unread counts: {e}")
+                        await manager.send_to_user(user.id, json.dumps({
+                                "type": "error",
+                            "message": "Failed to get unread counts"
+                        }))
+                
+                elif action == "mark_read":
+                    # Mark a thread as read
+                    thread_type = message_data.get("thread_type")
+                    thread_id = message_data.get("thread_id")
+                    read_until_message_id = message_data.get("read_until_message_id")
+                    
+                    if thread_type and thread_id:
+                        try:
+                            unread_record = mark_thread_as_read(
+                                session=session,
+                                user_id=user.id,
+                                thread_type=thread_type,
+                                thread_id=thread_id,
+                                read_until_message_id=read_until_message_id
+                            )
+                            
+                            mark_read_payload = {
+                                "type": "mark_read",
+                                "thread_type": thread_type,
+                                "thread_id": thread_id,
+                                "unread_count": 0,
+                                "last_read_at": unread_record.last_read_at.isoformat(),
+                                "is_read": True
+                            }
+                            
+                            await manager.send_to_user(user.id, json.dumps(mark_read_payload))
+                            
+                        except Exception as e:
+                            logger.error(f"Error marking thread as read: {e}")
+                            await manager.send_to_user(user.id, json.dumps({
+                            "type": "error",
+                                "message": "Failed to mark thread as read"
+                            }))
+                
+                elif action == "get_thread_unread_count":
+                    # Get unread count for a specific thread
+                    thread_type = message_data.get("thread_type")
+                    thread_id = message_data.get("thread_id")
+                    
+                    if thread_type and thread_id:
+                        try:
+                            unread_count = calculate_unread_count_for_user(
+                                session, user.id, thread_type, thread_id
+                            )
+                            
+                            # Get or create unread record
+                            unread_record = session.exec(
+                                select(UnreadCount).where(
+                                    (UnreadCount.user_id == user.id) &
+                                    (UnreadCount.thread_type == thread_type) &
+                                    (UnreadCount.thread_id == thread_id)
+                                )
+                            ).first()
+                            
+                            if not unread_record:
+                                # Create a new record if it doesn't exist
+                                unread_record = UnreadCount(
+                                    user_id=user.id,
+                                    thread_type=thread_type,
+                                    thread_id=thread_id,
+                                    unread_count=unread_count,
+                                    is_read=unread_count == 0,
+                                    last_read_at=datetime.utcnow() if unread_count == 0 else datetime.min
+                                )
+                                session.add(unread_record)
+                                session.commit()
+                                session.refresh(unread_record)
+                            
+                            thread_unread_payload = {
+                                "type": "thread_unread_count",
+                                "thread_type": thread_type,
+                                "thread_id": thread_id,
+                                "unread_count": unread_count,
+                                "last_read_at": unread_record.last_read_at.isoformat(),
+                                "is_read": unread_record.is_read
+                            }
+                            
+                            await manager.send_to_user(user.id, json.dumps(thread_unread_payload))
+                            
+                        except Exception as e:
+                            logger.error(f"Error getting thread unread count: {e}")
+                            await manager.send_to_user(user.id, json.dumps({
+                                "type": "error",
+                                "message": "Failed to get thread unread count"
+                            }))
+            
             except asyncio.TimeoutError:
                 # Send ping to keep connection alive
                 try:
@@ -606,8 +946,8 @@ async def websocket_chat_endpoint(
                 except:
                     # Connection is dead, break the loop
                     logger.warning(f"User {user.id} connection is dead, breaking loop")
-                    break
-                    
+                break
+                
     except WebSocketDisconnect:
         logger.info(f"WebSocket disconnected for user {user.id if user else 'unknown'}")
         if user:
@@ -662,7 +1002,6 @@ async def verify_chat_access(user: User, chat_type: str, thread_id: int, workspa
                     has_access = False
                 else:
                     # Check if user has access to the project's channel
-                    from src.chat.router import check_user_channel_access
                     has_access = check_user_channel_access(user.id, project.channel_id, session)
             
             cache_manager.cache_access(cache_key, has_access)
@@ -683,7 +1022,6 @@ async def verify_chat_access(user: User, chat_type: str, thread_id: int, workspa
                         has_access = False
                     else:
                         # Check if user has access to the project's channel OR is the task assignee
-                        from src.chat.router import check_user_channel_access
                         has_channel_access = check_user_channel_access(user.id, project.channel_id, session)
                         is_assignee = task.assignee_id == user.id
                         has_access = has_channel_access or is_assignee
@@ -729,4 +1067,4 @@ async def save_message_to_db(user: User, chat_type: str, thread_id: int, content
     except Exception as e:
         logger.error(f"Error saving message to database: {e}")
         session.rollback()
-        return None 
+        return None

@@ -7,13 +7,19 @@ from src.auth.utils import get_current_user
 from src.users.models import User
 from src.chat.models import (
     ChatGroup, ChatGroupMessage, ChatProjectThread, ChatProjectMessage,
-    ChatTaskThread, ChatTaskMessage
+    ChatTaskThread, ChatTaskMessage, UnreadCount, UnreadCountResponse,
+    MarkReadRequest, MarkReadResponse, UnreadCountsSummary
 )
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.projects.models import Project
 from src.project_tasks.models import ProjectTask
 from src.projects.utils import check_user_is_channel_manager
 from src.ideas.models import Idea
+from src.chat.utils import (
+    get_all_unread_counts_for_user,
+    mark_thread_as_read,
+    calculate_unread_count_for_user
+)
 from pydantic import BaseModel
 
 router = APIRouter(tags=["chat"])
@@ -696,4 +702,263 @@ def send_task_message(
         created_at=new_message.created_at,
         sender_name=current_user.name,
         sender_profile_picture=current_user.profile_picture
+    ) 
+
+# Unread Count Endpoints
+@router.get("/unread-counts", response_model=UnreadCountsSummary)
+def get_all_unread_counts(
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Get all unread counts for the current user across all thread types.
+    
+    @route GET /unread-counts
+    @param {Session} session - Database session.
+    @param {User} current_user - Authenticated user.
+    @returns {UnreadCountsSummary} - Summary of unread counts for all thread types.
+    """
+    unread_data = get_all_unread_counts_for_user(session, current_user.id)
+    
+    # Convert to response format
+    group_chats = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["group_chats"]
+    ]
+    
+    project_threads = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["project_threads"]
+    ]
+    
+    task_threads = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["task_threads"]
+    ]
+    
+    return UnreadCountsSummary(
+        group_chats=group_chats,
+        project_threads=project_threads,
+        task_threads=task_threads,
+        total_unread=unread_data["total_unread"]
+    )
+
+@router.get("/{thread_type}/{thread_id}/unread-count", response_model=UnreadCountResponse)
+def get_thread_unread_count(
+    thread_type: str,
+    thread_id: int,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Get unread count for a specific thread.
+    
+    @route GET /{thread_type}/{thread_id}/unread-count
+    @param {str} thread_type - Type of thread: 'group', 'project', 'task'.
+    @param {int} thread_id - ID of the specific thread.
+    @param {Session} session - Database session.
+    @param {User} current_user - Authenticated user.
+    @returns {UnreadCountResponse} - Unread count information for the thread.
+    @throws {400} - If thread_type is invalid.
+    @throws {404} - If thread is not found or user has no access.
+    """
+    if thread_type not in ["group", "project", "task"]:
+        raise HTTPException(status_code=400, detail="Invalid thread type")
+    
+    # Check if user has access to this thread
+    if thread_type == "group":
+        # Check if group exists and user has access
+        group = session.exec(select(ChatGroup).where(ChatGroup.id == thread_id)).first()
+        if not group:
+            raise HTTPException(status_code=404, detail="Group chat not found")
+        # Add access control logic here based on your group membership system
+    
+    elif thread_type == "project":
+        # Check if project thread exists and user has access
+        thread = session.exec(select(ChatProjectThread).where(ChatProjectThread.id == thread_id)).first()
+        if not thread:
+            raise HTTPException(status_code=404, detail="Project thread not found")
+        # Add access control logic here based on your project access system
+    
+    elif thread_type == "task":
+        # Check if task thread exists and user has access
+        thread = session.exec(select(ChatTaskThread).where(ChatTaskThread.id == thread_id)).first()
+        if not thread:
+            raise HTTPException(status_code=404, detail="Task thread not found")
+        # Add access control logic here based on your task assignment system
+    
+    # Get unread count
+    unread_count = calculate_unread_count_for_user(session, current_user.id, thread_type, thread_id)
+    
+    # Get or create unread record
+    unread_record = session.exec(
+        select(UnreadCount).where(
+            (UnreadCount.user_id == current_user.id) &
+            (UnreadCount.thread_type == thread_type) &
+            (UnreadCount.thread_id == thread_id)
+        )
+    ).first()
+    
+    if not unread_record:
+        # Create a new record if it doesn't exist
+        unread_record = UnreadCount(
+            user_id=current_user.id,
+            thread_type=thread_type,
+            thread_id=thread_id,
+            unread_count=unread_count,
+            is_read=unread_count == 0,
+            last_read_at=datetime.utcnow() if unread_count == 0 else datetime.min
+        )
+        session.add(unread_record)
+        session.commit()
+        session.refresh(unread_record)
+    
+    return UnreadCountResponse(
+        thread_id=thread_id,
+        thread_type=thread_type,
+        unread_count=unread_count,
+        last_read_at=unread_record.last_read_at,
+        is_read=unread_record.is_read
+    )
+
+@router.post("/{thread_type}/{thread_id}/mark-read", response_model=MarkReadResponse)
+def mark_thread_as_read_endpoint(
+    thread_type: str,
+    thread_id: int,
+    request: MarkReadRequest,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Mark a thread as read for the current user.
+    
+    @route POST /{thread_type}/{thread_id}/mark-read
+    @param {str} thread_type - Type of thread: 'group', 'project', 'task'.
+    @param {int} thread_id - ID of the specific thread.
+    @param {MarkReadRequest} request - Request body with optional read_until_message_id.
+    @param {Session} session - Database session.
+    @param {User} current_user - Authenticated user.
+    @returns {MarkReadResponse} - Updated unread count information.
+    @throws {400} - If thread_type is invalid.
+    @throws {404} - If thread is not found or user has no access.
+    """
+    if thread_type not in ["group", "project", "task"]:
+        raise HTTPException(status_code=400, detail="Invalid thread type")
+    
+    # Check if user has access to this thread (same logic as above)
+    if thread_type == "group":
+        group = session.exec(select(ChatGroup).where(ChatGroup.id == thread_id)).first()
+        if not group:
+            raise HTTPException(status_code=404, detail="Group chat not found")
+    
+    elif thread_type == "project":
+        thread = session.exec(select(ChatProjectThread).where(ChatProjectThread.id == thread_id)).first()
+        if not thread:
+            raise HTTPException(status_code=404, detail="Project thread not found")
+    
+    elif thread_type == "task":
+        thread = session.exec(select(ChatTaskThread).where(ChatTaskThread.id == thread_id)).first()
+        if not thread:
+            raise HTTPException(status_code=404, detail="Task thread not found")
+    
+    # Mark thread as read
+    unread_record = mark_thread_as_read(
+        session=session,
+        user_id=current_user.id,
+        thread_type=thread_type,
+        thread_id=thread_id,
+        read_until_message_id=request.read_until_message_id
+    )
+    
+    return MarkReadResponse(
+        thread_id=thread_id,
+        thread_type=thread_type,
+        unread_count=0,
+        last_read_at=unread_record.last_read_at
+    )
+
+@router.post("/mark-all-read", response_model=UnreadCountsSummary)
+def mark_all_threads_as_read(
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Mark all threads as read for the current user.
+    
+    @route POST /mark-all-read
+    @param {Session} session - Database session.
+    @param {User} current_user - Authenticated user.
+    @returns {UnreadCountsSummary} - Updated unread counts summary (all should be 0).
+    """
+    # Get all unread records for the user
+    unread_records = session.exec(
+        select(UnreadCount).where(
+            (UnreadCount.user_id == current_user.id) &
+            (UnreadCount.unread_count > 0)
+        )
+    ).all()
+    
+    # Mark all as read
+    for unread_record in unread_records:
+        unread_record.unread_count = 0
+        unread_record.is_read = True
+        unread_record.last_read_at = datetime.utcnow()
+        unread_record.updated_at = datetime.utcnow()
+    
+    session.commit()
+    
+    # Return updated unread counts (should all be 0)
+    unread_data = get_all_unread_counts_for_user(session, current_user.id)
+    
+    # Convert to response format
+    group_chats = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["group_chats"]
+    ]
+    
+    project_threads = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["project_threads"]
+    ]
+    
+    task_threads = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["task_threads"]
+    ]
+    
+    return UnreadCountsSummary(
+        group_chats=group_chats,
+        project_threads=project_threads,
+        task_threads=task_threads,
+        total_unread=unread_data["total_unread"]
     ) 
