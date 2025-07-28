@@ -326,7 +326,7 @@ class TaskDeliveryResponse(SQLModel):
 
 class TaskAttachmentsAndLinksResponse(SQLModel):
     """Response model for task attachments and external links"""
-    user: UserPublic
+    user: Optional[UserPublic] = None
     attachments: List[ProjectTaskAttachmentWithPresignedUrl] = Field(default_factory=list)
     external_links: List[ProjectTaskExternalLinkPublic] = Field(default_factory=list)
 

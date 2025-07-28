@@ -489,7 +489,9 @@ def list_task_attachments(
         select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.task_id == task_id)
     ).all()
 
-    user = session.get(User, task.assignee_id)
+    user = None
+    if task.assignee_id:
+        user = session.get(User, task.assignee_id)
 
     return TaskAttachmentsAndLinksResponse(
         user=user,
