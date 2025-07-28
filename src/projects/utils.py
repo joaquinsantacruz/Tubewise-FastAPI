@@ -2,7 +2,7 @@ from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from typing import Optional, List
 from datetime import date
-from src.project_tasks.models import ProjectTaskPublicWithUser, ProjectTask
+from src.project_tasks.models import ProjectTaskPublicWithUser, ProjectTask, TaskStatus, TaskStatusEnum
 from src.project_templates.models import ProjectTemplate
 from src.project_tasks.utils import assign_tasks_to_project_from_template
 from src.categories.models import IdeaCategory
@@ -292,12 +292,14 @@ def project_to_details_response_with_actions(project: Project, session: Session)
     """
 
     completed_status_id = session.exec(
-        select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.completed)
+        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.completed)
     ).first().id
 
     total_tasks = len(project.tasks) if project.tasks else 0
     completed_tasks = len([task for task in project.tasks if task.status_id == completed_status_id]) if project.tasks else 0
     uncompleted_tasks = total_tasks - completed_tasks
+    
+   
     return ProjectDetailsWithActions(
         id=project.id,
         idea_id=project.idea_id,
