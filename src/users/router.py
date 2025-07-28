@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
-from sqlmodel import Session
-from typing import Annotated
+from sqlmodel import Session, select
+from typing import Annotated, List
 from src.db import get_session
 from src.users.models import User, UserPublic, UserUpdate
 from src.users.utils import extract_s3_key_from_url, convert_s3_to_cloudfront_url, get_profile_picture_bucket_config
@@ -195,3 +195,22 @@ async def delete_profile_picture(
     session.refresh(current_user)
     
     return current_user
+
+
+@router.get("/name/{user_name}", response_model=List[UserPublic], status_code=status.HTTP_200_OK)
+def get_users_by_name(
+    user_name: str,
+    session: Session = Depends(get_session)
+):
+    """
+    Get a list of users by their name.
+
+    @route GET /name/{user_name}
+    @param {str} user_name - The name to search for
+    @returns {List[UserPublic]} - List of users matching the name
+    """
+    users = session.exec(
+        select(User).where(User.name.ilike(f"%{user_name}%"))
+    ).all()
+
+    return users
