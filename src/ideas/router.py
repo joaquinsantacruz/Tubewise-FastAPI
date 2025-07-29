@@ -155,7 +155,7 @@ def convert_to_project(
     template_id = session.exec(
         select(ProjectTemplate.id).where(
             ProjectTemplate.channel_id == converted_idea.channel_id,
-            ProjectTemplate.created_by_id == current_user.id
+            ProjectTemplate.created_by == current_user.id
         )
     ).first()
     
@@ -163,7 +163,7 @@ def convert_to_project(
     if not template_id:
         template_id = session.exec(
             select(ProjectTemplate.id).where(
-                ProjectTemplate.created_by_id == current_user.id,
+                ProjectTemplate.created_by == current_user.id,
                 ProjectTemplate.channel_id.is_(None)
             )
         ).first()
