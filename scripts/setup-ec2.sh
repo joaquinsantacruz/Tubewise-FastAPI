@@ -42,6 +42,8 @@ server {
     listen 443 ssl;
     server_name ${DOMAIN_NAME};
 
+    client_max_body_size 10M;
+
     # SSL certificates (Certbot will add the actual paths)
     ssl_certificate /etc/letsencrypt/live/${DOMAIN_NAME}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN_NAME}/privkey.pem;

@@ -17,6 +17,7 @@ from src.project_templates.router import router as project_templates_router
 from src.template_tasks.router import router as template_tasks_router
 from src.chat.router import router as chat_router
 from src.chat.websocket import websocket_chat_endpoint
+from src.notifications.router import router as notifications_router
 
 from src.db import get_session
 import os
@@ -91,6 +92,7 @@ app.include_router(project_tasks_router, prefix="/project-tasks", tags=["project
 app.include_router(project_templates_router, prefix="/project-templates", tags=["project-templates"])
 app.include_router(template_tasks_router, prefix="/template-tasks", tags=["template-tasks"])
 app.include_router(chat_router, prefix="/chat", tags=["chat"])
+app.include_router(notifications_router, prefix="/notifications", tags=["notifications"])
 
 @app.get("/")
 def root():

@@ -11,7 +11,6 @@ from src.db import get_session
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.users.models import User
 from common.mail.mail_service import send_email
-from src.chat.utils import create_dm_threads_for_new_user
 from src.workspaceChannelInvites.utils import to_utc
 router = APIRouter()
 
@@ -255,17 +254,9 @@ def accept_invite(
         session.add(invite)
         session.commit()
         session.refresh(invite)
-        
-        workspace_id = get_workspace_id_by_workspacechannel(invite.workspace_channel_id, session)
-        create_dm_threads_for_new_user(
-            new_user_id=invited_user.id,
-            channel_id=invite.workspace_channel_id,
-            workspace_id=workspace_id,
-            session=session
-        )
         session.commit()
         
-        
+        workspace_id = get_workspace_id_by_workspacechannel(invite.workspace_channel_id, session)
         return WorkspaceChannelInvitePublic(
             id=invite.id,
             workspace_id=workspace_id,
@@ -277,8 +268,6 @@ def accept_invite(
             expires_at=invite.expires_at,
             updated_at=invite.updated_at,
         )
-
-   
 
 
 @router.patch("/{invite_token}/decline", response_model=WorkspaceChannelInvitePublic, status_code=status.HTTP_200_OK)

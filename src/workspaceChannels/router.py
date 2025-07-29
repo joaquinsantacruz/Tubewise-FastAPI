@@ -1,17 +1,20 @@
 import json
 import os
+from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlmodel import Session, select
-from typing import List
-from collections import defaultdict
-from src.roles.models import Role
-from src.auth.utils import get_current_user
-from src.workspaces.models import Workspace, WorkspaceWithChannels
-from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, ChannelUser, YoutubeRedirectResponse
+from typing import List, Optional
+from datetime import datetime
 from src.db import get_session
-from src.users.models import User, UserWithRole, UserWithRole
+from src.auth.utils import get_current_user
+from src.users.models import User, UserWithRole
+from src.workspaceChannels.models import WorkspaceChannel, ChannelUser
+from src.roles.models import Role, RoleEnum
+from src.projects.utils import check_user_is_channel_manager
+from pydantic import BaseModel
+from src.workspaces.models import Workspace, WorkspaceWithChannels
+from src.workspaceChannels.models import WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, YoutubeRedirectResponse
 from src.workspaceChannels.utils import create_default_project_template
-from src.chat.utils import create_dm_threads_for_new_user
 
 import googleapiclient.discovery
 from google_auth_oauthlib.flow import Flow
@@ -381,15 +384,6 @@ def create_channel(
     session.commit()
     session.refresh(new_channel)
     
-    # Create DM threads between the new channel manager and all other channel managers in the workspace
-    create_dm_threads_for_new_user(
-        new_user_id=current_user.id,
-        channel_id=new_channel.id,
-        workspace_id=channel.workspace_id,
-        session=session
-    )
-    session.commit()
-
     return new_channel
 
 
@@ -522,15 +516,6 @@ def youtube_channel_callback(
         
         session.commit()
         session.refresh(workspace_channel)
-        
-        # Create DM threads between the new channel manager and all other channel managers in the workspace
-        create_dm_threads_for_new_user(
-            new_user_id=current_user.id,
-            channel_id=workspace_channel.id,
-            workspace_id=workspace_id,
-            session=session
-        )
-        session.commit()
         
         return workspace_channel
     else:
