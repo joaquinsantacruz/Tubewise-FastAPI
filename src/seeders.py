@@ -2,7 +2,6 @@
 Database seeder for default values
 This script populates tables that require default enum values
 """
-import os
 from sqlmodel import Session, select
 from src.db import engine
 from src.logging_config import get_logger
@@ -18,8 +17,6 @@ from src.priorities.models import Priority, PriorityEnum
 from src.roles.models import Role, RoleEnum
 from src.ideas.models import IdeaState, IdeaStateEnum
 from src.project_tasks.models import TaskStatus, TaskStatusEnum
-from src.project_templates.models import ProjectTemplate
-from src.template_tasks.models import TemplateTask
 
 
 def seed_project_statuses(session: Session):
@@ -176,100 +173,6 @@ def seed_task_statuses(session: Session):
         logger.info("All task statuses already exist")
 
 
-def seed_project_templates(session: Session):
-    """Seed project templates with default template"""
-    logger.info("Seeding project templates...")
-    
-    # Check if Floris's template already exists
-    existing_template = session.exec(
-        select(ProjectTemplate).where(ProjectTemplate.name == "Floris's Template")
-    ).first()
-    
-    if not existing_template:
-        # Create the template (we'll use created_by=1 assuming there's a user with ID 1)
-        template = ProjectTemplate(
-            name="Floris's Template",
-            channel_id=None,  # Global template, not tied to specific channel
-            created_by=1  # Assuming user ID 1 exists
-        )
-        session.add(template)
-        session.commit()
-        session.refresh(template)  # Get the ID after commit
-        
-        logger.info(f"  Created template: {template.name} (ID: {template.id})")
-        
-        # Now create the template tasks
-        template_tasks = [
-            "Write video script",
-            "Write voiceover script", 
-            "Voiceover recording",
-            "Video editing",
-            "Thumbnail design",
-            "Upload and schedule"
-        ]
-        
-        for task_name in template_tasks:
-            template_task = TemplateTask(
-                name=task_name,
-                template_id=template.id
-            )
-            session.add(template_task)
-            logger.info(f"    Added template task: {task_name}")
-        
-        session.commit()
-        logger.info(f"Created template with {len(template_tasks)} tasks")
-    else:
-        logger.info("Floris's Template already exists")
-
-
-def seed_template_tasks(session: Session):
-    """Seed template tasks for existing templates"""
-    logger.info("Seeding template tasks...")
-    
-    # Get Floris's template
-    template = session.exec(
-        select(ProjectTemplate).where(ProjectTemplate.name == "Floris's Template")
-    ).first()
-    
-    if not template:
-        logger.warning("  Warning: Floris's Template not found, skipping template tasks")
-        return
-    
-    # Check existing template tasks
-    existing_tasks = session.exec(
-        select(TemplateTask).where(TemplateTask.template_id == template.id)
-    ).all()
-    existing_names = [task.name for task in existing_tasks]
-    
-    # Define required template tasks
-    required_tasks = [
-        "Write video script",
-        "Write voiceover script", 
-        "Voiceover recording",
-        "Video editing",
-        "Thumbnail design",
-        "Upload and schedule"
-    ]
-    
-    # Add missing tasks
-    added_count = 0
-    for task_name in required_tasks:
-        if task_name not in existing_names:
-            template_task = TemplateTask(
-                name=task_name,
-                template_id=template.id
-            )
-            session.add(template_task)
-            added_count += 1
-            logger.info(f"  Adding template task: {task_name}")
-    
-    if added_count > 0:
-        session.commit()
-        logger.info(f"Created {added_count} template tasks")
-    else:
-        logger.info("All template tasks already exist")
-
-
 def run_seeders():
     """Run all seeders"""
     logger.info("Starting database seeding...")
@@ -282,8 +185,6 @@ def run_seeders():
             seed_roles(session)
             seed_idea_states(session)
             seed_task_statuses(session)
-            seed_project_templates(session)
-            seed_template_tasks(session)
             
             logger.info("Database seeding completed successfully!")
             

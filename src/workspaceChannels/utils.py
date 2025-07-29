@@ -34,7 +34,7 @@ def get_workspace_id_by_workspacechannel(
 
 def create_default_project_template(channel_id: int, created_by: int, session: Session) -> None:
     """
-    Create the default project template (Floris's Template) for a new channel.
+    Create the default project template (Default Template) for a new channel.
     
     Args:
         channel_id: The ID of the channel to create the template for
@@ -43,7 +43,7 @@ def create_default_project_template(channel_id: int, created_by: int, session: S
     """
     # Create the project template
     template = ProjectTemplate(
-        name="Floris's Template",
+        name="Default Template",
         channel_id=channel_id,
         created_by=created_by,
         created_at=datetime.now(timezone.utc)
