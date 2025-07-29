@@ -10,6 +10,7 @@ from src.users.models import User
 from src.db import get_session
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.users.models import User
+from src.roles.models import Role
 from common.mail.mail_service import send_email
 from src.chat.utils import create_dm_threads_for_new_user
 from src.workspaceChannelInvites.utils import to_utc
@@ -78,6 +79,19 @@ async def invite_user_to_workspace(
     now = datetime.now(timezone.utc)
 
     invite_data_values = invite_data.model_dump()
+    
+    channel_manager_role_id = session.exec(
+      select(Role.id).where(Role.name == "channel_manager")
+    ).first()
+    
+    query = select(ChannelUser).where(
+        (ChannelUser.channel_id == invite_data.workspace_channel_id) & 
+        (ChannelUser.user_id == current_user.id) &
+        (ChannelUser.role_id == channel_manager_role_id)
+    )
+    is_channel_manager = session.exec(query).first()
+    if not is_channel_manager:
+        raise HTTPException(status_code=403, detail="Only the channel manager can send invites")
 
     # Fetch most recent invite
     result = session.execute(
