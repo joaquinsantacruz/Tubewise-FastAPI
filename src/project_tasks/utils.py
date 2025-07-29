@@ -118,7 +118,8 @@ def get_user_assigned_tasks(
     project_name: Optional[str] = None,
     task_name: Optional[str] = None,
     deadline: Optional[date] = None,
-    status_id: Optional[int] = None
+    status_id: Optional[int] = None,
+    priority_id: Optional[int] = None
 ) -> List[dict]:
     """
     Get all tasks assigned to a specific user with project and channel details, with optional filters.
@@ -131,6 +132,7 @@ def get_user_assigned_tasks(
         task_name: Optional filter by task name (partial match)
         deadline: Optional filter by specific deadline date
         status_id: Optional filter by task status ID
+        priority_id: Optional filter by task priority ID
         
     Returns:
         List[dict]: List of filtered tasks with channel, project and task details
@@ -146,6 +148,9 @@ def get_user_assigned_tasks(
     
     if status_id:
         query = query.where(ProjectTask.status_id == status_id)
+    
+    if priority_id:
+        query = query.where(ProjectTask.priority_id == priority_id)
 
     user_tasks = session.exec(query).all()
 

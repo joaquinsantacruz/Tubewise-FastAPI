@@ -460,6 +460,7 @@ def get_tasks_by_collaborator(
     task_name: Optional[str] = Query(None, description="Filter by task name (partial match)"),
     deadline: Optional[date] = Query(None, description="Filter by specific deadline date (YYYY-MM-DD)"),
     status_id: Optional[int] = Query(None, description="Filter by task status ID"),
+    priority_id: Optional[int] = Query(None, description="Filter by task priority ID"),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
@@ -472,6 +473,7 @@ def get_tasks_by_collaborator(
     - **task_name**: Filter by task name (partial match, case-insensitive)
     - **deadline**: Filter by specific deadline date (format: YYYY-MM-DD)
     - **status_id**: Filter by task status ID (1=not_started, 2=in_progress, 3=submitted, 4=modification_requested, 5=completed)
+    - **priority_id**: Filter by task priority ID
     """
     tasks_with_details = get_user_assigned_tasks(
         user_id=current_user.id,
@@ -480,7 +482,8 @@ def get_tasks_by_collaborator(
         project_name=project_name,
         task_name=task_name,
         deadline=deadline,
-        status_id=status_id
+        status_id=status_id,
+        priority_id=priority_id
     )
     
     response_tasks = []
