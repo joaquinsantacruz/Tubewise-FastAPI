@@ -4,7 +4,7 @@ from typing import List, Optional
 from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 from src.auth.utils import get_current_user
-from src.workspaceChannelInvites.models import WorkspaceChannelInvite, InviteStatus, WorkspaceChannelInviteCreate, WorkspaceChannelInvitePublic, WorkspaceChannelInvitePublicSend
+from src.workspaceChannelInvites.models import WorkspaceChannelInvite, InviteStatus, WorkspaceChannelInviteCreate, WorkspaceChannelInvitePublic, WorkspaceChannelInvitePublicSend, WorkspaceChannelInvitePublicWithoutWorkspaceId
 from src.workspaceChannels.models import ChannelUser
 from src.users.models import User
 from src.db import get_session
@@ -40,7 +40,7 @@ def get_received_invites(
     invites = session.exec(statement).all()
     return invites
 
-@router.get("/channel/send/", response_model=List[WorkspaceChannelInvitePublic])
+@router.get("/channel/send/", response_model=List[WorkspaceChannelInvitePublicWithoutWorkspaceId])
 def get_invites(
     channel: Optional[int] = Query(None),
     current_user: User = Depends(get_current_user),
