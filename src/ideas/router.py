@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlmodel import Session
+from sqlmodel import Session, select
 from typing import List, Optional
 from src.db import get_session
 from src.auth.utils import get_current_user
@@ -24,6 +24,7 @@ from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 from src.categories.utils import add_or_create_category_to_idea, remove_all_categories_from_idea
 from src.projects.models import ProjectPublic
 from src.projects.utils import create_project
+from src.project_templates.models import ProjectTemplate
 from src.logging_config import get_logger
 from src.chat.models import ChatProjectThread
 
@@ -150,7 +151,24 @@ def convert_to_project(
 
     converted_idea = convert_idea_to_project(idea_id, current_user.id, session)
 
-    project = create_project(converted_idea.id, converted_idea.channel_id, current_user.id, session)
+    # Fetch template associated with the channel, fallback to user's templates if none found
+    template_id = session.exec(
+        select(ProjectTemplate.id).where(
+            ProjectTemplate.channel_id == converted_idea.channel_id,
+            ProjectTemplate.created_by == current_user.id
+        )
+    ).first()
+    
+    # If no channel-specific template found, try to get user's default template
+    if not template_id:
+        template_id = session.exec(
+            select(ProjectTemplate.id).where(
+                ProjectTemplate.created_by == current_user.id,
+                ProjectTemplate.channel_id.is_(None)
+            )
+        ).first()
+
+    project = create_project(converted_idea.id, converted_idea.channel_id, current_user.id, session, template_id=template_id)
 
     session.add(project)
     session.commit()
