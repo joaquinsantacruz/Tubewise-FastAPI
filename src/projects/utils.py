@@ -133,11 +133,12 @@ def get_project_with_validation(project_id: int, user_id: int, session: Session)
 def filter_projects(
     session: Session,
     user_id: int,
-    phase: Optional[str] = None,
     owner_id: Optional[int] = None,
     channel_id: Optional[int] = None,
     category_id: Optional[int] = None,
-    publish_date: Optional[date] = None
+    publish_date: Optional[date] = None,
+    priority_id: Optional[int] = None,
+    status_id: Optional[int] = None
 ) -> List[Project]:
     """
     Get a list of projects filtered by various criteria.
@@ -145,10 +146,11 @@ def filter_projects(
     Args:
         session: Database session
         user_id: The ID of the user requesting the projects
-        phase: Optional phase/status to filter projects by
         owner_id: Optional owner ID to filter projects by
         category_id: Optional category ID to filter projects by
         publish_date: Optional publish date to filter projects by
+        priority_id: Optional priority ID to filter projects by idea priority
+        status_id: Optional status ID to filter projects by status
     
     Returns:
         List[Project]: List of filtered project details
@@ -167,8 +169,11 @@ def filter_projects(
     if publish_date:
         query = query.where(Project.publish_date == publish_date)
     
-    if phase:
-        query = query.where(Project.status.has(name=phase))
+    if status_id:
+        query = query.where(Project.status_id == status_id)
+    
+    if priority_id:
+        query = query.where(Project.idea.has(priority_id=priority_id))
     
     if category_id:
         idea_ids = [row.idea_id for row in session.exec(select(IdeaCategory.idea_id).where(IdeaCategory.category_id == category_id)).all()]
