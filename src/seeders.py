@@ -180,15 +180,15 @@ def seed_project_templates(session: Session):
     """Seed project templates with default template"""
     logger.info("Seeding project templates...")
     
-    # Check if Floris's template already exists
+    # Check if Default Template already exists
     existing_template = session.exec(
-        select(ProjectTemplate).where(ProjectTemplate.name == "Floris's Template")
+        select(ProjectTemplate).where(ProjectTemplate.name == "Default Template")
     ).first()
     
     if not existing_template:
         # Create the template (we'll use created_by=1 assuming there's a user with ID 1)
         template = ProjectTemplate(
-            name="Floris's Template",
+            name="Default Template",
             channel_id=None,  # Global template, not tied to specific channel
             created_by=1  # Assuming user ID 1 exists
         )
@@ -219,20 +219,20 @@ def seed_project_templates(session: Session):
         session.commit()
         logger.info(f"Created template with {len(template_tasks)} tasks")
     else:
-        logger.info("Floris's Template already exists")
+        logger.info("Default Template already exists")
 
 
 def seed_template_tasks(session: Session):
     """Seed template tasks for existing templates"""
     logger.info("Seeding template tasks...")
     
-    # Get Floris's template
+    # Get Default template
     template = session.exec(
-        select(ProjectTemplate).where(ProjectTemplate.name == "Floris's Template")
+        select(ProjectTemplate).where(ProjectTemplate.name == "Default Template")
     ).first()
     
     if not template:
-        logger.warning("  Warning: Floris's Template not found, skipping template tasks")
+        logger.warning("  Warning: Default Template not found, skipping template tasks")
         return
     
     # Check existing template tasks
@@ -244,7 +244,7 @@ def seed_template_tasks(session: Session):
     # Define required template tasks
     required_tasks = [
         "Write video script",
-        "Write voiceover script", 
+        "Write voiceover script",
         "Voiceover recording",
         "Video editing",
         "Thumbnail design",

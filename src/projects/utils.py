@@ -324,7 +324,7 @@ def create_project(
     channel_id: int,
     created_by: int,
     session: Session,
-    template_id: Optional[int] = 1
+    template_id: int,
 ) -> Project:
     """
     Create a new project with default values.
