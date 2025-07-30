@@ -168,7 +168,7 @@ def convert_to_project(
             )
         ).first()
 
-    project = create_project(converted_idea.id, converted_idea.channel_id, current_user.id, session, template_id=template_id)
+    project = create_project(converted_idea.id, converted_idea.channel_id, current_user.id, session, template_id=template_id if template_id else 1)
 
     session.add(project)
     session.commit()
