@@ -52,6 +52,8 @@ def assign_tasks_to_project_from_template(
             status_id=default_status_id,
             created_by=created_by,
             created_at=datetime.now(timezone.utc),
+            assignee_id=template_task.default_collaborator_id if template_task.auto_assign else None,
+            order=template_task.order
         )
         session.add(project_task)
 
