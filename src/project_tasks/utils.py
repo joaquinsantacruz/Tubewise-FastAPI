@@ -4,7 +4,7 @@ import boto3
 from typing import Optional, List
 from fastapi import HTTPException
 from sqlmodel import Session, select
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from botocore.exceptions import ClientError, NoCredentialsError
 from botocore.client import Config
 from fastapi import HTTPException
@@ -113,50 +113,76 @@ def verify_user_has_task_access(user_id: int, task: ProjectTask, project: Projec
 
 def get_user_assigned_tasks(
     user_id: int,
-    session: Session
+    session: Session,
+    channel_name: Optional[str] = None,
+    project_name: Optional[str] = None,
+    task_name: Optional[str] = None,
+    deadline: Optional[date] = None,
+    status_id: Optional[int] = None,
+    priority_id: Optional[int] = None
 ) -> List[dict]:
     """
-    Get all tasks assigned to a specific user with project and channel details.
+    Get all tasks assigned to a specific user with project and channel details, with optional filters.
     
     Args:
         user_id: The ID of the user to get tasks for
         session: Database session
+        channel_name: Optional filter by channel name (partial match)
+        project_name: Optional filter by project name (partial match)
+        task_name: Optional filter by task name (partial match)
+        deadline: Optional filter by specific deadline date
+        status_id: Optional filter by task status ID
+        priority_id: Optional filter by task priority ID
         
     Returns:
-        List[dict]: List of tasks with channel, project and task details
+        List[dict]: List of filtered tasks with channel, project and task details
     """
     
-    # Get all tasks assigned to the user with related data
-    statement = select(ProjectTask).where(ProjectTask.assignee_id == user_id)
-    user_tasks = session.exec(statement).all()
+    query = select(ProjectTask).where(ProjectTask.assignee_id == user_id)
     
+    if task_name:
+        query = query.where(ProjectTask.name.ilike(f"%{task_name}%"))
+    
+    if deadline:
+        query = query.where(ProjectTask.deadline == deadline)
+    
+    if status_id:
+        query = query.where(ProjectTask.status_id == status_id)
+    
+    if priority_id:
+        query = query.where(ProjectTask.priority_id == priority_id)
+
+    user_tasks = session.exec(query).all()
+
     tasks_with_details = []
     
     for task in user_tasks:
         # Get project details
         project = session.get(Project, task.project_id)
         if not project:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Project with ID {task.project_id} not found"
-            )
+            continue
             
         # Get channel details
         channel = session.get(WorkspaceChannel, project.channel_id)
         if not channel:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Channel with ID {project.channel_id} not found"
-            )
+            continue
+            
+        # Apply channel_name filter (case-insensitive partial match)
+        if channel_name and channel_name.lower() not in channel.channel_name.lower():
+            continue
             
         # Get idea details for project name
         idea = session.get(Idea, project.idea_id)
-        project_name = idea.title if idea else f"Project {project.id}"
+        idea_title = idea.title if idea else f"Project {project.id}"
+        
+        # Apply project_name filter (case-insensitive partial match)
+        if project_name and project_name.lower() not in idea_title.lower():
+            continue
         
         task_detail = {
             "channel_name": channel.channel_name,
             "channel_logo": channel.logo,
-            "project_name": project_name,
+            "project_name": idea_title,
             "task": task
         }
         

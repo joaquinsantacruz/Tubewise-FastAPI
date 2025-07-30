@@ -2,6 +2,8 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlmodel import Session, select
 from dotenv import load_dotenv
+from datetime import date
+from typing import Optional
 from src.project_tasks.utils import (
     mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, 
     get_user_assigned_tasks, generate_presigned_upload_url, generate_presigned_download_url,
@@ -453,13 +455,36 @@ def delete_task_attachment(
 
 @router.get("/my-tasks", response_model=list[MyTaskResponse], status_code=status.HTTP_200_OK)
 def get_tasks_by_collaborator(
+    channel_name: Optional[str] = Query(None, description="Filter by channel name (partial match)"),
+    project_name: Optional[str] = Query(None, description="Filter by project name (partial match)"),
+    task_name: Optional[str] = Query(None, description="Filter by task name (partial match)"),
+    deadline: Optional[date] = Query(None, description="Filter by specific deadline date (YYYY-MM-DD)"),
+    status_id: Optional[int] = Query(None, description="Filter by task status ID"),
+    priority_id: Optional[int] = Query(None, description="Filter by task priority ID"),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """
     Get all tasks assigned to the current user with project and channel details.
+    
+    Optional filters:
+    - **channel_name**: Filter by channel name (partial match, case-insensitive)
+    - **project_name**: Filter by project name (partial match, case-insensitive)
+    - **task_name**: Filter by task name (partial match, case-insensitive)
+    - **deadline**: Filter by specific deadline date (format: YYYY-MM-DD)
+    - **status_id**: Filter by task status ID (1=not_started, 2=in_progress, 3=submitted, 4=modification_requested, 5=completed)
+    - **priority_id**: Filter by task priority ID
     """
-    tasks_with_details = get_user_assigned_tasks(current_user.id, session)
+    tasks_with_details = get_user_assigned_tasks(
+        user_id=current_user.id,
+        session=session,
+        channel_name=channel_name,
+        project_name=project_name,
+        task_name=task_name,
+        deadline=deadline,
+        status_id=status_id,
+        priority_id=priority_id
+    )
     
     response_tasks = []
     for task_detail in tasks_with_details:
