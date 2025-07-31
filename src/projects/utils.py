@@ -2,7 +2,7 @@ from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from typing import Optional, List
 from datetime import date
-from src.project_tasks.models import ProjectTaskPublicWithUser, ProjectTask, TaskStatus, TaskStatusEnum
+from src.project_tasks.models import ProjectTask, TaskStatus, TaskStatusEnum
 from src.project_templates.models import ProjectTemplate
 from src.project_tasks.utils import assign_tasks_to_project_from_template
 from src.categories.models import IdeaCategory
@@ -357,8 +357,6 @@ def create_project(
         assign_tasks_to_project_from_template(project.id, template_id, session)
 
     return project
-
-
 
 
 def get_tasks_by_project_id(
