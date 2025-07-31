@@ -519,6 +519,7 @@ def create_freestyle_task(
     project = Project(
         idea_id=idea.id,
         channel_id=task_details.channel_id,
+        publish_date=task_details.deadline,
         created_by=user_id
     )
     session.add(project)
