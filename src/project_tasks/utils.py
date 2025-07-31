@@ -7,12 +7,12 @@ from sqlmodel import Session, select
 from datetime import date, datetime, timezone
 from botocore.exceptions import ClientError, NoCredentialsError
 from botocore.client import Config
-from fastapi import HTTPException
+from src.ideas.utils import create_idea_with_validation
 from src.roles.models import Role, RoleEnum
 from src.template_tasks.models import TemplateTask
-from src.project_tasks.models import LinkRequest, ProjectTask, ProjectTaskExternalLink, TaskStatus, TaskStatusEnum
+from src.project_tasks.models import FreestyleTaskCreate, LinkRequest, ProjectTask, ProjectTaskExternalLink, TaskStatus, TaskStatusEnum
 from src.workspaceChannels.models import ChannelUser
-from src.projects.models import Project
+from src.projects.models import Project, ProjectPublic
 from src.workspaceChannels.models import WorkspaceChannel
 from src.ideas.models import Idea
 from src.users.models import User
@@ -51,9 +51,7 @@ def assign_tasks_to_project_from_template(
             priority_id=default_priority_id,
             status_id=default_status_id,
             created_by=created_by,
-            created_at=datetime.now(timezone.utc),
-            assignee_id=template_task.default_collaborator_id if template_task.auto_assign else None,
-            order=template_task.order
+            created_at=datetime.now(timezone.utc)
         )
         session.add(project_task)
 
@@ -484,3 +482,74 @@ def build_task_with_details(task: ProjectTask, session: Session) -> dict:
         "priority_name": priority.name,
         "status_name": status_obj.name.value
     }
+
+
+def create_freestyle_task(
+    task_details: FreestyleTaskCreate,
+    user_id: int,
+    session: Session
+) -> ProjectPublic:
+    """
+    Create a freestyle task for a project.
+    
+    Args:
+        task_details: Details of the freestyle task to create
+        user_id: The ID of the user creating the task
+        session: Database session
+        
+    Returns:
+        ProjectPublic: The created project containing the freestyle task
+    """
+    # Validate that the user has access to the channel
+    validate_user_is_channel_manager(user_id, task_details.channel_id, session)
+    
+    # Create the idea for the project's core details
+    idea = create_idea_with_validation(
+        {
+            "title": task_details.task_name,
+            "summary": task_details.instructions,
+            "priority_id": 1  # Default priority
+        },
+        user_id,
+        task_details.channel_id,
+        session
+    )
+
+    # Create the project using the idea
+    project = Project(
+        idea_id=idea.id,
+        channel_id=task_details.channel_id,
+        created_by=user_id
+    )
+    session.add(project)
+    session.flush()
+    session.refresh(project)
+
+    # Create the freestyle task
+    freestyle_task = ProjectTask(
+        project_id=project.id,
+        template_task_id=None,
+        is_from_template=False,
+        name=task_details.task_name,
+        instruction=task_details.instructions,
+        assignee_id=task_details.assignee_id,
+        deadline=task_details.deadline,
+        priority_id=1,  # Default priority
+        status_id=1,    # Default status (not_started)
+        created_by=user_id
+    )
+
+    session.add(freestyle_task)
+    session.commit()
+    session.refresh(freestyle_task)
+
+    return ProjectPublic(
+        id=project.id,
+        idea_id=project.idea_id,
+        channel_id=project.channel_id,
+        created_by=project.created_by,
+        status_id=project.status_id,
+        template_id=project.template_id,
+        created_at=project.created_at,
+        publish_date=project.publish_date
+    )
