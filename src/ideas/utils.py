@@ -1,5 +1,6 @@
 from typing import List, Optional
 from sqlmodel import Session, select
+from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
 from src.ideas.models import Idea, IdeaState, IdeaStateEnum
 from src.workspaceChannels.models import ChannelUser
@@ -9,6 +10,7 @@ from src.categories.models import IdeaCategory
 from src.projects.models import Project
 from src.chat.models import ChatProjectThread, ChatTaskThread
 from src.project_tasks.models import ProjectTask
+
 
 def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
     """
@@ -120,11 +122,6 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
     return idea
 
 
-from typing import Optional, List
-from sqlmodel import select
-
-from sqlalchemy.orm import selectinload
-
 def get_ideas_for_channel(
     channel_id: int,
     user_id: int,
@@ -175,9 +172,6 @@ def get_ideas_for_channel(
         result.append(idea_dict)
 
     return result
-
-
-
 
 
 def create_idea_with_validation(
