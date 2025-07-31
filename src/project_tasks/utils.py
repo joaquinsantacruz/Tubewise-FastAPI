@@ -7,7 +7,6 @@ from sqlmodel import Session, select
 from datetime import date, datetime, timezone
 from botocore.exceptions import ClientError, NoCredentialsError
 from botocore.client import Config
-from src.ideas.utils import create_idea_with_validation
 from src.roles.models import Role, RoleEnum
 from src.template_tasks.models import TemplateTask
 from src.project_tasks.models import FreestyleTaskCreate, LinkRequest, ProjectTask, ProjectTaskExternalLink, TaskStatus, TaskStatusEnum
@@ -503,24 +502,24 @@ def create_freestyle_task(
     # Validate that the user has access to the channel
     validate_user_is_channel_manager(user_id, task_details.channel_id, session)
     
-    # Create the idea for the project's core details
-    idea = create_idea_with_validation(
-        {
-            "title": task_details.task_name,
-            "summary": task_details.instructions,
-            "priority_id": 1  # Default priority
-        },
-        user_id,
-        task_details.channel_id,
-        session
+    # Create the idea directly without using the validation function to avoid separate commit
+    idea = Idea(
+        title=task_details.task_name,
+        summary=task_details.instructions,
+        priority_id=1,  # Default priority
+        channel_id=task_details.channel_id,
+        created_by=user_id
     )
+    session.add(idea)
+    session.flush()
+    session.refresh(idea)
 
     # Create the project using the idea
     project = Project(
         idea_id=idea.id,
         channel_id=task_details.channel_id,
-        publish_date=task_details.deadline,
-        created_by=user_id
+        created_by=user_id,
+        publish_date=task_details.deadline
     )
     session.add(project)
     session.flush()
