@@ -43,8 +43,8 @@ class ProjectTask(SQLModel, table=True):
     instruction: Optional[str] = Field(default=None)
     assignee_id: Optional[int] = Field(default=None, foreign_key="users.id", index=True)
     deadline: Optional[date] = None
-    priority_id: int = Field(foreign_key="priorities.id", index=True)
-    status_id: int = Field(foreign_key="task_statuses.id", index=True)
+    priority_id: int = Field(default=1, foreign_key="priorities.id", index=True)
+    status_id: int = Field(default=1, foreign_key="task_statuses.id", index=True)
     created_by: Optional[int] = Field(default=None, foreign_key="users.id", index=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     
@@ -350,3 +350,12 @@ class AttachmentDownloadResponse(SQLModel):
     download_url: str
     expires_in: int
     message: str
+
+
+class FreestyleTaskCreate(SQLModel):
+    """Schema for creating a freestyle task"""
+    task_name: str
+    assignee_id: int
+    instructions: str
+    deadline: Optional[date] = None
+    channel_id: int
