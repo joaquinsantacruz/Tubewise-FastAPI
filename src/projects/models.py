@@ -55,8 +55,9 @@ class Project(ProjectBase, table=True):
     template: Optional["ProjectTemplate"] = Relationship()
     tasks: List["ProjectTask"] = Relationship(back_populates="project")
 
-    def __init__(self, idea_id: int, channel_id: int, created_by: int, template_id: Optional[int] = 1):
+    def __init__(self, idea_id: int, channel_id: int, created_by: int, template_id: Optional[int] = None, **kwargs):
         """Initialize project with default values"""
+        super().__init__(**kwargs)
         self.idea_id = idea_id
         self.channel_id = channel_id
         self.created_by = created_by
