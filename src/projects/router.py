@@ -112,7 +112,7 @@ def get_tasks_by_project(
 
 
 @router.post("/freestyletask", response_model=ProjectPublic, status_code=status.HTTP_201_CREATED)
-def create_freestyle_task(
+def create_freestyle_task_endpoint(
     task_details: FreestyleTaskCreate,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
