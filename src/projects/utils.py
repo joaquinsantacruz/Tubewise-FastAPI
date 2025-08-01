@@ -210,22 +210,6 @@ def filter_projects(
             
     return result
 
-def mark_project_complete(project: Project, session: Session):
-    """Mark a project as completed by updating its status"""
-    completed_status = session.exec(
-        select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.completed)
-    ).first()
-    
-    if not completed_status:
-        completed_status = ProjectStatus(name=ProjectStatusEnum.completed)
-        session.add(completed_status)
-        session.commit()
-        session.refresh(completed_status)
-    
-    project.status_id = completed_status.id
-    session.add(project)
-    session.commit()
-    return project
 
 def create_project_details_with_validation(
     project_details_data: dict,
@@ -563,6 +547,44 @@ def set_project_status_in_progress(
             
         return project
         
+    except ValueError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"Failed to update project status: {str(e)}")
+
+
+def set_project_status_completed(
+    project: Project,
+    session: Session
+) -> Project:
+    """
+    Set a project's status to 'completed'.
+
+    Args:
+        project: The project to update
+        session: Database session
+
+    Returns:
+        Project: The updated project
+
+    Raises:
+        ValueError: If the 'completed' status is not found in the database
+        RuntimeError: If the database operation fails
+    """
+    try:
+        project_completed_status = session.exec(
+            select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.completed)
+        ).first()
+
+        if not project_completed_status:
+            raise ValueError("'completed' status not found in database")
+
+        if project.status_id != project_completed_status.id:
+            project.status_id = project_completed_status.id
+            session.add(project)
+
+        return project
+
     except ValueError:
         raise
     except Exception as e:
