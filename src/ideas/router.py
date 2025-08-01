@@ -7,6 +7,7 @@ from src.users.models import User
 from src.ideas.models import (
     Idea,
     IdeaCreate,
+    IdeaState,
     IdeaUpdate,
     IdeaPublic,
 )
@@ -171,7 +172,7 @@ def convert_to_project(
     project = create_project(converted_idea.id, converted_idea.channel_id, current_user.id, session, template_id=template_id if template_id else 1)
 
     session.add(project)
-    session.commit()
+    session.flush()
     session.refresh(project)
     
     project_thread = ChatProjectThread(project_id=project.id)
