@@ -11,7 +11,6 @@ from src.projects.utils import (
     get_project_with_validation,
     filter_projects,
     get_tasks_by_project_id,
-    mark_project_complete,
     project_to_details_response,
     project_to_details_response_with_actions
 )
@@ -84,18 +83,6 @@ def delete_project(
         session.delete(idea)
     session.commit()
     return None
-
-
-@router.patch("/{project_details_id}/complete", response_model=ProjectPublic, status_code=status.HTTP_200_OK)
-def complete_project(
-    project_details_id: int, 
-    current_user: User = Depends(get_current_user), 
-    session: Session = Depends(get_session)
-):
-    project = get_project_with_validation(project_details_id, current_user.id, session)
-    mark_project_complete(project, session)
-    session.refresh(project)
-    return project
 
 
 @router.get("/{project_id}/tasks", response_model=TaskWithDetails, status_code=status.HTTP_200_OK)
