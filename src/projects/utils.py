@@ -608,8 +608,13 @@ def get_uncompleted_tasks(
         select(ProjectTask).where(ProjectTask.project_id == project.id)
     ).all()
 
-    completed_status_id = session.exec(
+    completed_status = session.exec(
         select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.completed)
-    ).first().id
+    ).first()
+    
+    if not completed_status:
+        raise ValueError("'completed' status not found in database")
+    
+    completed_status_id = completed_status.id
     uncompleted_tasks = [task for task in tasks if task.status_id != completed_status_id]
     return len(uncompleted_tasks)
