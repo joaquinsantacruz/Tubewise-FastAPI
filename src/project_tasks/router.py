@@ -22,6 +22,7 @@ from src.project_tasks.utils import get_s3_client
 from src.ideas.models import Idea
 from src.workspaceChannels.models import WorkspaceChannel
 from src.projects.models import Project
+from src.projects.utils import set_project_status_in_progress
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser
 from src.logging_config import get_logger
@@ -150,8 +151,11 @@ async def assign_collaborator_to_task(
     task.instruction = instruction if instruction else task.instruction
     task.status_id = in_progress_status.id
     session.add(task)
-    session.commit()
+    session.flush()
     session.refresh(task)
+
+    set_project_status_in_progress(project, session)
+
     # Send notification to new assignee
     await create_notification(
         session,

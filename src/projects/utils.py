@@ -530,3 +530,40 @@ def assign_deadline_to_tasks(
         session.add(task)
     
     session.commit()
+
+def set_project_status_in_progress(
+    project: Project,
+    session: Session
+) -> Project:
+    """
+    Set a project's status to 'in_progress'.
+    
+    Args:
+        project: The project to update
+        session: Database session
+        
+    Returns:
+        Project: The updated project
+        
+    Raises:
+        ValueError: If the 'in_progress' status is not found in the database
+        RuntimeError: If the database operation fails
+    """
+    try:
+        project_in_progress_status = session.exec(
+            select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.in_progress)
+        ).first()
+        
+        if not project_in_progress_status:
+            raise ValueError("'in_progress' status not found in database")
+        
+        if project.status_id != project_in_progress_status.id:
+            project.status_id = project_in_progress_status.id
+            session.add(project)
+            
+        return project
+        
+    except ValueError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"Failed to update project status: {str(e)}")
