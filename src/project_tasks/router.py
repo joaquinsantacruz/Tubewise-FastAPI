@@ -638,7 +638,7 @@ async def request_task_modification(
     
     # Update the task status to 'requested_modification'
     requested_modification_status = session.exec(
-        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.requested_modification)
+        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.modification_requested)
     ).first()
     
     if not requested_modification_status:
