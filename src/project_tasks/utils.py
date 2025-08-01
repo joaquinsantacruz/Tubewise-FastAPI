@@ -7,15 +7,14 @@ from sqlmodel import Session, select
 from datetime import date, datetime, timezone
 from botocore.exceptions import ClientError, NoCredentialsError
 from botocore.client import Config
-from projects.utils import set_project_status_in_progress
 from src.roles.models import Role, RoleEnum
 from src.template_tasks.models import TemplateTask
 from src.project_tasks.models import FreestyleTaskCreate, LinkRequest, ProjectTask, ProjectTaskExternalLink, TaskStatus, TaskStatusEnum
 from src.workspaceChannels.models import ChannelUser
 from src.projects.models import Project, ProjectPublic
+from src.projects.utils import set_project_status_in_progress
 from src.workspaceChannels.models import WorkspaceChannel
 from src.ideas.models import Idea
-from src.users.models import User
 
 def assign_tasks_to_project_from_template(
     project_id: int,
@@ -60,7 +59,8 @@ def assign_tasks_to_project_from_template(
         session.add(project_task)
 
         if not in_progress and template_task.default_collaborator_id:
-            set_project_status_in_progress(project_id, session)
+            project = session.get(Project, project_id)
+            set_project_status_in_progress(project, session)
             in_progress = True
 
     session.flush()
