@@ -705,7 +705,15 @@ async def approve_task_delivery(
     session.flush()
     session.refresh(task)
 
-    if get_uncompleted_tasks(project, session) == 0:
+    uncompleted_exists = session.exec(
+        select(ProjectTask)
+        .where(
+            ProjectTask.project_id == project.id,
+            ProjectTask.status_id != completed_status.id,
+            ProjectTask.id != task.id  # Exclude the just-completed task
+        )
+    ).first()
+    if not uncompleted_exists:
         set_project_status_completed(project, session)
 
     # Notify assignee
