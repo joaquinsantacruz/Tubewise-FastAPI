@@ -287,7 +287,6 @@ def project_to_details_response_with_actions(project: Project, session: Session)
     total_tasks = len(project.tasks) if project.tasks else 0
     completed_tasks = len([task for task in project.tasks if task.status_id == completed_status_id]) if project.tasks else 0
     uncompleted_tasks = total_tasks - completed_tasks
-    
    
     return ProjectDetailsWithActions(
         id=project.id,
@@ -589,3 +588,28 @@ def set_project_status_completed(
         raise
     except Exception as e:
         raise RuntimeError(f"Failed to update project status: {str(e)}")
+
+
+def get_uncompleted_tasks(
+    project: Project,
+    session: Session
+) -> int:
+    """
+    Get the count of uncompleted tasks for a project.
+
+    Args:
+        project: The project to check
+        session: Database session
+    
+    Returns:
+        int: The number of uncompleted tasks in the project
+    """
+    tasks = session.exec(
+        select(ProjectTask).where(ProjectTask.project_id == project.id)
+    ).all()
+
+    completed_status_id = session.exec(
+        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.completed)
+    ).first().id
+    uncompleted_tasks = [task for task in tasks if task.status_id != completed_status_id]
+    return len(uncompleted_tasks)
