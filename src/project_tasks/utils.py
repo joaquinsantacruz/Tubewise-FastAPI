@@ -12,7 +12,6 @@ from src.template_tasks.models import TemplateTask
 from src.project_tasks.models import FreestyleTaskCreate, LinkRequest, ProjectTask, ProjectTaskExternalLink, TaskStatus, TaskStatusEnum
 from src.workspaceChannels.models import ChannelUser
 from src.projects.models import Project, ProjectPublic
-from src.projects.utils import set_project_status_in_progress
 from src.workspaceChannels.models import WorkspaceChannel
 from src.ideas.models import Idea
 
@@ -59,6 +58,7 @@ def assign_tasks_to_project_from_template(
         session.add(project_task)
 
         if not in_progress and template_task.default_collaborator_id:
+            from src.projects.utils import set_project_status_in_progress
             project = session.get(Project, project_id)
             set_project_status_in_progress(project, session)
             in_progress = True

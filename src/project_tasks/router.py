@@ -22,7 +22,7 @@ from src.project_tasks.utils import get_s3_client
 from src.ideas.models import Idea
 from src.workspaceChannels.models import WorkspaceChannel
 from src.projects.models import Project
-from src.projects.utils import get_uncompleted_tasks, set_project_status_completed, set_project_status_in_progress
+from src.projects.utils import set_project_status_completed, set_project_status_in_progress
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser
 from src.logging_config import get_logger
