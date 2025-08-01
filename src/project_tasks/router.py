@@ -4,11 +4,6 @@ from sqlmodel import Session, select
 from dotenv import load_dotenv
 from datetime import date
 from typing import Optional
-from src.project_tasks.utils import (
-    mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, 
-    get_user_assigned_tasks, generate_presigned_upload_url, generate_presigned_download_url,
-    validate_file_size, generate_unique_s3_key, build_task_with_details, verify_user_has_task_access
-)
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.project_tasks.models import (
@@ -18,10 +13,16 @@ from src.project_tasks.models import (
     AttachmentConfirmRequest, TaskDeliveryRequest, FileUploadUrlResponse, TaskDeliveryResponse,
     AttachmentPreviewResponse, AttachmentDownloadResponse
 )
+from src.project_tasks.utils import (
+    mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, 
+    get_user_assigned_tasks, generate_presigned_upload_url, generate_presigned_download_url,
+    validate_file_size, generate_unique_s3_key, build_task_with_details, verify_user_has_task_access
+)
 from src.project_tasks.utils import get_s3_client
 from src.ideas.models import Idea
 from src.workspaceChannels.models import WorkspaceChannel
 from src.projects.models import Project
+from src.projects.utils import set_project_status_completed, set_project_status_in_progress
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser
 from src.logging_config import get_logger
@@ -150,8 +151,11 @@ async def assign_collaborator_to_task(
     task.instruction = instruction if instruction else task.instruction
     task.status_id = in_progress_status.id
     session.add(task)
-    session.commit()
+    session.flush()
     session.refresh(task)
+
+    set_project_status_in_progress(project, session)
+
     # Send notification to new assignee
     await create_notification(
         session,
@@ -698,8 +702,20 @@ async def approve_task_delivery(
     
     task.status_id = completed_status.id
     session.add(task)
-    session.commit()
+    session.flush()
     session.refresh(task)
+
+    uncompleted_exists = session.exec(
+        select(ProjectTask)
+        .where(
+            ProjectTask.project_id == project.id,
+            ProjectTask.status_id != completed_status.id,
+            ProjectTask.id != task.id  # Exclude the just-completed task
+        )
+    ).first()
+    if not uncompleted_exists:
+        set_project_status_completed(project, session)
+
     # Notify assignee
     if task.assignee_id:
         await create_notification(

@@ -210,22 +210,6 @@ def filter_projects(
             
     return result
 
-def mark_project_complete(project: Project, session: Session):
-    """Mark a project as completed by updating its status"""
-    completed_status = session.exec(
-        select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.completed)
-    ).first()
-    
-    if not completed_status:
-        completed_status = ProjectStatus(name=ProjectStatusEnum.completed)
-        session.add(completed_status)
-        session.commit()
-        session.refresh(completed_status)
-    
-    project.status_id = completed_status.id
-    session.add(project)
-    session.commit()
-    return project
 
 def create_project_details_with_validation(
     project_details_data: dict,
@@ -303,7 +287,6 @@ def project_to_details_response_with_actions(project: Project, session: Session)
     total_tasks = len(project.tasks) if project.tasks else 0
     completed_tasks = len([task for task in project.tasks if task.status_id == completed_status_id]) if project.tasks else 0
     uncompleted_tasks = total_tasks - completed_tasks
-    
    
     return ProjectDetailsWithActions(
         id=project.id,
@@ -530,3 +513,108 @@ def assign_deadline_to_tasks(
         session.add(task)
     
     session.commit()
+
+def set_project_status_in_progress(
+    project: Project,
+    session: Session
+) -> Project:
+    """
+    Set a project's status to 'in_progress'.
+    
+    Args:
+        project: The project to update
+        session: Database session
+        
+    Returns:
+        Project: The updated project
+        
+    Raises:
+        ValueError: If the 'in_progress' status is not found in the database
+        RuntimeError: If the database operation fails
+    """
+    try:
+        project_in_progress_status = session.exec(
+            select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.in_progress)
+        ).first()
+        
+        if not project_in_progress_status:
+            raise ValueError("'in_progress' status not found in database")
+        
+        if project.status_id != project_in_progress_status.id:
+            project.status_id = project_in_progress_status.id
+            session.add(project)
+            
+        return project
+        
+    except ValueError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"Failed to update project status: {str(e)}")
+
+
+def set_project_status_completed(
+    project: Project,
+    session: Session
+) -> Project:
+    """
+    Set a project's status to 'completed'.
+
+    Args:
+        project: The project to update
+        session: Database session
+
+    Returns:
+        Project: The updated project
+
+    Raises:
+        ValueError: If the 'completed' status is not found in the database
+        RuntimeError: If the database operation fails
+    """
+    try:
+        project_completed_status = session.exec(
+            select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.completed)
+        ).first()
+
+        if not project_completed_status:
+            raise ValueError("'completed' status not found in database")
+
+        if project.status_id != project_completed_status.id:
+            project.status_id = project_completed_status.id
+            session.add(project)
+
+        return project
+
+    except ValueError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"Failed to update project status: {str(e)}")
+
+
+def get_uncompleted_tasks(
+    project: Project,
+    session: Session
+) -> int:
+    """
+    Get the count of uncompleted tasks for a project.
+
+    Args:
+        project: The project to check
+        session: Database session
+    
+    Returns:
+        int: The number of uncompleted tasks in the project
+    """
+    tasks = session.exec(
+        select(ProjectTask).where(ProjectTask.project_id == project.id)
+    ).all()
+
+    completed_status = session.exec(
+        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.completed)
+    ).first()
+    
+    if not completed_status:
+        raise ValueError("'completed' status not found in database")
+    
+    completed_status_id = completed_status.id
+    uncompleted_tasks = [task for task in tasks if task.status_id != completed_status_id]
+    return len(uncompleted_tasks)

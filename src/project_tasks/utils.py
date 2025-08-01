@@ -14,7 +14,6 @@ from src.workspaceChannels.models import ChannelUser
 from src.projects.models import Project, ProjectPublic
 from src.workspaceChannels.models import WorkspaceChannel
 from src.ideas.models import Idea
-from src.users.models import User
 
 def assign_tasks_to_project_from_template(
     project_id: int,
@@ -40,6 +39,8 @@ def assign_tasks_to_project_from_template(
         select(TemplateTask).where(TemplateTask.template_id == template_id)
     ).all()
 
+    in_progress = False
+
     # Create a project_task for each template_task
     for template_task in template_tasks:
         project_task = ProjectTask(
@@ -50,9 +51,17 @@ def assign_tasks_to_project_from_template(
             priority_id=default_priority_id,
             status_id=default_status_id,
             created_by=created_by,
-            created_at=datetime.now(timezone.utc)
+            created_at=datetime.now(timezone.utc),
+            assignee_id=template_task.default_collaborator_id if template_task.auto_assign else None,
+            order=template_task.order
         )
         session.add(project_task)
+
+        if not in_progress and template_task.default_collaborator_id:
+            from src.projects.utils import set_project_status_in_progress
+            project = session.get(Project, project_id)
+            set_project_status_in_progress(project, session)
+            in_progress = True
 
     session.flush()
 
