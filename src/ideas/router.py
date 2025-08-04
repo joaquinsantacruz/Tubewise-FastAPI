@@ -144,7 +144,11 @@ def convert_to_project(
     if not idea:
         raise HTTPException(status_code=404, detail="Idea not found")
 
-    if idea.state_id == 1: 
+    scrapped_state_id = session.exec(
+        select(IdeaState.id).where(IdeaState.name == "scrapped")
+    ).first()
+
+    if idea.state_id == scrapped_state_id: 
         raise HTTPException(
             status_code=400,
             detail="Scrapped ideas cannot be converted to projects"
