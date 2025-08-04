@@ -43,6 +43,39 @@ def list_template_tasks(
     return tasks
 
 
+@router.get("/channel/{channel_id}", response_model=list[TemplateTaskPublic])
+def list_template_tasks_by_channel(
+    channel_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """List all tasks for the default template of a specific channel"""
+    # Fetch the template by channel_id
+    template = session.exec(
+        select(ProjectTemplate).where(
+            ProjectTemplate.channel_id == channel_id
+        )
+    ).first()
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Template not found"
+        )
+    
+    # Validate that user has permission to view this template
+    if template.channel_id:
+        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+    
+    # Get all tasks for this template ordered by order field
+    tasks = session.exec(
+        select(TemplateTask).where(
+            TemplateTask.template_id == template.id
+        ).order_by(TemplateTask.order)
+    ).all()
+    
+    return tasks
+
+
 @router.get("/{task_id}", response_model=TemplateTaskPublic)
 def get_template_task(
     task_id: int,
