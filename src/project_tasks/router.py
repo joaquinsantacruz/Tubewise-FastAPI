@@ -846,3 +846,51 @@ def download_task_attachment(
     except Exception as e:
         logger.error(f"Failed to generate download URL for attachment {attachment_id}: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to generate download URL: {str(e)}")
+    
+@router.delete("/{task_id}", response_model=None, status_code=status.HTTP_204_NO_CONTENT)
+async def delete_task(
+    task_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Delete a task.
+    """
+    # Get task and project
+    task = session.get(ProjectTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    project = session.get(Project, task.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    # Check if user is channel manager
+    try:
+        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+    except HTTPException:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only channel managers can delete tasks"
+        )
+
+    # Check if task status is not started
+    current_status = session.get(TaskStatus, task.status_id)
+    if current_status.name not in [TaskStatusEnum.not_started]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Only 'not_started' tasks can be deleted."
+        )
+
+    # Check if task is the last task in the project
+    remaining_tasks = session.exec(select(ProjectTask).where(ProjectTask.project_id == project.id)).all()
+    if len(remaining_tasks) == 1:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot delete the last task in a project"
+        )
+    
+    # Delete task
+    session.delete(task)
+    session.commit()
+    return None
