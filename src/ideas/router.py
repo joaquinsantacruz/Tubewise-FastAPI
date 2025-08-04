@@ -148,6 +148,12 @@ def convert_to_project(
         select(IdeaState.id).where(IdeaState.name == "scrapped")
     ).first()
 
+    if not scrapped_state_id:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Scrapped state not found in database"
+        )
+
     if idea.state_id == scrapped_state_id: 
         raise HTTPException(
             status_code=400,
