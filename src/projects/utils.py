@@ -337,8 +337,12 @@ def create_project(
     session.flush()
     session.refresh(project)    
 
+    priority_id = session.exec(
+        select(Idea.priority_id).where(Idea.id == idea_id)
+    ).first()
+
     if template_id:
-        assign_tasks_to_project_from_template(project.id, template_id, session)
+        assign_tasks_to_project_from_template(project_id=project.id, template_id=template_id, priority_id=priority_id, session=session)
 
     return project
 

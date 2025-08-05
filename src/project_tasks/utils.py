@@ -20,8 +20,8 @@ def assign_tasks_to_project_from_template(
     template_id: int,
     session: Session,
     created_by: Optional[int] = None,
-    default_priority_id: int = 1,
-    default_status_id: int = 1,
+    priority_id: Optional[int] = 1,
+    status_id: Optional[int] = 1,
 ) -> None:
     """
     Assigns all template_tasks from the given template to the project as project_tasks.
@@ -48,8 +48,8 @@ def assign_tasks_to_project_from_template(
             template_task_id=template_task.id,
             is_from_template=True,
             name=template_task.name,
-            priority_id=default_priority_id,
-            status_id=default_status_id,
+            priority_id=priority_id,
+            status_id=status_id,
             created_by=created_by,
             created_at=datetime.now(timezone.utc),
             assignee_id=template_task.default_collaborator_id if template_task.auto_assign else None,
