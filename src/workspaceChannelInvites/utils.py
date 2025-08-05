@@ -24,11 +24,7 @@ def convert_invites_to_public(invites: List[WorkspaceChannelInvite], session: Se
     Returns:
         List of WorkspaceChannelInvitePublic objects with workspace_id populated
     """
-    result = []
-    for invite in invites:
-        result.append(convert_invite_to_public(invite, session))
-    
-    return result
+    return [convert_invite_to_public(invite, session) for invite in invites]
 
 
 def convert_invite_to_public(invite: WorkspaceChannelInvite, session: Session) -> WorkspaceChannelInvitePublic:
