@@ -144,7 +144,17 @@ def convert_to_project(
     if not idea:
         raise HTTPException(status_code=404, detail="Idea not found")
 
-    if idea.state_id == 1: 
+    scrapped_state_id = session.exec(
+        select(IdeaState.id).where(IdeaState.name == "scrapped")
+    ).first()
+
+    if not scrapped_state_id:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Scrapped state not found in database"
+        )
+
+    if idea.state_id == scrapped_state_id: 
         raise HTTPException(
             status_code=400,
             detail="Scrapped ideas cannot be converted to projects"
@@ -156,7 +166,6 @@ def convert_to_project(
     template_id = session.exec(
         select(ProjectTemplate.id).where(
             ProjectTemplate.channel_id == converted_idea.channel_id,
-            ProjectTemplate.created_by == current_user.id
         )
     ).first()
     
@@ -169,7 +178,13 @@ def convert_to_project(
             )
         ).first()
 
-    project = create_project(converted_idea.id, converted_idea.channel_id, current_user.id, session, template_id=template_id if template_id else 1)
+    if not template_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No project template found for this channel or user"
+        )
+
+    project = create_project(converted_idea.id, converted_idea.channel_id, current_user.id, session, template_id=template_id)
 
     session.add(project)
     session.flush()
