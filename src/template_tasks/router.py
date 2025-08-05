@@ -63,8 +63,7 @@ def list_template_tasks_by_channel(
         )
     
     # Validate that user has permission to view this template
-    if template.channel_id:
-        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+    validate_user_is_channel_manager(current_user.id, template.channel_id, session)
     
     # Get all tasks for this template ordered by order field
     tasks = session.exec(
