@@ -31,8 +31,8 @@ def assign_tasks_to_project_from_template(
         template_id (int): ID of the template from which to copy tasks.
         session (Session): Active database session.
         created_by (Optional[int], optional): ID of the user who creates the tasks. Default None.
-        default_priority_id (int, optional): Default priority ID. Default 1.
-        default_status_id (int, optional): Default status ID. Default 1.
+        priority_id (int, optional): Default priority ID. Default 1.
+        status_id (int, optional): Default status ID. Default 1.
     """
     # Get template tasks
     template_tasks = session.exec(
