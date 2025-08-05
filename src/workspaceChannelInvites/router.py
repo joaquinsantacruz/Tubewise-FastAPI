@@ -8,7 +8,6 @@ from src.workspaceChannelInvites.models import WorkspaceChannelInvite, InviteSta
 from src.workspaceChannels.models import ChannelUser
 from src.users.models import User
 from src.db import get_session
-from src.users.models import User
 from src.roles.models import Role
 from common.mail.mail_service import send_email
 from src.workspaceChannelInvites.utils import to_utc, convert_invites_to_public, convert_invite_to_public
