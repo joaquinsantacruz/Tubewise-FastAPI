@@ -18,7 +18,6 @@ from src.ideas.utils import (
     update_idea_with_validation,
     convert_idea_to_project,
     get_ideas_for_channel,
-    validate_user_is_channel_manager,
     revert_project_to_idea
 )
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
@@ -240,10 +239,7 @@ def get_channel_ideas(
     """
     Get all ideas for a specific channel.
     User must be a channel manager.
-    """
-
-    validate_user_is_channel_manager(current_user.id, channel_id, session)
-    
+    """    
     ideas = get_ideas_for_channel(
         channel_id,
         current_user.id,

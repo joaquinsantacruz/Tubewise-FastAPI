@@ -8,7 +8,7 @@ from src.categories.models import IdeaCategory
 from src.projects.models import Project
 from src.chat.models import ChatProjectThread, ChatTaskThread
 from src.project_tasks.models import ProjectTask
-from src.middleware.permissions import validate_user_is_channel_manager, validate_user_channel_access
+from src.middleware.permissions import validate_user_is_channel_manager
 
 
 def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Idea:
@@ -26,7 +26,6 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
     Raises:
         HTTPException: If idea not found or user doesn't have access
     """
-    # Get the idea
     statement = select(Idea).where(Idea.id == idea_id)
     idea = session.exec(statement).first()
     
@@ -36,8 +35,7 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
             detail="Idea not found"
         )
     
-    # Check if user has access to the channel
-    validate_user_channel_access(user_id, idea.channel_id, session)
+    validate_user_is_channel_manager(user_id, idea.channel_id, session)
     
     return idea
 
@@ -53,7 +51,7 @@ def get_ideas_for_channel(
     Get all ideas for a specific channel with categories (as strings) and user access validation.
     """
   
-    validate_user_channel_access(user_id, channel_id, session)
+    validate_user_is_channel_manager(user_id, channel_id, session)
 
     idea_state_id = session.exec(
         select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.idea)
