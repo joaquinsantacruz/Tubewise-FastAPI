@@ -17,11 +17,11 @@ from src.project_templates.utils import (
     validate_channel_exists,
     create_project_template_with_tasks,
     delete_project_template_with_tasks,
-    get_accessible_project_templates,
-    validate_collaborator_exists
+    get_accessible_project_templates
 )
 from src.template_tasks.models import TemplateTaskPublic
 from src.users.models import User
+from src.workspaceChannels.utils import validate_collaborator_exists
 
 
 router = APIRouter()
