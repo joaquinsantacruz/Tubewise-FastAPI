@@ -6,47 +6,8 @@ from src.projects.models import Project
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.roles.models import Role, RoleEnum
 from src.users.models import User
+from src.middleware.permissions import validate_user_is_channel_manager
 
-
-def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
-    """
-    Check if a user is a channel manager for a specific channel.
-    
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-        
-    Returns:
-        bool: True if user is a channel manager, False otherwise
-    """
-    statement = select(ChannelUser).join(Role).where(
-        ChannelUser.user_id == user_id,
-        ChannelUser.channel_id == channel_id,
-        Role.name == RoleEnum.channel_manager
-    )
-    result = session.exec(statement).first()
-    return result is not None
-
-
-def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> None:
-    """
-    Validate that a user is a channel manager for a specific channel, raise exception if not.
-    
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-        
-    Raises:
-        HTTPException: If user is not a channel manager for the channel
-    """
-    if not check_user_is_channel_manager(user_id, channel_id, session):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only channel managers can perform this action"
-        )
-    
 
 def get_project_template_tasks(project_template_id: int, session: Session):
     """
@@ -307,46 +268,3 @@ def delete_project_template_with_tasks(
     # Delete the template
     session.delete(template)
     session.commit()
-
-
-def validate_collaborator_exists(
-    user_id: int,
-    channel_id: int,
-    session: Session
-) -> None:
-    """
-    Validate that a collaborator (user) exists.
-    
-    Args:
-        user_id: The ID of the user
-        session: Database session
-        
-    Raises:
-        HTTPException: If user does not exist, is not part of channel, or doesn't have collaborator role
-    """
-    user = session.get(User, user_id)
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"User with ID {user_id} not found"
-        )
-    
-    allowed = {
-        RoleEnum.collaborator.value,
-        RoleEnum.channel_manager.value
-    }
-    
-    # Check if user is part of the channel with collaborator role
-    channel_user = session.exec(
-        select(ChannelUser).join(Role).where(
-            ChannelUser.user_id == user_id,
-            ChannelUser.channel_id == channel_id,
-            Role.name.in_(allowed)
-        )
-    ).first()
-    
-    if not channel_user:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"User with ID {user_id} is not a collaborator in channel {channel_id}"
-        )
