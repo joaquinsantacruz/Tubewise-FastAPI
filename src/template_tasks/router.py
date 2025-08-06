@@ -181,6 +181,9 @@ def update_template_task(
     # Validate default_collaborator_id if provided
     if task_data.default_collaborator_id:
         validate_collaborator_exists(task_data.default_collaborator_id, template.channel_id, session)
+        
+    if task_data.order is not None:
+        template_task.order = task_data.order
     
     # Update the template task fields
     if task_data.name is not None:
