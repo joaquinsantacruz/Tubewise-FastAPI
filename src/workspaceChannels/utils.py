@@ -4,7 +4,8 @@ from typing import List
 from src.project_templates.models import ProjectTemplate
 from src.workspaceChannels.models import WorkspaceChannel
 from src.template_tasks.models import TemplateTask
-
+from src.project_tasks.models import ProjectTask
+from src.projects.models import Project
 
 def get_workspace_id_by_workspacechannel(
     channel_id: int,
@@ -97,10 +98,7 @@ def unassign_user_tasks_from_channel(
     Raises:
         None
     """
-    try:
-        from src.project_tasks.models import ProjectTask
-        from src.projects.models import Project
-        
+    try:        
         # Find all tasks assigned to the user in projects belonging to this channel
         statement = (
             select(ProjectTask)
