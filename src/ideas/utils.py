@@ -48,7 +48,20 @@ def get_ideas_for_channel(
     priority_id: Optional[int] = None
 ) -> List[dict]:
     """
-    Get all ideas for a specific channel with categories (as strings) and user access validation.
+    Get all ideas for a specific channel with categories (as strings).
+    
+    Args:
+        channel_id: The ID of the channel
+        user_id: The ID of the user requesting the ideas
+        session: Database session
+        category_ids: Optional list of category IDs to filter by
+        priority_id: Optional priority ID to filter by
+    
+    Returns:
+        List[dict]: List of ideas with categories as strings
+    
+    Raises:
+        HTTPException: If user is not a channel manager
     """
   
     validate_user_is_channel_manager(user_id, channel_id, session)
