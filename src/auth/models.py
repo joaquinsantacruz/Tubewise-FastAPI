@@ -1,10 +1,11 @@
-from pydantic import BaseModel, EmailStr
-from datetime import datetime, timezone
-from sqlmodel import Field, SQLModel
 from typing import Optional
+
 from fastapi import UploadFile
+from pydantic import BaseModel, EmailStr
+from sqlmodel import Field, SQLModel
 
 from src.users.models import UserPublic
+
 
 class Token(SQLModel, table=True):
     __tablename__ = "tokens"

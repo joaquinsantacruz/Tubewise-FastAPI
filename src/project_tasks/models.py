@@ -1,14 +1,16 @@
-from datetime import datetime, timezone, date
+from datetime import date, datetime, timezone
 from enum import Enum
-from typing import List, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, List, Optional
+
 from pydantic import BaseModel
-from sqlmodel import Field, SQLModel, Relationship
+from sqlmodel import Field, Relationship, SQLModel
+
 from src.users.models import User, UserPublic
 
 if TYPE_CHECKING:
+    from src.priorities.models import Priority
     from src.projects.models import Project
     from src.template_tasks.models import TemplateTask
-    from src.priorities.models import Priority
 
 class TaskStatusEnum(str, Enum):
     """Enum for task status"""

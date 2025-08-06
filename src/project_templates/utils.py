@@ -1,12 +1,13 @@
-from sqlmodel import Session, select
 from fastapi import HTTPException, status
-from src.project_templates.models import ProjectTemplate
-from src.template_tasks.models import TemplateTask
-from src.projects.models import Project
-from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
-from src.roles.models import Role, RoleEnum
-from src.users.models import User
+from sqlmodel import Session, select
+
 from src.middleware.permissions import validate_user_is_channel_manager
+from src.project_templates.models import ProjectTemplate
+from src.projects.models import Project
+from src.roles.models import Role, RoleEnum
+from src.template_tasks.models import TemplateTask
+from src.users.models import User
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 
 
 def get_project_template_tasks(project_template_id: int, session: Session):

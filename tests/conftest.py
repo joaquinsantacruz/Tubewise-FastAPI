@@ -1,13 +1,15 @@
 """
 Pytest configuration and fixtures for the FastAPI application tests
 """
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
-import os
 
-from src.main import app
 from src.db import get_session
+from src.main import app
+
 
 # Test database configuration
 def get_test_engine():
@@ -24,7 +26,7 @@ def session_fixture():
     
     # Import all models to ensure they're registered
     import src.models
-    
+
     # Drop all tables first, then create them
     SQLModel.metadata.drop_all(engine)
     SQLModel.metadata.create_all(engine)

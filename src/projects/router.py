@@ -1,22 +1,22 @@
-from fastapi import APIRouter, Depends, status
-from typing import List, Optional
-from sqlmodel import Session
 from datetime import date
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, status
+from sqlmodel import Session
+
+from src.auth.utils import get_current_user
+from src.db import get_session
+from src.ideas.models import Idea
 from src.project_tasks.models import FreestyleTaskCreate, TaskWithDetails
 from src.project_tasks.utils import create_freestyle_task
-from src.db import get_session
-from src.projects.models import ProjectDetailsWithActions, ProjectUpdate, ProjectPublic, ProjectWithDetails
-from src.projects.utils import (
-    assign_deadline_to_tasks,
-    get_project_with_validation,
-    filter_projects,
-    get_tasks_by_project_id,
-    project_to_details_response,
-    project_to_details_response_with_actions
-)
-from src.auth.utils import get_current_user
+from src.projects.models import (ProjectDetailsWithActions, ProjectPublic,
+                                 ProjectUpdate, ProjectWithDetails)
+from src.projects.utils import (assign_deadline_to_tasks, filter_projects,
+                                get_project_with_validation,
+                                get_tasks_by_project_id,
+                                project_to_details_response,
+                                project_to_details_response_with_actions)
 from src.users.models import User
-from src.ideas.models import Idea
 
 router = APIRouter()
 

@@ -1,8 +1,12 @@
 from datetime import datetime, timezone
 from typing import List
+
 from sqlmodel import Session
-from src.workspaceChannelInvites.models import WorkspaceChannelInvite, WorkspaceChannelInvitePublic
+
+from src.workspaceChannelInvites.models import (WorkspaceChannelInvite,
+                                                WorkspaceChannelInvitePublic)
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
+
 
 def to_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:

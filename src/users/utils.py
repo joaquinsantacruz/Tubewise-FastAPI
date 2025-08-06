@@ -1,8 +1,10 @@
+import os
+import secrets
+
 from fastapi import HTTPException
 from sqlmodel import Session, select
+
 from src.users.models import User
-import secrets
-import os
 
 
 def get_user_by_username(

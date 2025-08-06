@@ -1,33 +1,43 @@
 import os
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlmodel import Session, select
-from dotenv import load_dotenv
 from datetime import date
 from typing import Optional
-from src.db import get_session
+
+from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlmodel import Session, select
+
 from src.auth.utils import get_current_user
-from src.project_tasks.models import (
-    ProjectTask, ProjectTaskAttachment, ProjectTaskExternalLink,
-    ProjectTaskPublic, ProjectTaskWithDetails, TaskStatusEnum, TaskStatus, ProjectTaskUpdate,
-    MyTaskResponse, TaskAttachmentsAndLinksResponse, ProjectTaskAttachmentWithPresignedUrl,
-    AttachmentConfirmRequest, TaskDeliveryRequest, FileUploadUrlResponse, TaskDeliveryResponse,
-    AttachmentPreviewResponse, AttachmentDownloadResponse
-)
-from src.project_tasks.utils import (
-    mark_task_as_submitted, upload_links_to_task, 
-    get_user_assigned_tasks, generate_presigned_upload_url, generate_presigned_download_url,
-    validate_file_size, generate_unique_s3_key, build_task_with_details, verify_user_has_task_access
-)
-from src.project_tasks.utils import get_s3_client
+from src.db import get_session
 from src.ideas.models import Idea
-from src.workspaceChannels.models import WorkspaceChannel
-from src.projects.models import Project
-from src.projects.utils import set_project_status_completed, set_project_status_in_progress
-from src.users.models import User
-from src.workspaceChannels.models import ChannelUser
 from src.logging_config import get_logger
-from src.notifications.service import create_notification
 from src.middleware.permissions import validate_user_is_channel_manager
+from src.notifications.service import create_notification
+from src.project_tasks.models import (AttachmentConfirmRequest,
+                                      AttachmentDownloadResponse,
+                                      AttachmentPreviewResponse,
+                                      FileUploadUrlResponse, MyTaskResponse,
+                                      ProjectTask, ProjectTaskAttachment,
+                                      ProjectTaskAttachmentWithPresignedUrl,
+                                      ProjectTaskExternalLink,
+                                      ProjectTaskPublic, ProjectTaskUpdate,
+                                      ProjectTaskWithDetails,
+                                      TaskAttachmentsAndLinksResponse,
+                                      TaskDeliveryRequest,
+                                      TaskDeliveryResponse, TaskStatus,
+                                      TaskStatusEnum)
+from src.project_tasks.utils import (build_task_with_details,
+                                     generate_presigned_download_url,
+                                     generate_presigned_upload_url,
+                                     generate_unique_s3_key, get_s3_client,
+                                     get_user_assigned_tasks,
+                                     mark_task_as_submitted,
+                                     upload_links_to_task, validate_file_size,
+                                     verify_user_has_task_access)
+from src.projects.models import Project
+from src.projects.utils import (set_project_status_completed,
+                                set_project_status_in_progress)
+from src.users.models import User
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 
 logger = get_logger(__name__)
 

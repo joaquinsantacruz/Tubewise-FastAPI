@@ -1,32 +1,26 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlmodel import Session, select
 from typing import List, Optional
-from src.db import get_session
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlmodel import Session, select
+
 from src.auth.utils import get_current_user
-from src.users.models import User
-from src.ideas.models import (
-    Idea,
-    IdeaCreate,
-    IdeaState,
-    IdeaUpdate,
-    IdeaPublic,
-)
-from src.ideas.utils import (
-    create_idea_with_validation,
-    get_idea_with_validation,
-    soft_delete_idea,
-    update_idea_with_validation,
-    convert_idea_to_project,
-    get_ideas_for_channel,
-    revert_project_to_idea
-)
-from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
-from src.categories.utils import add_or_create_category_to_idea, remove_all_categories_from_idea
+from src.categories.utils import (add_or_create_category_to_idea,
+                                  remove_all_categories_from_idea)
+from src.chat.models import ChatProjectThread
+from src.db import get_session
+from src.ideas.models import (Idea, IdeaCreate, IdeaPublic, IdeaState,
+                              IdeaUpdate)
+from src.ideas.utils import (convert_idea_to_project,
+                             create_idea_with_validation,
+                             get_idea_with_validation, get_ideas_for_channel,
+                             revert_project_to_idea, soft_delete_idea,
+                             update_idea_with_validation)
+from src.logging_config import get_logger
+from src.project_templates.models import ProjectTemplate
 from src.projects.models import ProjectPublic
 from src.projects.utils import create_project
-from src.project_templates.models import ProjectTemplate
-from src.logging_config import get_logger
-from src.chat.models import ChatProjectThread
+from src.users.models import User
+from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 
 router = APIRouter()
 logger = get_logger(__name__)

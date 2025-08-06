@@ -1,16 +1,12 @@
 import os
-
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
-from sqlalchemy import create_engine
+from dotenv import load_dotenv
+from sqlalchemy import create_engine, pool
+from sqlmodel import SQLModel
 
 from alembic import context
 
-from sqlmodel import SQLModel
-
-from dotenv import load_dotenv
 load_dotenv()
 
 # this is the Alembic Config object, which provides

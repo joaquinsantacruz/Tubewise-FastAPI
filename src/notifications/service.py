@@ -1,10 +1,12 @@
-from typing import Optional, List, Any
 import datetime
-from sqlmodel import Session, select
-from src.models import Notification
 import json
-from src.chat.websocket import manager
 import logging
+from typing import Any, List, Optional
+
+from sqlmodel import Session, select
+
+from src.chat.websocket import manager
+from src.models import Notification
 
 
 def json_default(obj):

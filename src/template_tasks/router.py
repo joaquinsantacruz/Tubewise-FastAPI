@@ -1,15 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlmodel import Session, select, func
+from sqlmodel import Session, func, select
 
-from src.db import get_session
 from src.auth.utils import get_current_user
-from src.template_tasks.models import TemplateTaskPublic, TemplateTaskCreate, TemplateTask, TemplateTaskUpdate
-from src.users.models import User
-from src.project_templates.models import ProjectTemplate
+from src.db import get_session
 from src.middleware.permissions import validate_user_is_channel_manager
+from src.project_templates.models import ProjectTemplate
+from src.template_tasks.models import (TemplateTask, TemplateTaskCreate,
+                                       TemplateTaskPublic, TemplateTaskUpdate)
+from src.users.models import User
 from src.workspaceChannels.utils import validate_collaborator_exists
-
-
 
 router = APIRouter()
 

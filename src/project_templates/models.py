@@ -1,14 +1,16 @@
 from datetime import datetime, timezone
-from typing import List, Optional, TYPE_CHECKING
-from sqlmodel import Field, SQLModel, Relationship
-from src.template_tasks.models import TemplateTaskCreateItem, TemplateTaskPublic
+from typing import TYPE_CHECKING, List, Optional
 
+from sqlmodel import Field, Relationship, SQLModel
+
+from src.template_tasks.models import (TemplateTaskCreateItem,
+                                       TemplateTaskPublic)
 
 if TYPE_CHECKING:
-    from src.users.models import User
-    from src.workspaceChannels.models import WorkspaceChannel
     from src.projects.models import Project
     from src.template_tasks.models import TemplateTask
+    from src.users.models import User
+    from src.workspaceChannels.models import WorkspaceChannel
 
 
 class ProjectTemplateBase(SQLModel):

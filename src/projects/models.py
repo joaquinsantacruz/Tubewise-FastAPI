@@ -1,14 +1,15 @@
-from datetime import datetime, timezone, date
+from datetime import date, datetime, timezone
 from enum import Enum
-from typing import List, Optional, TYPE_CHECKING
-from sqlmodel import Field, SQLModel, Relationship
+from typing import TYPE_CHECKING, List, Optional
+
+from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
     from src.ideas.models import Idea
-    from src.workspaceChannels.models import WorkspaceChannel
-    from src.users.models import User
     from src.project_tasks.models import ProjectTask
     from src.project_templates.models import ProjectTemplate
+    from src.users.models import User
+    from src.workspaceChannels.models import WorkspaceChannel
 
 
 class ProjectStatusEnum(str, Enum):

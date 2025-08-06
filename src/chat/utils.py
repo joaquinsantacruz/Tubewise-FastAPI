@@ -1,12 +1,15 @@
 from datetime import datetime
-from typing import List, Optional, Dict, Any
-from sqlmodel import Session, select, text
-from src.chat.models import UnreadCount, ChatGroupMessage, ChatProjectMessage, ChatTaskMessage, ChatGroup, ChatProjectThread, ChatTaskThread
-from src.users.models import User
-from src.projects.models import Project
-from src.project_tasks.models import ProjectTask
-from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+from typing import Any, Dict, List, Optional
+
+from sqlmodel import Session, select
+
+from src.chat.models import (ChatGroup, ChatGroupMessage, ChatProjectMessage,
+                             ChatProjectThread, ChatTaskMessage,
+                             ChatTaskThread, UnreadCount)
 from src.logging_config import get_logger
+from src.project_tasks.models import ProjectTask
+from src.projects.models import Project
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 
 
 def calculate_unread_count_for_user(

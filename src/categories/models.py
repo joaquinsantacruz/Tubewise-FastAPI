@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
 from typing import List, Optional
-from sqlmodel import Field, SQLModel, Relationship
-from src.ideas.models import Idea
-    
+
 from pydantic import BaseModel
+from sqlmodel import Field, Relationship, SQLModel
+
+from src.ideas.models import Idea
+
 
 class CategoryBase(SQLModel):
     """Base model for categories"""

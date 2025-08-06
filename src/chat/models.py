@@ -1,7 +1,9 @@
 from datetime import datetime
-from typing import Optional, List
-from sqlmodel import SQLModel, Field, Relationship
+from typing import List, Optional
+
 from pydantic import BaseModel
+from sqlmodel import Field, Relationship, SQLModel
+
 
 class ChatGroup(SQLModel, table=True):
     __tablename__ = "chat_groups"
