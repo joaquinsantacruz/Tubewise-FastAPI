@@ -8,11 +8,9 @@ from src.workspaceChannelInvites.models import WorkspaceChannelInvite, InviteSta
 from src.workspaceChannels.models import ChannelUser
 from src.users.models import User
 from src.db import get_session
-from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
-from src.users.models import User
 from src.roles.models import Role
 from common.mail.mail_service import send_email
-from src.workspaceChannelInvites.utils import to_utc
+from src.workspaceChannelInvites.utils import to_utc, convert_invites_to_public, convert_invite_to_public
 router = APIRouter()
 
 from sqlmodel import select
@@ -37,7 +35,7 @@ def get_received_invites(
     )
 
     invites = session.exec(statement).all()
-    return invites
+    return convert_invites_to_public(invites, session)
 
 @router.get("/channel/send/", response_model=List[WorkspaceChannelInvitePublicWithoutWorkspaceId])
 def get_invites(
@@ -270,18 +268,7 @@ def accept_invite(
         session.refresh(invite)
         session.commit()
         
-        workspace_id = get_workspace_id_by_workspacechannel(invite.workspace_channel_id, session)
-        return WorkspaceChannelInvitePublic(
-            id=invite.id,
-            workspace_id=workspace_id,
-            user_invited_email=invite.user_invited_email,
-            workspace_channel_id=invite.workspace_channel_id,
-            invite_token=invite.invite_token,
-            status=invite.status,
-            created_at=invite.created_at,
-            expires_at=invite.expires_at,
-            updated_at=invite.updated_at,
-        )
+        return convert_invite_to_public(invite, session)
 
 
 @router.patch("/{invite_token}/decline", response_model=WorkspaceChannelInvitePublic, status_code=status.HTTP_200_OK)
@@ -334,10 +321,5 @@ def decline_invite(
     session.commit()
     session.refresh(invite)
     
-    workspace_id = get_workspace_id_by_workspacechannel(invite.workspace_channel_id, session)
-    
-    return WorkspaceChannelInvitePublic(
-    **invite.model_dump(),
-    workspace_id=workspace_id
-    )
+    return convert_invite_to_public(invite, session)
 
