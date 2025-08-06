@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
 from sqlmodel import select, Session
+from typing import List
 from src.project_templates.models import ProjectTemplate
 from src.workspaceChannels.models import WorkspaceChannel
 from src.template_tasks.models import TemplateTask
-
+from src.project_tasks.models import ProjectTask
+from src.projects.models import Project
 
 def get_workspace_id_by_workspacechannel(
     channel_id: int,
@@ -75,3 +77,51 @@ def create_default_project_template(channel_id: int, created_by: int, session: S
         session.add(template_task)
     
     session.commit()
+
+
+def unassign_user_tasks_from_channel(
+    user_id: int,
+    channel_id: int,
+    session: Session
+) -> List[int]:
+    """
+    Unassign all tasks assigned to a user in projects belonging to a specific channel.
+    
+    Args:
+        user_id: The ID of the user to unassign tasks from
+        channel_id: The ID of the channel 
+        session: Database session
+        
+    Returns:
+        List[int]: List of task IDs that were unassigned
+        
+    Raises:
+        None
+    """
+    try:        
+        # Find all tasks assigned to the user in projects belonging to this channel
+        statement = (
+            select(ProjectTask)
+            .join(Project, ProjectTask.project_id == Project.id)
+            .where(
+                ProjectTask.assignee_id == user_id,
+                Project.channel_id == channel_id
+            )
+        )
+        
+        user_tasks = session.exec(statement).all()
+        unassigned_task_ids = []
+        
+        # Unassign the tasks by setting assignee_id to None
+        for task in user_tasks:
+            unassigned_task_ids.append(task.id)
+            task.assignee_id = None
+            session.add(task)
+        
+        if unassigned_task_ids:
+            session.flush()
+            
+        return unassigned_task_ids
+        
+    except:
+        return []

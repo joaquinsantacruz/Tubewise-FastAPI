@@ -3,18 +3,15 @@ import os
 from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlmodel import Session, select
-from typing import List, Optional
-from datetime import datetime
+from typing import List
 from src.db import get_session
 from src.auth.utils import get_current_user
 from src.users.models import User, UserWithRole
 from src.workspaceChannels.models import WorkspaceChannel, ChannelUser
-from src.roles.models import Role, RoleEnum
-from src.projects.utils import check_user_is_channel_manager
-from pydantic import BaseModel
+from src.roles.models import Role
 from src.workspaces.models import Workspace, WorkspaceWithChannels
 from src.workspaceChannels.models import WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, YoutubeRedirectResponse
-from src.workspaceChannels.utils import create_default_project_template
+from src.workspaceChannels.utils import create_default_project_template, unassign_user_tasks_from_channel
 
 import googleapiclient.discovery
 from google_auth_oauthlib.flow import Flow
@@ -222,6 +219,9 @@ def remove_user_from_channel(
     """
     Remove a user from a channel. Users can remove themselves (except workspace creators who are channel managers),
     or the creator can remove other users. Channel managers can only be removed by workspace creators.
+    
+    When a user is removed from a channel, any tasks assigned to them in projects belonging to that channel
+    will be automatically unassigned.
 
     @route DELETE /{channel_id}/users/{user_id}
     @param {int} channel_id - ID of the channel.
@@ -279,6 +279,8 @@ def remove_user_from_channel(
         if user_to_remove.role_id == channel_manager_role_id:
             if not is_workspace_creator:
                 raise HTTPException(status_code=403, detail="Only the workspace creator can remove channel managers")
+    
+    unassign_user_tasks_from_channel(user_id, channel_id, session)
     
     # Remove the user from the channel
     session.delete(user_to_remove)
