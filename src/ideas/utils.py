@@ -13,7 +13,7 @@ from src.middleware.permissions import validate_user_is_channel_manager
 
 def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Idea:
     """
-    Get an idea by ID with validation that the user has access to it.
+    Get an idea by ID with validation that the user is channel manager.
     
     Args:
         idea_id: The ID of the idea
@@ -24,7 +24,7 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
         Idea: The idea object
         
     Raises:
-        HTTPException: If idea not found or user doesn't have access
+        HTTPException: If idea not found or user is not a channel manager
     """
     statement = select(Idea).where(Idea.id == idea_id)
     idea = session.exec(statement).first()
