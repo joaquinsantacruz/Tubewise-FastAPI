@@ -493,72 +493,40 @@ def build_task_with_details(task: ProjectTask, session: Session) -> dict:
 
 
 def create_freestyle_task(
-    task_details: FreestyleTaskCreate,
+    project_id: int,
+    task: FreestyleTaskCreate,
     user_id: int,
     session: Session
-) -> ProjectPublic:
+) -> ProjectTask:
     """
-    Create a freestyle task for a project.
-    
+    Create a new freestyle task within a project.
+
     Args:
-        task_details: Details of the freestyle task to create
+        project_id: The ID of the project
+        task: The task details
         user_id: The ID of the user creating the task
         session: Database session
-        
+
     Returns:
-        ProjectPublic: The created project containing the freestyle task
+        ProjectTask: The created task
     """
-    # Validate that the user has access to the channel
-    validate_user_is_channel_manager(user_id, task_details.channel_id, session)
-    
-    # Create the idea directly without using the validation function to avoid separate commit
-    idea = Idea(
-        title=task_details.task_name,
-        summary=task_details.instructions,
-        priority_id=1,  # Default priority
-        channel_id=task_details.channel_id,
-        created_by=user_id
-    )
-    session.add(idea)
-    session.flush()
-    session.refresh(idea)
 
-    # Create the project using the idea
-    project = Project(
-        idea_id=idea.id,
-        channel_id=task_details.channel_id,
-        created_by=user_id,
-        publish_date=task_details.deadline
-    )
-    session.add(project)
-    session.flush()
-    session.refresh(project)
+    validate_user_is_channel_manager(user_id, task.channel_id, session)
 
-    # Create the freestyle task
-    freestyle_task = ProjectTask(
+    project = session.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    # Create the task
+    new_task = ProjectTask(
         project_id=project.id,
-        template_task_id=None,
-        is_from_template=False,
-        name=task_details.task_name,
-        instruction=task_details.instructions,
-        assignee_id=task_details.assignee_id,
-        deadline=task_details.deadline,
-        priority_id=1,  # Default priority
-        status_id=1,    # Default status (not_started)
+        name=task.name,
+        instruction=task.instruction,
+        assignee_id=task.assignee_id,
+        deadline=task.deadline,
         created_by=user_id
     )
-
-    session.add(freestyle_task)
+    session.add(new_task)
     session.commit()
-    session.refresh(freestyle_task)
-
-    return ProjectPublic(
-        id=project.id,
-        idea_id=project.idea_id,
-        channel_id=project.channel_id,
-        created_by=project.created_by,
-        status_id=project.status_id,
-        template_id=project.template_id,
-        created_at=project.created_at,
-        publish_date=project.publish_date
-    )
+    session.refresh(new_task)
+    return new_task

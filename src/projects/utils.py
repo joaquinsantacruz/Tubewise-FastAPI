@@ -2,12 +2,12 @@ from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from typing import Optional, List
 from datetime import date
-from src.project_tasks.models import ProjectTask, TaskStatus, TaskStatusEnum
+from src.project_tasks.models import FreestyleTaskCreate, ProjectTask, ProjectTaskPublic, TaskStatus, TaskStatusEnum
 from src.project_templates.models import ProjectTemplate
 from src.project_tasks.utils import assign_tasks_to_project_from_template
 from src.categories.models import IdeaCategory
 from src.ideas.models import Idea
-from src.projects.models import Project, ProjectDetailsWithActions, ProjectStatus, ProjectStatusEnum, ProjectWithDetails
+from src.projects.models import Project, ProjectDetailsWithActions, ProjectPublic, ProjectStatus, ProjectStatusEnum, ProjectWithDetails
 from src.roles.models import Role, RoleEnum
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
@@ -625,3 +625,75 @@ def get_uncompleted_tasks(
     completed_status_id = completed_status.id
     uncompleted_tasks = [task for task in tasks if task.status_id != completed_status_id]
     return len(uncompleted_tasks)
+
+
+def create_freestyle_project(
+    task_details: FreestyleTaskCreate,
+    user_id: int,
+    session: Session
+) -> ProjectPublic:
+    """
+    Create a freestyle task for a project.
+    
+    Args:
+        task_details: Details of the freestyle task to create
+        user_id: The ID of the user creating the task
+        session: Database session
+        
+    Returns:
+        ProjectPublic: The created project containing the freestyle task
+    """
+    # Validate that the user has access to the channel
+    validate_user_is_channel_manager(user_id, task_details.channel_id, session)
+    
+    # Create the idea directly without using the validation function to avoid separate commit
+    idea = Idea(
+        title=task_details.task_name,
+        summary=task_details.instructions,
+        priority_id=1,  # Default priority
+        channel_id=task_details.channel_id,
+        created_by=user_id
+    )
+    session.add(idea)
+    session.flush()
+    session.refresh(idea)
+
+    # Create the project using the idea
+    project = Project(
+        idea_id=idea.id,
+        channel_id=task_details.channel_id,
+        created_by=user_id,
+        publish_date=task_details.deadline
+    )
+    session.add(project)
+    session.flush()
+    session.refresh(project)
+
+    # Create the freestyle task
+    freestyle_task = ProjectTask(
+        project_id=project.id,
+        template_task_id=None,
+        is_from_template=False,
+        name=task_details.task_name,
+        instruction=task_details.instructions,
+        assignee_id=task_details.assignee_id,
+        deadline=task_details.deadline,
+        priority_id=1,  # Default priority
+        status_id=1,    # Default status (not_started)
+        created_by=user_id
+    )
+
+    session.add(freestyle_task)
+    session.commit()
+    session.refresh(freestyle_task)
+
+    return ProjectPublic(
+        id=project.id,
+        idea_id=project.idea_id,
+        channel_id=project.channel_id,
+        created_by=project.created_by,
+        status_id=project.status_id,
+        template_id=project.template_id,
+        created_at=project.created_at,
+        publish_date=project.publish_date
+    )
