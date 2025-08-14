@@ -9,12 +9,13 @@ from src.ideas.models import Idea
 from src.middleware.permissions import (check_user_is_channel_manager,
                                         validate_user_channel_access,
                                         validate_user_is_channel_manager)
-from src.project_tasks.models import FreestyleTaskCreate, ProjectTask, TaskStatus, TaskStatusEnum
+from src.project_tasks.models import (FreestyleTaskCreate, ProjectTask,
+                                      TaskStatus, TaskStatusEnum)
 from src.project_tasks.utils import assign_tasks_to_project_from_template
 from src.project_templates.models import ProjectTemplate
-from src.projects.models import (Project, ProjectDetailsWithActions, ProjectPublic,
-                                 ProjectStatus, ProjectStatusEnum,
-                                 ProjectWithDetails)
+from src.projects.models import (Project, ProjectDetailsWithActions,
+                                 ProjectPublic, ProjectStatus,
+                                 ProjectStatusEnum, ProjectWithDetails)
 from src.users.models import User
 from src.workspaceChannels.models import WorkspaceChannel
 
