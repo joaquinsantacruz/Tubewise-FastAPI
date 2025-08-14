@@ -499,10 +499,10 @@ def create_freestyle_task(
     session: Session
 ) -> ProjectTask:
     """
-    Create a new freestyle task within a project.
+    Create a new freestyle task within an existing project.
 
     Args:
-        project_id: The ID of the project
+        project_id: The ID of the existing project
         task: The task details
         user_id: The ID of the user creating the task
         session: Database session
@@ -510,21 +510,35 @@ def create_freestyle_task(
     Returns:
         ProjectTask: The created task
     """
-
-    validate_user_is_channel_manager(user_id, task.channel_id, session)
-
+    # Get the existing project
     project = session.get(Project, project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    # Create the task
+    # Validate user is channel manager of the project's channel
+    validate_user_is_channel_manager(user_id, project.channel_id, session)
+
+    # Get the highest order for tasks in this project
+    max_order_result = session.exec(
+        select(ProjectTask.order)
+        .where(ProjectTask.project_id == project_id)
+        .where(ProjectTask.order.is_not(None))
+        .order_by(ProjectTask.order.desc())
+    ).first()
+    
+    next_order = (max_order_result + 1) if max_order_result is not None else 1
+
+    # Create the new task
     new_task = ProjectTask(
         project_id=project.id,
-        name=task.name,
-        instruction=task.instruction,
+        name=task.task_name,
+        instruction=task.instructions,
         assignee_id=task.assignee_id,
         deadline=task.deadline,
-        created_by=user_id
+        priority_id=1,  # Default priority
+        status_id=1,   # Default status (not_started)
+        created_by=user_id,
+        order=next_order
     )
     session.add(new_task)
     session.commit()

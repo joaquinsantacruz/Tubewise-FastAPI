@@ -633,8 +633,8 @@ def create_freestyle_project(
     session: Session
 ) -> ProjectPublic:
     """
-    Create a freestyle task for a project.
-    
+    Create a freestyle project with its first freestyle task.
+
     Args:
         task_details: Details of the freestyle task to create
         user_id: The ID of the user creating the task
@@ -680,7 +680,8 @@ def create_freestyle_project(
         deadline=task_details.deadline,
         priority_id=1,  # Default priority
         status_id=1,    # Default status (not_started)
-        created_by=user_id
+        created_by=user_id,
+        order=1         # First task in the project
     )
 
     session.add(freestyle_task)
