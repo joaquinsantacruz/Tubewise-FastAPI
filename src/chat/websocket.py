@@ -4,8 +4,7 @@ import time
 from datetime import datetime
 from typing import Dict, List, Optional, Set
 
-from fastapi import (Depends, WebSocket, WebSocketDisconnect,
-                     WebSocketException)
+from fastapi import Depends, WebSocket, WebSocketDisconnect, WebSocketException
 from sqlmodel import Session, select
 
 from src.auth.utils import get_current_user_ws
