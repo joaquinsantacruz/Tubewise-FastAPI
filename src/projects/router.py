@@ -8,6 +8,7 @@ from src.db import get_session
 from src.projects.models import ProjectDetailsWithActions, ProjectUpdate, ProjectPublic, ProjectWithDetails
 from src.projects.utils import (
     assign_deadline_to_tasks,
+    create_freestyle_project,
     get_project_with_validation,
     filter_projects,
     get_tasks_by_project_id,
@@ -96,6 +97,19 @@ def get_tasks_by_project(
     """
     tasks = get_tasks_by_project_id(project_id, session, current_user.id)
     return tasks
+
+
+@router.post("/freestyleproject", response_model=ProjectPublic, status_code=status.HTTP_201_CREATED)
+def create_freestyle_project_endpoint(
+    task_details: FreestyleTaskCreate,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Create a new freestyle project.
+    """
+    project = create_freestyle_project(task_details, current_user.id, session)
+    return project
 
 
 @router.post("/freestyletask", response_model=ProjectPublic, status_code=status.HTTP_201_CREATED)
