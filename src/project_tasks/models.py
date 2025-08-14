@@ -47,7 +47,8 @@ class ProjectTask(SQLModel, table=True):
     status_id: int = Field(default=1, foreign_key="task_statuses.id", index=True)
     created_by: Optional[int] = Field(default=None, foreign_key="users.id", index=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    
+    order: int = Field(default=None)
+
     # Relationships
     project: "Project" = Relationship()
     template_task: Optional["TemplateTask"] = Relationship(back_populates="project_tasks")
