@@ -121,6 +121,7 @@ class ProjectTaskCreate(SQLModel):
     deadline: Optional[date] = None
     priority_id: int
     status_id: int
+    order: Optional[int] = None
 
 
 class ProjectTaskUpdate(BaseModel):
