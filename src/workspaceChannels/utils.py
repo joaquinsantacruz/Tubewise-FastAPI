@@ -1,11 +1,57 @@
 from datetime import datetime, timezone
+from fastapi import HTTPException, status
 from sqlmodel import select, Session
 from typing import List
+from src.roles.models import Role, RoleEnum
 from src.project_templates.models import ProjectTemplate
-from src.workspaceChannels.models import WorkspaceChannel
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.template_tasks.models import TemplateTask
 from src.project_tasks.models import ProjectTask
 from src.projects.models import Project
+from src.users.models import User
+
+
+def validate_collaborator_exists(
+    user_id: int,
+    channel_id: int,
+    session: Session
+) -> None:
+    """
+    Validate that a collaborator (user) exists.
+    
+    Args:
+        user_id: The ID of the user
+        session: Database session
+        
+    Raises:
+        HTTPException: If user does not exist, is not part of channel, or doesn't have collaborator role
+    """
+    user = session.get(User, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"User with ID {user_id} not found"
+        )
+    
+    allowed = {
+        RoleEnum.collaborator.value,
+        RoleEnum.channel_manager.value
+    }
+    
+    # Check if user is part of the channel with collaborator role
+    channel_user = session.exec(
+        select(ChannelUser).join(Role).where(
+            ChannelUser.user_id == user_id,
+            ChannelUser.channel_id == channel_id,
+            Role.name.in_(allowed)
+        )
+    ).first()
+    
+    if not channel_user:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"User with ID {user_id} is not a collaborator in channel {channel_id}"
+        )
 
 def get_workspace_id_by_workspacechannel(
     channel_id: int,

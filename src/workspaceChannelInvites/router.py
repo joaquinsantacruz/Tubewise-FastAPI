@@ -13,7 +13,6 @@ from common.mail.mail_service import send_email
 from src.workspaceChannelInvites.utils import to_utc, convert_invites_to_public, convert_invite_to_public
 router = APIRouter()
 
-from sqlmodel import select
 from sqlalchemy.orm import selectinload  
 
 

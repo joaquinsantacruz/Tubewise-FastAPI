@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from sqlmodel import Session, select
-from typing import Annotated, List
+from typing import List
 from src.db import get_session
 from src.users.models import User, UserPublic, UserUpdate
 from src.users.utils import extract_s3_key_from_url, convert_s3_to_cloudfront_url, get_profile_picture_bucket_config
@@ -22,7 +22,7 @@ def get_current_user_profile(
     current_user: User = Depends(get_current_user),
 ):
     if not current_user:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     return current_user
 
 
@@ -33,8 +33,8 @@ def update_user(
     session: Session = Depends(get_session)
 ):
     if not current_user:
-        raise HTTPException(status_code=404, detail="User not found")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
     user_data = user_update.model_dump(exclude_unset=True)
     current_user.sqlmodel_update(user_data)
     session.add(current_user)
@@ -59,8 +59,8 @@ def delete_user(
     
     user = session.get(User, user_id)
     if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
     session.delete(user)
     session.commit()
     return None
@@ -85,8 +85,8 @@ async def upload_profile_picture(
     @throws {500} - If upload fails
     """
     if not current_user:
-        raise HTTPException(status_code=404, detail="User not found")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
     # Validate file type
     allowed_types = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"]
     if file.content_type not in allowed_types:
@@ -170,8 +170,8 @@ async def delete_profile_picture(
     @throws {404} - If user not found
     """
     if not current_user:
-        raise HTTPException(status_code=404, detail="User not found")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
     if current_user.profile_picture:
         try:
             # Get bucket configuration

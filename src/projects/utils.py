@@ -2,92 +2,16 @@ from sqlmodel import Session, select
 from fastapi import HTTPException, status
 from typing import Optional, List
 from datetime import date
-from src.project_tasks.models import FreestyleTaskCreate, ProjectTask, ProjectTaskPublic, TaskStatus, TaskStatusEnum
+from src.project_tasks.models import FreestyleTaskCreate, ProjectTask, TaskStatus, TaskStatusEnum
 from src.project_templates.models import ProjectTemplate
 from src.project_tasks.utils import assign_tasks_to_project_from_template
 from src.categories.models import IdeaCategory
 from src.ideas.models import Idea
 from src.projects.models import Project, ProjectDetailsWithActions, ProjectPublic, ProjectStatus, ProjectStatusEnum, ProjectWithDetails
-from src.roles.models import Role, RoleEnum
 from src.users.models import User
-from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
- 
+from src.workspaceChannels.models import WorkspaceChannel
+from src.middleware.permissions import check_user_is_channel_manager, validate_user_is_channel_manager, validate_user_channel_access
 
-def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
-    """
-    Check if a user is a channel manager for a specific channel.
-    
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-        
-    Returns:
-        bool: True if user is a channel manager, False otherwise
-    """
-    statement = select(ChannelUser).join(Role).where(
-        ChannelUser.user_id == user_id,
-        ChannelUser.channel_id == channel_id,
-        Role.name == RoleEnum.channel_manager
-    )
-    result = session.exec(statement).first()
-    return result is not None
-
-
-def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> None:
-    """
-    Validate that a user is a channel manager for a specific channel, raise exception if not.
-    
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-        
-    Raises:
-        HTTPException: If user is not a channel manager for the channel
-    """
-    if not check_user_is_channel_manager(user_id, channel_id, session):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only channel managers can perform this action"
-        )
-
-
-def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:
-    """
-    Check if a user has access to a specific channel.
-
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-
-    Returns:
-        bool: True if user has access, False otherwise
-    """
-    stmt = select(ChannelUser).where(
-        ChannelUser.user_id == user_id, 
-        ChannelUser.channel_id == channel_id
-    )
-    return session.exec(stmt).first() is not None
-
-def validate_user_channel_access(user_id: int, channel_id: int, session: Session) -> None:
-    """
-    Validate that a user has access to a channel, raise exception if not.
-
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-
-    Raises:
-        HTTPException: If user doesn't have access to the channel
-    """
-    if not check_user_channel_access(user_id, channel_id, session):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User does not have access to this channel"
-        )
 
 def get_project_with_validation(project_id: int, user_id: int, session: Session) -> Project:
     """
@@ -107,13 +31,13 @@ def get_project_with_validation(project_id: int, user_id: int, session: Session)
     
     project = session.get(Project, project_id)
     if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+
     # Get related data
     idea = session.exec(select(Idea).where(Idea.id == project.idea_id)).first()
     if not idea:
-        raise HTTPException(status_code=404, detail="Idea not found for this project")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Idea not found for this project")
+
     validate_user_is_channel_manager(user_id, idea.channel_id, session)
     
     # Populate relationships for response
@@ -342,7 +266,7 @@ def create_project(
     ).first()
 
     if not priority_id:
-        raise HTTPException(status_code=404, detail="Idea not found or has no priority set")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Idea not found or has no priority set")
 
     if template_id:
         assign_tasks_to_project_from_template(project_id=project.id, template_id=template_id, priority_id=priority_id, session=session)
@@ -357,8 +281,8 @@ def get_tasks_by_project_id(
 ) -> dict:
     project = session.get(Project, project_id)
     if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+
     validate_user_is_channel_manager(current_user_id, project.channel_id, session)
 
     tasks = session.exec(
@@ -413,8 +337,8 @@ def get_tasks_by_project_id_for_collaborators(
     """
     project = session.get(Project, project_id)
     if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+
     tasks = session.exec(
         select(ProjectTask).where(
             ProjectTask.project_id == project_id,

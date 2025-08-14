@@ -14,7 +14,7 @@ from src.project_tasks.models import (
     AttachmentPreviewResponse, AttachmentDownloadResponse
 )
 from src.project_tasks.utils import (
-    mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, 
+    mark_task_as_submitted, upload_links_to_task, 
     get_user_assigned_tasks, generate_presigned_upload_url, generate_presigned_download_url,
     validate_file_size, generate_unique_s3_key, build_task_with_details, verify_user_has_task_access
 )
@@ -27,6 +27,7 @@ from src.users.models import User
 from src.workspaceChannels.models import ChannelUser
 from src.logging_config import get_logger
 from src.notifications.service import create_notification
+from src.middleware.permissions import validate_user_is_channel_manager
 
 logger = get_logger(__name__)
 

@@ -1,6 +1,5 @@
-from fastapi import Depends, HTTPException
+from fastapi import HTTPException
 from sqlmodel import Session, select
-from src.db import get_session
 from src.users.models import User
 import secrets
 import os

@@ -3,97 +3,17 @@ from sqlmodel import Session, select
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
 from src.ideas.models import Idea, IdeaState, IdeaStateEnum
-from src.workspaceChannels.models import ChannelUser
-from src.roles.models import Role, RoleEnum
 from src.categories.utils import apply_category_filter 
 from src.categories.models import IdeaCategory
 from src.projects.models import Project
 from src.chat.models import ChatProjectThread, ChatTaskThread
 from src.project_tasks.models import ProjectTask
-
-
-def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
-    """
-    Check if a user is a channel manager for a specific channel.
-    
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-        
-    Returns:
-        bool: True if user is a channel manager, False otherwise
-    """
-    statement = select(ChannelUser).join(Role).where(
-        ChannelUser.user_id == user_id,
-        ChannelUser.channel_id == channel_id,
-        Role.name == RoleEnum.channel_manager
-    )
-    result = session.exec(statement).first()
-    return result is not None
-
-
-def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> None:
-    """
-    Validate that a user is a channel manager for a specific channel, raise exception if not.
-    
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-        
-    Raises:
-        HTTPException: If user is not a channel manager for the channel
-    """
-    if not check_user_is_channel_manager(user_id, channel_id, session):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only channel managers can perform this action"
-        )
-
-
-def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:
-    """
-    Check if a user has access to a specific channel.
-    
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-        
-    Returns:
-        bool: True if user has access, False otherwise
-    """
-    statement = select(ChannelUser).where(
-        ChannelUser.user_id == user_id,
-        ChannelUser.channel_id == channel_id
-    )
-    result = session.exec(statement).first()
-    return result is not None
-
-
-def validate_user_channel_access(user_id: int, channel_id: int, session: Session) -> None:
-    """
-    Validate that a user has access to a channel, raise exception if not.
-    
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-        
-    Raises:
-        HTTPException: If user doesn't have access to the channel
-    """
-    if not check_user_channel_access(user_id, channel_id, session):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User does not have access to this channel"
-        )
+from src.middleware.permissions import validate_user_is_channel_manager
 
 
 def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Idea:
     """
-    Get an idea by ID with validation that the user has access to it.
+    Get an idea by ID with validation that the user is channel manager.
     
     Args:
         idea_id: The ID of the idea
@@ -104,9 +24,8 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
         Idea: The idea object
         
     Raises:
-        HTTPException: If idea not found or user doesn't have access
+        HTTPException: If idea not found or user is not a channel manager
     """
-    # Get the idea
     statement = select(Idea).where(Idea.id == idea_id)
     idea = session.exec(statement).first()
     
@@ -116,8 +35,7 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
             detail="Idea not found"
         )
     
-    # Check if user has access to the channel
-    validate_user_channel_access(user_id, idea.channel_id, session)
+    validate_user_is_channel_manager(user_id, idea.channel_id, session)
     
     return idea
 
@@ -130,10 +48,23 @@ def get_ideas_for_channel(
     priority_id: Optional[int] = None
 ) -> List[dict]:
     """
-    Get all ideas for a specific channel with categories (as strings) and user access validation.
+    Get all ideas for a specific channel with categories (as strings).
+    
+    Args:
+        channel_id: The ID of the channel
+        user_id: The ID of the user requesting the ideas
+        session: Database session
+        category_ids: Optional list of category IDs to filter by
+        priority_id: Optional priority ID to filter by
+    
+    Returns:
+        List[dict]: List of ideas with categories as strings
+    
+    Raises:
+        HTTPException: If user is not a channel manager
     """
   
-    validate_user_channel_access(user_id, channel_id, session)
+    validate_user_is_channel_manager(user_id, channel_id, session)
 
     idea_state_id = session.exec(
         select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.idea)
