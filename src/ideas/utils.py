@@ -1,14 +1,16 @@
 from typing import List, Optional
-from sqlmodel import Session, select
-from sqlalchemy.orm import selectinload
+
 from fastapi import HTTPException, status
-from src.ideas.models import Idea, IdeaState, IdeaStateEnum
-from src.categories.utils import apply_category_filter 
+from sqlalchemy.orm import selectinload
+from sqlmodel import Session, select
+
 from src.categories.models import IdeaCategory
-from src.projects.models import Project
+from src.categories.utils import apply_category_filter
 from src.chat.models import ChatProjectThread, ChatTaskThread
-from src.project_tasks.models import ProjectTask
+from src.ideas.models import Idea, IdeaState, IdeaStateEnum
 from src.middleware.permissions import validate_user_is_channel_manager
+from src.project_tasks.models import ProjectTask
+from src.projects.models import Project
 
 
 def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Idea:

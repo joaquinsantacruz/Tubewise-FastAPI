@@ -1,16 +1,23 @@
-from sqlmodel import Session, select
-from fastapi import HTTPException, status
-from typing import Optional, List
 from datetime import date
-from src.project_tasks.models import FreestyleTaskCreate, ProjectTask, TaskStatus, TaskStatusEnum
-from src.project_templates.models import ProjectTemplate
-from src.project_tasks.utils import assign_tasks_to_project_from_template
+from typing import List, Optional
+
+from fastapi import HTTPException, status
+from sqlmodel import Session, select
+
 from src.categories.models import IdeaCategory
 from src.ideas.models import Idea
-from src.projects.models import Project, ProjectDetailsWithActions, ProjectPublic, ProjectStatus, ProjectStatusEnum, ProjectWithDetails
+from src.middleware.permissions import (check_user_is_channel_manager,
+                                        validate_user_channel_access,
+                                        validate_user_is_channel_manager)
+from src.project_tasks.models import (FreestyleTaskCreate, ProjectTask,
+                                      TaskStatus, TaskStatusEnum)
+from src.project_tasks.utils import assign_tasks_to_project_from_template
+from src.project_templates.models import ProjectTemplate
+from src.projects.models import (Project, ProjectDetailsWithActions,
+                                 ProjectPublic, ProjectStatus,
+                                 ProjectStatusEnum, ProjectWithDetails)
 from src.users.models import User
 from src.workspaceChannels.models import WorkspaceChannel
-from src.middleware.permissions import check_user_is_channel_manager, validate_user_is_channel_manager, validate_user_channel_access
 
 
 def get_project_with_validation(project_id: int, user_id: int, session: Session) -> Project:

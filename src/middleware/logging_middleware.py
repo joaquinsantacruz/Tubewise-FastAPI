@@ -1,10 +1,11 @@
-import time
 import json
-import logging
-from typing import Dict, Any
+import time
+from typing import Any, Dict
+
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
+
 from src.logging_config import get_logger, log_request_info, log_response_info
 from src.middleware.sns_alert import send_api_error_alert
 
@@ -198,7 +199,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
                 # Basic JWT decode without verification (just for user ID)
                 import base64
                 import json
-                
+
                 # JWT has 3 parts separated by dots
                 parts = token.split('.')
                 if len(parts) == 3:

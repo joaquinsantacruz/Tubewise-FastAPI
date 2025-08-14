@@ -1,19 +1,23 @@
 import logging
 import os
+from datetime import date, datetime, timezone
+from typing import List, Optional
+
 import boto3
-from typing import Optional, List
+from botocore.client import Config
+from botocore.exceptions import ClientError, NoCredentialsError
 from fastapi import HTTPException
 from sqlmodel import Session, select
-from datetime import date, datetime, timezone
-from botocore.exceptions import ClientError, NoCredentialsError
-from botocore.client import Config
+
+from src.ideas.models import Idea
+from src.project_tasks.models import (FreestyleTaskCreate, LinkRequest,
+                                      ProjectTask, ProjectTaskExternalLink,
+                                      TaskStatus, TaskStatusEnum)
+from src.projects.models import Project, ProjectPublic
 from src.roles.models import Role, RoleEnum
 from src.template_tasks.models import TemplateTask
-from src.project_tasks.models import FreestyleTaskCreate, LinkRequest, ProjectTask, ProjectTaskExternalLink, TaskStatus, TaskStatusEnum
-from src.workspaceChannels.models import ChannelUser
-from src.projects.models import Project, ProjectPublic
-from src.workspaceChannels.models import WorkspaceChannel
-from src.ideas.models import Idea
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+
 
 def assign_tasks_to_project_from_template(
     project_id: int,
@@ -427,12 +431,12 @@ def build_task_with_details(task: ProjectTask, session: Session) -> dict:
     Raises:
         HTTPException: If required related data is not found
     """
-    from src.projects.models import Project
     from src.ideas.models import Idea
+    from src.priorities.models import Priority
+    from src.projects.models import Project
     from src.template_tasks.models import TemplateTask
     from src.users.models import User
-    from src.priorities.models import Priority
-    
+
     # Get project
     project = session.get(Project, task.project_id)
     if not project:

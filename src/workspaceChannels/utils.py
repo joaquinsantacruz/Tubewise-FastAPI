@@ -1,14 +1,16 @@
 from datetime import datetime, timezone
-from fastapi import HTTPException, status
-from sqlmodel import select, Session
 from typing import List
-from src.roles.models import Role, RoleEnum
-from src.project_templates.models import ProjectTemplate
-from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
-from src.template_tasks.models import TemplateTask
+
+from fastapi import HTTPException, status
+from sqlmodel import Session, select
+
 from src.project_tasks.models import ProjectTask
+from src.project_templates.models import ProjectTemplate
 from src.projects.models import Project
+from src.roles.models import Role, RoleEnum
+from src.template_tasks.models import TemplateTask
 from src.users.models import User
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 
 
 def validate_collaborator_exists(

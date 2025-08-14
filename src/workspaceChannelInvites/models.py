@@ -1,10 +1,13 @@
 from datetime import datetime, timezone
-from typing import Optional
-from sqlmodel import Field, SQLModel, Relationship
-import sqlalchemy as sa
 from enum import Enum
-from src.workspaceChannels.models import WorkspaceChannelMinimal, WorkspaceChannel
+from typing import Optional
+
+import sqlalchemy as sa
+from sqlmodel import Field, Relationship, SQLModel
+
 from src.users.models import User
+from src.workspaceChannels.models import (WorkspaceChannel,
+                                          WorkspaceChannelMinimal)
 
 
 class InviteStatus(str, Enum):

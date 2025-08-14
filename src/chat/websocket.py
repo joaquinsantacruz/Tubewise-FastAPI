@@ -1,29 +1,26 @@
-from fastapi import WebSocket, WebSocketDisconnect, WebSocketException, Depends, HTTPException
-from sqlmodel import Session, select
-from typing import Dict, List, Optional, Set
-import json
 import asyncio
+import json
 import time
 from datetime import datetime
-from src.db import get_session
+from typing import Dict, List, Optional, Set
+
+from fastapi import Depends, WebSocket, WebSocketDisconnect, WebSocketException
+from sqlmodel import Session, select
+
 from src.auth.utils import get_current_user_ws
-from src.users.models import User
-from src.chat.models import (
-    ChatGroup, ChatGroupMessage, ChatProjectThread, ChatProjectMessage,
-    ChatTaskThread, ChatTaskMessage, UnreadCount
-)
-from src.projects.models import Project
-from src.project_tasks.models import ProjectTask
-from src.chat.utils import (
-    increment_unread_count_for_thread_participants, 
-    get_thread_participants,
-    get_all_unread_counts_for_user,
-    mark_thread_as_read,
-    calculate_unread_count_for_user,
-    get_workspace_users
-)
+from src.chat.models import (ChatGroup, ChatGroupMessage, ChatProjectMessage,
+                             ChatProjectThread, ChatTaskMessage,
+                             ChatTaskThread, UnreadCount)
 from src.chat.router import check_user_channel_access
+from src.chat.utils import (calculate_unread_count_for_user,
+                            get_all_unread_counts_for_user,
+                            increment_unread_count_for_thread_participants,
+                            mark_thread_as_read)
+from src.db import get_session
 from src.logging_config import get_logger
+from src.project_tasks.models import ProjectTask
+from src.projects.models import Project
+from src.users.models import User
 
 # Get logger for this module
 logger = get_logger(__name__)

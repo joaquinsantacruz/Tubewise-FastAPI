@@ -1,9 +1,10 @@
-import logging
 import json
+import logging
 import os
-import boto3
 from datetime import datetime
-from typing import Dict, Any
+from typing import Any, Dict
+
+import boto3
 from botocore.exceptions import ClientError
 from dotenv import load_dotenv
 

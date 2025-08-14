@@ -1,10 +1,11 @@
 """
 Quick script to check database status
 """
-from sqlmodel import Session, select, text
+from sqlmodel import Session, text
+
+import src.models
 from src.db import engine
 from src.logging_config import get_logger
-import src.models
 
 # Get logger for this script
 logger = get_logger(__name__)

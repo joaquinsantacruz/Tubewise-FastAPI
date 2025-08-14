@@ -3,6 +3,7 @@ Database seeder for default values
 This script populates tables that require default enum values
 """
 from sqlmodel import Session, select
+
 from src.db import engine
 from src.logging_config import get_logger
 
@@ -11,12 +12,11 @@ logger = get_logger(__name__)
 
 # Import all models to ensure they are registered with SQLModel
 import src.models
-
-from src.projects.models import ProjectStatus, ProjectStatusEnum
-from src.priorities.models import Priority, PriorityEnum
-from src.roles.models import Role, RoleEnum
 from src.ideas.models import IdeaState, IdeaStateEnum
+from src.priorities.models import Priority, PriorityEnum
 from src.project_tasks.models import TaskStatus, TaskStatusEnum
+from src.projects.models import ProjectStatus, ProjectStatusEnum
+from src.roles.models import Role, RoleEnum
 
 
 def seed_project_statuses(session: Session):

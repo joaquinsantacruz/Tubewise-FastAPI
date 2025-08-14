@@ -1,21 +1,25 @@
 import json
 import os
 from collections import defaultdict
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlmodel import Session, select
 from typing import List
-from src.db import get_session
-from src.auth.utils import get_current_user
-from src.users.models import User, UserWithRole
-from src.workspaceChannels.models import WorkspaceChannel, ChannelUser
-from src.roles.models import Role
-from src.workspaces.models import Workspace, WorkspaceWithChannels
-from src.workspaceChannels.models import WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, YoutubeRedirectResponse
-from src.workspaceChannels.utils import create_default_project_template, unassign_user_tasks_from_channel
 
 import googleapiclient.discovery
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from google_auth_oauthlib.flow import Flow
+from sqlmodel import Session, select
 
+from src.auth.utils import get_current_user
+from src.db import get_session
+from src.roles.models import Role
+from src.users.models import User, UserWithRole
+from src.workspaceChannels.models import (ChannelUser, WorkspaceChannel,
+                                          WorkspaceChannelCreate,
+                                          WorkspaceChannelPublic,
+                                          WorkspaceChannelUpdate,
+                                          YoutubeRedirectResponse)
+from src.workspaceChannels.utils import (create_default_project_template,
+                                         unassign_user_tasks_from_channel)
+from src.workspaces.models import Workspace, WorkspaceWithChannels
 
 router = APIRouter()
 

@@ -1,14 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
-from sqlmodel import Session, select
-from typing import List
-from src.db import get_session
-from src.users.models import User, UserPublic, UserUpdate
-from src.users.utils import extract_s3_key_from_url, convert_s3_to_cloudfront_url, get_profile_picture_bucket_config
-from src.auth.utils import get_current_user
-from src.logging_config import get_logger
-from dotenv import load_dotenv
 import uuid
-from common.s3_utils import upload_file_to_s3, delete_file_from_s3
+from typing import List
+
+from common.s3_utils import delete_file_from_s3, upload_file_to_s3
+from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from sqlmodel import Session, select
+
+from src.auth.utils import get_current_user
+from src.db import get_session
+from src.logging_config import get_logger
+from src.users.models import User, UserPublic, UserUpdate
+from src.users.utils import (convert_s3_to_cloudfront_url,
+                             extract_s3_key_from_url,
+                             get_profile_picture_bucket_config)
 
 # Get logger for this module
 logger = get_logger(__name__)

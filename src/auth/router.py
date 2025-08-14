@@ -1,28 +1,32 @@
+import logging
 import os
 import uuid
-import logging
-from datetime import timedelta, datetime, timezone
+from datetime import timedelta
 
 import jwt
-from dotenv import load_dotenv
 from authlib.integrations.starlette_client import OAuth
-from fastapi import APIRouter, Depends, HTTPException, status, Body, BackgroundTasks, UploadFile, File, Form
+from common.mail.mail_service import send_forgot_password_email
+from common.s3_utils import upload_file_to_s3
+from dotenv import load_dotenv
+from fastapi import (APIRouter, BackgroundTasks, Body, Depends, File, Form,
+                     HTTPException, UploadFile, status)
 from pydantic import EmailStr
 from sqlmodel import Session, select
 from starlette.config import Config
-from starlette.responses import JSONResponse
 from starlette.requests import Request
+from starlette.responses import JSONResponse
 
+from src.auth.models import (GoogleRedirectResponse, GoogleTokenRequest,
+                             LogInUserResponse, PasswordResetRequest,
+                             RefreshTokenRequest, RefreshTokenResponse, Token)
+from src.auth.utils import (check_token_expiration, create_jwt_token,
+                            hash_password, verify_google_token,
+                            verify_password)
 from src.db import get_session
-from src.users.models import User, UserCreate, UserLogin, UserPublic
-from src.auth.models import GoogleRedirectResponse, GoogleTokenRequest, LogInUserResponse, PasswordResetRequest, RefreshTokenRequest, RefreshTokenResponse, Token
-from src.auth.utils import (
-    create_jwt_token, hash_password, verify_google_token, verify_password,
-    check_token_expiration
-)
-from src.users.utils import get_profile_picture_bucket_config, convert_s3_to_cloudfront_url, get_user_by_email
-from common.mail.mail_service import send_forgot_password_email
-from common.s3_utils import upload_file_to_s3
+from src.users.models import User, UserLogin, UserPublic
+from src.users.utils import (convert_s3_to_cloudfront_url,
+                             get_profile_picture_bucket_config,
+                             get_user_by_email)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

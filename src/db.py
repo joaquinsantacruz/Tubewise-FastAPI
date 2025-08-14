@@ -1,9 +1,10 @@
 import os
 from typing import Annotated
-from sqlmodel import SQLModel, create_engine, Session
-from sqlalchemy.pool import QueuePool
+
 from dotenv import load_dotenv
 from fastapi import Depends
+from sqlalchemy.pool import QueuePool
+from sqlmodel import Session, create_engine
 
 load_dotenv()
 

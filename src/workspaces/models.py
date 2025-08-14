@@ -1,9 +1,12 @@
 from datetime import datetime, timezone
 from typing import List, Optional
+
 from pydantic import BaseModel
-from sqlmodel import Field, SQLModel, Relationship
+from sqlmodel import Field, Relationship, SQLModel
+
 from src.categories.models import Category
-from src.workspaceChannels.models import WorkspaceChannelMinimal, WorkspaceChannelWithUsers
+from src.workspaceChannels.models import (WorkspaceChannelMinimal,
+                                          WorkspaceChannelWithUsers)
 
 
 class WorkspaceBase(SQLModel):

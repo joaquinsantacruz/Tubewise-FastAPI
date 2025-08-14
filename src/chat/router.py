@@ -1,26 +1,26 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlmodel import Session, select
-from typing import List, Optional
 from datetime import datetime
-from src.db import get_session
-from src.auth.utils import get_current_user
-from src.users.models import User
-from src.chat.models import (
-    ChatGroup, ChatGroupMessage, ChatProjectThread, ChatProjectMessage,
-    ChatTaskThread, ChatTaskMessage, UnreadCount, UnreadCountResponse,
-    MarkReadRequest, MarkReadResponse, UnreadCountsSummary
-)
-from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
-from src.projects.models import Project
-from src.project_tasks.models import ProjectTask
-from src.projects.utils import check_user_is_channel_manager
-from src.ideas.models import Idea
-from src.chat.utils import (
-    get_all_unread_counts_for_user,
-    mark_thread_as_read,
-    calculate_unread_count_for_user
-)
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
+from sqlmodel import Session, select
+
+from src.auth.utils import get_current_user
+from src.chat.models import (ChatGroup, ChatGroupMessage, ChatProjectMessage,
+                             ChatProjectThread, ChatTaskMessage,
+                             ChatTaskThread, MarkReadRequest, MarkReadResponse,
+                             UnreadCount, UnreadCountResponse,
+                             UnreadCountsSummary)
+from src.chat.utils import (calculate_unread_count_for_user,
+                            get_all_unread_counts_for_user,
+                            mark_thread_as_read)
+from src.db import get_session
+from src.ideas.models import Idea
+from src.project_tasks.models import ProjectTask
+from src.projects.models import Project
+from src.projects.utils import check_user_is_channel_manager
+from src.users.models import User
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 
 router = APIRouter(tags=["chat"])
 

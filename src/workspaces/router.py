@@ -1,12 +1,18 @@
 from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 
 from src.auth.utils import get_current_user
-from src.workspaces.models import Workspace, WorkspacePublic, WorkspaceCreate, WorkspaceWithChannels, WorkspaceWithChannelsAndUsers
 from src.db import get_session
 from src.users.models import User
-from src.workspaceChannels.models import ChannelUserPublic, WorkspaceChannel, ChannelUser, WorkspaceChannelMinimal, WorkspaceChannelWithUsers
+from src.workspaceChannels.models import (ChannelUser, ChannelUserPublic,
+                                          WorkspaceChannel,
+                                          WorkspaceChannelMinimal,
+                                          WorkspaceChannelWithUsers)
+from src.workspaces.models import (Workspace, WorkspaceCreate, WorkspacePublic,
+                                   WorkspaceWithChannels,
+                                   WorkspaceWithChannelsAndUsers)
 
 router = APIRouter()
 
