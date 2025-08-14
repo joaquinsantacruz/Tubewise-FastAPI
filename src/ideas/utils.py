@@ -15,7 +15,7 @@ from src.projects.models import Project
 
 def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Idea:
     """
-    Get an idea by ID with validation that the user has access to it.
+    Get an idea by ID with validation that the user is channel manager.
     
     Args:
         idea_id: The ID of the idea
@@ -26,7 +26,7 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
         Idea: The idea object
         
     Raises:
-        HTTPException: If idea not found or user doesn't have access
+        HTTPException: If idea not found or user is not a channel manager
     """
     statement = select(Idea).where(Idea.id == idea_id)
     idea = session.exec(statement).first()
@@ -50,7 +50,20 @@ def get_ideas_for_channel(
     priority_id: Optional[int] = None
 ) -> List[dict]:
     """
-    Get all ideas for a specific channel with categories (as strings) and user access validation.
+    Get all ideas for a specific channel with categories (as strings).
+    
+    Args:
+        channel_id: The ID of the channel
+        user_id: The ID of the user requesting the ideas
+        session: Database session
+        category_ids: Optional list of category IDs to filter by
+        priority_id: Optional priority ID to filter by
+    
+    Returns:
+        List[dict]: List of ideas with categories as strings
+    
+    Raises:
+        HTTPException: If user is not a channel manager
     """
   
     validate_user_is_channel_manager(user_id, channel_id, session)
