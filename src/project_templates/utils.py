@@ -6,8 +6,8 @@ from src.project_templates.models import ProjectTemplate
 from src.projects.models import Project
 from src.roles.models import Role, RoleEnum
 from src.template_tasks.models import TemplateTask
-from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+from src.workspaceChannels.utils import validate_collaborator_exists
 
 
 def get_project_template_tasks(project_template_id: int, session: Session):
