@@ -20,7 +20,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """Upgrade schema."""
-    op.add_column('project_tasks', sa.Column('order', sa.Integer(), nullable=True))
+    op.add_column('project_tasks', sa.Column('order', sa.Integer(), nullable=True, index=True))
 
 
 def downgrade() -> None:
