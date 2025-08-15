@@ -7,11 +7,11 @@ from sqlmodel import Session
 from src.auth.utils import get_current_user
 from src.db import get_session
 from src.ideas.models import Idea
-from src.project_tasks.models import FreestyleTaskCreate, TaskWithDetails
+from src.project_tasks.models import (FreestyleTaskCreate, ProjectTaskPublic,
+                                      TaskWithDetails)
 from src.project_tasks.utils import create_freestyle_task
-from src.projects.models import (Project, ProjectDetailsWithActions,
-                                 ProjectPublic, ProjectUpdate,
-                                 ProjectWithDetails)
+from src.projects.models import (ProjectDetailsWithActions, ProjectPublic,
+                                 ProjectUpdate, ProjectWithDetails)
 from src.projects.utils import (assign_deadline_to_tasks,
                                 create_freestyle_project, filter_projects,
                                 get_project_with_validation,
@@ -124,7 +124,7 @@ def create_freestyle_project_endpoint(
     return project
 
 
-@router.post("/{project_id}/freestyletask", response_model=ProjectPublic, status_code=status.HTTP_201_CREATED)
+@router.post("/{project_id}/freestyletask", response_model=ProjectTaskPublic, status_code=status.HTTP_201_CREATED)
 def create_freestyle_task_endpoint(
     project_id: int,
     task_details: FreestyleTaskCreate,
@@ -145,23 +145,11 @@ def create_freestyle_task_endpoint(
         session: Database session
         
     Returns:
-        ProjectPublic: The project containing the new task
+        ProjectTaskPublic: The created task
         
     Raises:
         HTTPException: 404 if project not found, 403 if user not authorized
     """
-    # Create the task in the existing project
     new_task = create_freestyle_task(project_id, task_details, current_user.id, session)
     
-    # Return the project information
-    project = session.get(Project, project_id)
-    return ProjectPublic(
-        id=project.id,
-        idea_id=project.idea_id,
-        channel_id=project.channel_id,
-        created_by=project.created_by,
-        status_id=project.status_id,
-        template_id=project.template_id,
-        created_at=project.created_at,
-        publish_date=project.publish_date
-    )
+    return new_task
