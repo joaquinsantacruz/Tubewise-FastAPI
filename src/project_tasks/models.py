@@ -149,6 +149,7 @@ class ProjectTaskPublic(SQLModel):
     status_id: int
     created_by: Optional[int]
     created_at: datetime
+    order: Optional[int]
     
     
 class ProjectTaskPublicWithUser(SQLModel):
@@ -165,6 +166,7 @@ class ProjectTaskPublicWithUser(SQLModel):
     status_id: int
     created_by: Optional[int]
     created_at: datetime
+    order: Optional[int]
     user: Optional[UserPublic]
 
 

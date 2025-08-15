@@ -38,9 +38,11 @@ def assign_tasks_to_project_from_template(
         priority_id (int, optional): Default priority ID. Default 1.
         status_id (int, optional): Default status ID. Default 1.
     """
-    # Get template tasks
+    # Get template tasks ordered by their 'order'
     template_tasks = session.exec(
-        select(TemplateTask).where(TemplateTask.template_id == template_id)
+        select(TemplateTask)
+        .where(TemplateTask.template_id == template_id)
+        .order_by(TemplateTask.order.asc())
     ).all()
 
     in_progress = False
@@ -164,7 +166,7 @@ def get_user_assigned_tasks(
     if priority_id:
         query = query.where(ProjectTask.priority_id == priority_id)
 
-    user_tasks = session.exec(query).all()
+    user_tasks = session.exec(query.order_by(ProjectTask.order.asc().nulls_last())).all()
 
     tasks_with_details = []
     
@@ -197,7 +199,7 @@ def get_user_assigned_tasks(
             "project_name": idea_title,
             "task": task
         }
-        
+
         tasks_with_details.append(task_detail)
     
     return tasks_with_details
@@ -487,6 +489,7 @@ def build_task_with_details(task: ProjectTask, session: Session) -> dict:
         "status_id": task.status_id,
         "created_by": task.created_by,
         "created_at": task.created_at,
+        "order": task.order,
         "project_title": project_title,
         "template_task_name": template_task_name,
         "assignee_name": assignee_name,
