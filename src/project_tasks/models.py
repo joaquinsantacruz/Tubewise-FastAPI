@@ -49,6 +49,7 @@ class ProjectTask(SQLModel, table=True):
     status_id: int = Field(default=1, foreign_key="task_statuses.id", index=True)
     created_by: Optional[int] = Field(default=None, foreign_key="users.id", index=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    order: Optional[int] = Field(default=None, index=True)
 
     # Relationships
     project: "Project" = Relationship()
@@ -148,6 +149,7 @@ class ProjectTaskPublic(SQLModel):
     status_id: int
     created_by: Optional[int]
     created_at: datetime
+    order: Optional[int]
     
     
 class ProjectTaskPublicWithUser(SQLModel):
@@ -164,6 +166,7 @@ class ProjectTaskPublicWithUser(SQLModel):
     status_id: int
     created_by: Optional[int]
     created_at: datetime
+    order: Optional[int]
     user: Optional[UserPublic]
 
 

@@ -293,7 +293,9 @@ def get_tasks_by_project_id(
     validate_user_is_channel_manager(current_user_id, project.channel_id, session)
 
     tasks = session.exec(
-        select(ProjectTask).where(ProjectTask.project_id == project_id)
+        select(ProjectTask)
+        .where(ProjectTask.project_id == project_id)
+        .order_by(ProjectTask.order.asc().nulls_last())
     ).all()
 
     task_list = []
@@ -311,11 +313,12 @@ def get_tasks_by_project_id(
             "status_id": task_data.status_id,
             "created_by": task_data.created_by,
             "created_at": task_data.created_at,
+            "order": task_data.order,
             "user": {
-            "id": task_data.assignee.id if task_data.assignee else None,
-            "name": task_data.assignee.name if task_data.assignee else None,
-            "email": task_data.assignee.email if task_data.assignee else None,
-            "profile_picture": task_data.assignee.profile_picture if task_data.assignee else None
+                "id": task_data.assignee.id if task_data.assignee else None,
+                "name": task_data.assignee.name if task_data.assignee else None,
+                "email": task_data.assignee.email if task_data.assignee else None,
+                "profile_picture": task_data.assignee.profile_picture if task_data.assignee else None
             } if task_data.assignee else None
 
         }
@@ -347,10 +350,12 @@ def get_tasks_by_project_id_for_collaborators(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
 
     tasks = session.exec(
-        select(ProjectTask).where(
+        select(ProjectTask)
+        .where(
             ProjectTask.project_id == project_id,
             ProjectTask.assignee_id == current_user_id
         )
+        .order_by(ProjectTask.order.asc().nulls_last())
     ).all()
 
     task_list = []
@@ -368,6 +373,7 @@ def get_tasks_by_project_id_for_collaborators(
             "status_id": task_data.status_id,
             "created_by": task_data.created_by,
             "created_at": task_data.created_at,
+            "order": task_data.order,
             "user": {
                 "id": task_data.assignee.id if task_data.assignee else None,
                 "name": task_data.assignee.name if task_data.assignee else None,
@@ -397,7 +403,9 @@ def get_project_actions(project_id: int, session: Session) -> str:
     """
     # Get all tasks for the project
     tasks = session.exec(
-        select(ProjectTask).where(ProjectTask.project_id == project_id)
+        select(ProjectTask)
+        .where(ProjectTask.project_id == project_id)
+        .order_by(ProjectTask.order.asc().nulls_last())
     ).all()
     
     # If no tasks exist, return "Assign tasks"
