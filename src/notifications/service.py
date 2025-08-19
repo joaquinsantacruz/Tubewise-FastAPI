@@ -6,7 +6,7 @@ from typing import Any, List, Optional
 from sqlmodel import Session, select
 
 from src.chat.websocket import manager
-from src.models import Notification
+from src.notifications.models import Notification
 
 
 def json_default(obj):
