@@ -6,10 +6,10 @@ from sqlmodel import Session, select
 from src.auth.utils import get_current_user
 from src.db import get_session
 from src.users.models import User
-from src.workspaceChannels.models import (ChannelUser, ChannelUserPublic,
-                                          WorkspaceChannel,
-                                          WorkspaceChannelMinimal,
-                                          WorkspaceChannelWithUsers)
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+from src.workspaceChannels.schemas import (ChannelUserPublic,
+                                           WorkspaceChannelMinimal,
+                                           WorkspaceChannelWithUsers)
 from src.workspaces.models import (Workspace, WorkspaceCreate, WorkspacePublic,
                                    WorkspaceWithChannels,
                                    WorkspaceWithChannelsAndUsers)

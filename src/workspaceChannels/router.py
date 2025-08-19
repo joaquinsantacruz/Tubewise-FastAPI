@@ -13,8 +13,8 @@ from src.db import get_session
 from src.roles.models import Role
 from src.users.models import User
 from src.users.schemas import UserWithRole
-from src.workspaceChannels.models import (ChannelUser, WorkspaceChannel,
-                                          WorkspaceChannelCreate,
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+from src.workspaceChannels.schemas import (WorkspaceChannelCreate,
                                           WorkspaceChannelPublic,
                                           WorkspaceChannelUpdate,
                                           YoutubeRedirectResponse)

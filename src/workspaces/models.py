@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlmodel import Field, Relationship, SQLModel
 
 from src.categories.models import Category
-from src.workspaceChannels.models import (WorkspaceChannelMinimal,
+from src.workspaceChannels.schemas import (WorkspaceChannelMinimal,
                                           WorkspaceChannelWithUsers)
 
 

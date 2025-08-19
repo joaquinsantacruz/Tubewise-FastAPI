@@ -4,10 +4,11 @@ from src.users.schemas import UserCreate, UserUpdate, UserPublic, UserLogin
 from src.workspaces.models import (
     Workspace, WorkspaceCreate, WorkspaceUpdate, WorkspacePublic, WorkspaceWithDetails
 )
-from src.workspaceChannels.models import (
-    WorkspaceChannel, WorkspaceChannelCreate, WorkspaceChannelUpdate, 
+from src.workspaceChannels.models import WorkspaceChannel, ChannelUser
+from src.workspaceChannels.schemas import (
+    WorkspaceChannelCreate, WorkspaceChannelUpdate, 
     WorkspaceChannelPublic, WorkspaceChannelWithDetails,
-    ChannelUser, ChannelUserCreate, ChannelUserUpdate, ChannelUserPublic
+    ChannelUserCreate, ChannelUserUpdate, ChannelUserPublic
 )
 from src.roles.models import Role
 from src.roles.schemas import RoleCreate, RoleUpdate, RolePublic
