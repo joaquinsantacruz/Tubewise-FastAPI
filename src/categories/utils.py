@@ -3,7 +3,8 @@ from typing import List, Optional
 from sqlalchemy.sql import Select
 from sqlmodel import Session, select
 
-from src.categories.models import Category, CategoryCreate, IdeaCategory
+from src.categories.models import Category, IdeaCategory
+from src.categories.schemas import CategoryCreate
 from src.ideas.models import Idea
 
 
