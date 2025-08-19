@@ -6,7 +6,7 @@ from sqlmodel import Field, Relationship, SQLModel
 
 from src.users.models import User
 from src.workspaceChannels.models import WorkspaceChannel
-from workspaceChannelInvites.enums import InviteStatus
+from src.workspaceChannelInvites.enums import InviteStatus
 
 
 class WorkspaceChannelInvite(SQLModel, table=True):

@@ -3,7 +3,7 @@ from datetime import datetime
 from sqlmodel import SQLModel
 
 from src.workspaceChannels.schemas import WorkspaceChannelMinimal
-from workspaceChannelInvites.enums import InviteStatus
+from src.workspaceChannelInvites.enums import InviteStatus
 
 class WorkspaceChannelInviteCreate(SQLModel):
     """Schema for creating a workspace invite"""

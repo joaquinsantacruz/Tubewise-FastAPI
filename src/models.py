@@ -28,6 +28,7 @@ from src.ideas.schemas import (
 from src.projects.models import Project, ProjectStatus
 from src.projects.schemas import (
     ProjectCreate, ProjectUpdate, ProjectPublic, ProjectWithDetails,
+    ProjectDetailsWithActions,
     ProjectStatusCreate, ProjectStatusUpdate, ProjectStatusPublic
 )
 from src.workspaceChannelInvites.models import WorkspaceChannelInvite
@@ -51,27 +52,31 @@ from src.project_tasks.models import (
 )
 from src.project_tasks.schemas import (
     ProjectTaskCreate, ProjectTaskUpdate, ProjectTaskPublic, ProjectTaskPublicWithUser,
-    ProjectTaskWithDetails, ProjectTaskAttachmentCreate, ProjectTaskAttachmentUpdate, 
+    ProjectTaskWithDetails, TaskWithDetails,
+    ProjectTaskAttachmentCreate, ProjectTaskAttachmentUpdate, 
     ProjectTaskAttachmentPublic, ProjectTaskExternalLinkCreate,
     ProjectTaskExternalLinkUpdate, ProjectTaskExternalLinkPublic,
-    TaskStatusCreate, TaskStatusUpdate, TaskStatusPublic
+    TaskStatusCreate, TaskStatusUpdate, TaskStatusPublic,
+    FreestyleTaskCreate, MyTaskResponse, MyTasksListResponse,
+    AttachmentUploadRequest, AttachmentUploadResponse, AttachmentConfirmRequest,
+    TaskDeliveryRequest, TaskDeliveryResponse, TaskAttachmentsAndLinksResponse,
+    AttachmentPreviewResponse, AttachmentDownloadResponse,
+    ProjectTaskAttachmentWithPresignedUrl, FileUploadUrlResponse
 )
 from src.chat.models import (
     ChatGroup, ChatGroupMessage, ChatProjectThread, ChatProjectMessage,
-    ChatTaskThread, ChatTaskMessage
+    ChatTaskThread, ChatTaskMessage, UnreadCount
 )
+from src.notifications.models import Notification
 
 __all__ = [
-    # Auth
-    "Token",
-    
     # Users
     "User", "UserCreate", "UserUpdate", "UserPublic", "UserLogin",
     
     # Workspaces
     "Workspace", "WorkspaceCreate", "WorkspaceUpdate", "WorkspacePublic", "WorkspaceWithDetails",
     
-    # Channels
+    # Workspace Channels
     "WorkspaceChannel", "WorkspaceChannelCreate", "WorkspaceChannelUpdate", 
     "WorkspaceChannelPublic", "WorkspaceChannelWithDetails",
     "ChannelUser", "ChannelUserCreate", "ChannelUserUpdate", "ChannelUserPublic",
@@ -91,14 +96,9 @@ __all__ = [
     "IdeaState", "IdeaStateCreate", "IdeaStateUpdate", "IdeaStatePublic",
     
     # Projects
-    "Project", "ProjectCreate", "ProjectUpdate", "ProjectPublic", "ProjectWithDetails",
+    "Project", "ProjectCreate", "ProjectUpdate", "ProjectPublic", "ProjectWithDetails", 
+    "ProjectDetailsWithActions",
     "ProjectStatus", "ProjectStatusCreate", "ProjectStatusUpdate", "ProjectStatusPublic",
-    
-    # Tasks
-    "Task", "TaskCreate", "TaskUpdate", "TaskPublic", "TaskWithDetails",
-    "TaskStatus", "TaskStatusCreate", "TaskStatusUpdate", "TaskStatusPublic",
-    "TaskAttachment", "TaskAttachmentCreate", "TaskAttachmentUpdate", "TaskAttachmentPublic",
-    "TaskNote", "TaskNoteCreate", "TaskNoteUpdate", "TaskNotePublic",
 
     # Workspace Channel Invites
     "WorkspaceChannelInvite", "WorkspaceChannelInviteCreate", "WorkspaceChannelInvitePublic",
@@ -114,14 +114,21 @@ __all__ = [
     
     # Project Tasks
     "ProjectTask", "ProjectTaskCreate", "ProjectTaskUpdate", "ProjectTaskPublic", "ProjectTaskPublicWithUser",
-    "ProjectTaskWithDetails", "ProjectTaskAttachment", "ProjectTaskAttachmentCreate", "ProjectTaskAttachmentUpdate", 
-    "ProjectTaskAttachmentPublic", "ProjectTaskExternalLink", "ProjectTaskExternalLinkCreate", 
-    "ProjectTaskExternalLinkUpdate", "ProjectTaskExternalLinkPublic", "TaskStatus", "TaskStatusCreate", 
-    "TaskStatusUpdate", "TaskStatusPublic"
+    "ProjectTaskWithDetails", "TaskWithDetails",
+    "ProjectTaskAttachment", "ProjectTaskAttachmentCreate", "ProjectTaskAttachmentUpdate", 
+    "ProjectTaskAttachmentPublic", "ProjectTaskAttachmentWithPresignedUrl",
+    "ProjectTaskExternalLink", "ProjectTaskExternalLinkCreate", 
+    "ProjectTaskExternalLinkUpdate", "ProjectTaskExternalLinkPublic",
+    "TaskStatus", "TaskStatusCreate", "TaskStatusUpdate", "TaskStatusPublic",
+    "FreestyleTaskCreate", "MyTaskResponse", "MyTasksListResponse",
+    "AttachmentUploadRequest", "AttachmentUploadResponse", "AttachmentConfirmRequest",
+    "TaskDeliveryRequest", "TaskDeliveryResponse", "TaskAttachmentsAndLinksResponse",
+    "AttachmentPreviewResponse", "AttachmentDownloadResponse", "FileUploadUrlResponse",
     
     # Chat
     "ChatGroup", "ChatGroupMessage", "ChatProjectThread", "ChatProjectMessage",
-    "ChatTaskThread", "ChatTaskMessage",
-
+    "ChatTaskThread", "ChatTaskMessage", "UnreadCount",
+    
+    # Notifications
     "Notification"
 ]
