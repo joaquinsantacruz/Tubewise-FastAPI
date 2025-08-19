@@ -28,8 +28,9 @@ from src.projects.models import (
 from src.workspaceChannelInvites.models import (
     WorkspaceChannelInvite, WorkspaceChannelInviteCreate, WorkspaceChannelInvitePublic
 )
-from src.project_templates.models import (
-    ProjectTemplate, ProjectTemplateCreate, ProjectTemplateCreateWithTasks, ProjectTemplateCreateWithTaskNames,
+from src.project_templates.models import ProjectTemplate
+from src.project_templates.schemas import (
+    ProjectTemplateCreate, ProjectTemplateCreateWithTasks, ProjectTemplateCreateWithTaskNames,
     ProjectTemplateUpdate, ProjectTemplatePublic, ProjectTemplateWithDetails, ProjectTemplateWithTasks,
     ProjectTemplateListItem
 )

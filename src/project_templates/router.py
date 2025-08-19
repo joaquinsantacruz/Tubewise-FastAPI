@@ -3,8 +3,8 @@ from sqlmodel import Session
 
 from src.auth.utils import get_current_user
 from src.db import get_session
-from src.project_templates.models import (ProjectTemplate,
-                                          ProjectTemplateCreateWithTasks,
+from src.project_templates.models import ProjectTemplate
+from src.project_templates.schemas import (ProjectTemplateCreateWithTasks,
                                           ProjectTemplateListItem,
                                           ProjectTemplatePublic,
                                           ProjectTemplateUpdate,
