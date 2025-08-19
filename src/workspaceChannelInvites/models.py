@@ -1,20 +1,12 @@
 from datetime import datetime, timezone
-from enum import Enum
 from typing import Optional
 
 import sqlalchemy as sa
 from sqlmodel import Field, Relationship, SQLModel
 
 from src.users.models import User
-from src.workspaceChannels.models import (WorkspaceChannel,
-                                          WorkspaceChannelMinimal)
-
-
-class InviteStatus(str, Enum):
-    Pending = "Pending"
-    Accepted = "Accepted"
-    Denied = "Denied"
-    Expired = "Expired"
+from src.workspaceChannels.models import WorkspaceChannel
+from workspaceChannelInvites.enums import InviteStatus
 
 
 class WorkspaceChannelInvite(SQLModel, table=True):
@@ -39,54 +31,3 @@ class WorkspaceChannelInvite(SQLModel, table=True):
     user_owner: Optional["User"] = Relationship(back_populates="invites")
     __table_args__ = (sa.UniqueConstraint("workspace_channel_id", "user_invited_email", name="unique_invite"),) 
 
-class WorkspaceChannelInviteCreate(SQLModel):
-    """Schema for creating a workspace invite"""
-    user_invited_email: str
-    workspace_channel_id: int
-
-
-class WorkspaceChannelInvitePublic(SQLModel):
-    """Public schema for workspace invite"""
-    id: int
-    user_invited_email: str
-    workspace_channel_id: int
-    workspace_id: int
-    invite_token: str
-    status: InviteStatus
-    created_at: datetime
-    expires_at: datetime
-    updated_at: datetime
-
-    class Config:
-        orm_mode = True
-
-
-class WorkspaceChannelInvitePublicWithoutWorkspaceId(SQLModel):
-    """Public schema for workspace invite"""
-    id: int
-    user_invited_email: str
-    workspace_channel_id: int
-    invite_token: str
-    status: InviteStatus
-    created_at: datetime
-    expires_at: datetime
-    updated_at: datetime
-
-    class Config:
-        orm_mode = True
-
-
-class WorkspaceChannelInvitePublicSend(SQLModel):
-    """Public schema for workspace invite"""
-    id: int
-    user_invited_email: str
-    workspace_channel_id: int
-    invite_token: str
-    workspace_channel: WorkspaceChannelMinimal
-    status: InviteStatus
-    created_at: datetime
-    expires_at: datetime
-    updated_at: datetime
-
-    class Config:
-        orm_mode = True

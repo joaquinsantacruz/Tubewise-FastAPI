@@ -11,9 +11,11 @@ from src.auth.utils import get_current_user
 from src.db import get_session
 from src.roles.models import Role
 from src.users.models import User
-from src.workspaceChannelInvites.models import (
-    InviteStatus, WorkspaceChannelInvite, WorkspaceChannelInviteCreate,
-    WorkspaceChannelInvitePublic, WorkspaceChannelInvitePublicSend,
+from src.workspaceChannelInvites.models import (InviteStatus,
+                                                WorkspaceChannelInvite)
+from src.workspaceChannelInvites.schemas import (
+    WorkspaceChannelInviteCreate, WorkspaceChannelInvitePublic,
+    WorkspaceChannelInvitePublicSend,
     WorkspaceChannelInvitePublicWithoutWorkspaceId)
 from src.workspaceChannelInvites.utils import (convert_invite_to_public,
                                                convert_invites_to_public,

@@ -3,8 +3,8 @@ from typing import List
 
 from sqlmodel import Session
 
-from src.workspaceChannelInvites.models import (WorkspaceChannelInvite,
-                                                WorkspaceChannelInvitePublic)
+from src.workspaceChannelInvites.models import WorkspaceChannelInvite
+from src.workspaceChannelInvites.schemas import WorkspaceChannelInvitePublic
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 
 
