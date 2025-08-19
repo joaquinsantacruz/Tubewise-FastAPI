@@ -11,13 +11,15 @@ from src.workspaceChannels.models import (
 from src.roles.models import Role, RoleCreate, RoleUpdate, RolePublic
 from src.priorities.models import Priority
 from src.priorities.schemas import PriorityCreate, PriorityUpdate, PriorityPublic
-from src.categories.models import (
-    Category, CategoryCreate, CategoryUpdate, CategoryPublic, CategoryWithDetails,
-    IdeaCategory, IdeaCategoryCreate, IdeaCategoryPublic
+from src.categories.models import Category, IdeaCategory
+from src.categories.schemas import (
+    CategoryCreate, CategoryUpdate, CategoryPublic, CategoryWithDetails,
+    IdeaCategoryCreate, IdeaCategoryPublic
 )
-from src.ideas.models import (
-    Idea, IdeaCreate, IdeaUpdate, IdeaPublic, IdeaWithDetails, ProjectConversionRequest,
-    IdeaState, IdeaStateCreate, IdeaStateUpdate, IdeaStatePublic
+from src.ideas.models import Idea, IdeaState
+from src.ideas.schemas import (
+    IdeaCreate, IdeaUpdate, IdeaPublic, IdeaWithDetails, ProjectConversionRequest,
+    IdeaStateCreate, IdeaStateUpdate, IdeaStatePublic
 )
 from src.projects.models import (
     Project, ProjectCreate, ProjectUpdate, ProjectPublic, ProjectWithDetails,
@@ -36,11 +38,15 @@ from src.template_tasks.models import (
     TemplateTaskCreateItem, TemplateTaskUpdateItem
 )
 from src.project_tasks.models import (
-    ProjectTask, ProjectTaskCreate, ProjectTaskUpdate, ProjectTaskPublic, ProjectTaskPublicWithUser,
-    ProjectTaskWithDetails, ProjectTaskAttachment, ProjectTaskAttachmentCreate, ProjectTaskAttachmentUpdate, 
-    ProjectTaskAttachmentPublic, ProjectTaskExternalLink, ProjectTaskExternalLinkCreate, 
-    ProjectTaskExternalLinkUpdate, ProjectTaskExternalLinkPublic, TaskStatus, TaskStatusCreate, 
-    TaskStatusUpdate, TaskStatusPublic
+    ProjectTask, ProjectTaskAttachment,
+    ProjectTaskExternalLink, TaskStatus,
+)
+from src.project_tasks.schemas import (
+    ProjectTaskCreate, ProjectTaskUpdate, ProjectTaskPublic, ProjectTaskPublicWithUser,
+    ProjectTaskWithDetails, ProjectTaskAttachmentCreate, ProjectTaskAttachmentUpdate, 
+    ProjectTaskAttachmentPublic, ProjectTaskExternalLinkCreate,
+    ProjectTaskExternalLinkUpdate, ProjectTaskExternalLinkPublic,
+    TaskStatusCreate, TaskStatusUpdate, TaskStatusPublic
 )
 from src.chat.models import (
     ChatGroup, ChatGroupMessage, ChatProjectThread, ChatProjectMessage,
