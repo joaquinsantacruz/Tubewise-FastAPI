@@ -3,7 +3,7 @@ from typing import List, Optional
 
 from sqlmodel import Field, SQLModel
 
-from src.template_tasks.models import (TemplateTaskCreateItem,
+from src.template_tasks.schemas import (TemplateTaskCreateItem,
                                        TemplateTaskPublic)
 
 

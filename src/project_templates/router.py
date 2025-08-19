@@ -15,7 +15,7 @@ from src.project_templates.utils import (create_project_template_with_tasks,
                                          get_project_template_tasks,
                                          validate_channel_exists,
                                          validate_user_is_channel_manager)
-from src.template_tasks.models import TemplateTaskPublic
+from src.template_tasks.schemas import TemplateTaskPublic
 from src.users.models import User
 from src.workspaceChannels.utils import validate_collaborator_exists
 

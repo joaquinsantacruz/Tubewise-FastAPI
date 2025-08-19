@@ -435,7 +435,6 @@ def build_task_with_details(task: ProjectTask, session: Session) -> dict:
         HTTPException: If required related data is not found
     """
     from src.priorities.models import Priority
-    from src.template_tasks.models import TemplateTask
     from src.users.models import User
 
     # Get project

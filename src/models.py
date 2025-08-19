@@ -36,8 +36,9 @@ from src.project_templates.schemas import (
     ProjectTemplateUpdate, ProjectTemplatePublic, ProjectTemplateWithDetails, ProjectTemplateWithTasks,
     ProjectTemplateListItem
 )
-from src.template_tasks.models import (
-    TemplateTask, TemplateTaskCreate, TemplateTaskUpdate, TemplateTaskPublic,
+from src.template_tasks.models import TemplateTask
+from src.template_tasks.schemas import (
+    TemplateTaskCreate, TemplateTaskUpdate, TemplateTaskPublic,
     TemplateTaskCreateItem, TemplateTaskUpdateItem
 )
 from src.project_tasks.models import (
