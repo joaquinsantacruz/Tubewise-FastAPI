@@ -16,7 +16,8 @@ from src.ideas.models import IdeaState, IdeaStateEnum
 from src.priorities.models import Priority
 from src.priorities.enums import PriorityEnum
 from src.project_tasks.models import TaskStatus, TaskStatusEnum
-from src.projects.models import ProjectStatus, ProjectStatusEnum
+from src.projects.models import ProjectStatus
+from src.projects.enums import ProjectStatusEnum
 from src.roles.models import Role, RoleEnum
 
 

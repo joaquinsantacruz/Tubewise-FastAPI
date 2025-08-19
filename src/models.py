@@ -21,9 +21,10 @@ from src.ideas.schemas import (
     IdeaCreate, IdeaUpdate, IdeaPublic, IdeaWithDetails, ProjectConversionRequest,
     IdeaStateCreate, IdeaStateUpdate, IdeaStatePublic
 )
-from src.projects.models import (
-    Project, ProjectCreate, ProjectUpdate, ProjectPublic, ProjectWithDetails,
-    ProjectStatus, ProjectStatusCreate, ProjectStatusUpdate, ProjectStatusPublic
+from src.projects.models import Project, ProjectStatus
+from src.projects.schemas import (
+    ProjectCreate, ProjectUpdate, ProjectPublic, ProjectWithDetails,
+    ProjectStatusCreate, ProjectStatusUpdate, ProjectStatusPublic
 )
 from src.workspaceChannelInvites.models import (
     WorkspaceChannelInvite, WorkspaceChannelInviteCreate, WorkspaceChannelInvitePublic

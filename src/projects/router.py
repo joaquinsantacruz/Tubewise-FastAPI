@@ -7,10 +7,10 @@ from sqlmodel import Session
 from src.auth.utils import get_current_user
 from src.db import get_session
 from src.ideas.models import Idea
-from src.project_tasks.models import (FreestyleTaskCreate, ProjectTaskPublic,
+from src.project_tasks.schemas import (FreestyleTaskCreate, ProjectTaskPublic,
                                       TaskWithDetails)
 from src.project_tasks.utils import create_freestyle_task
-from src.projects.models import (ProjectDetailsWithActions, ProjectPublic,
+from src.projects.schemas import (ProjectDetailsWithActions, ProjectPublic,
                                  ProjectUpdate, ProjectWithDetails)
 from src.projects.utils import (assign_deadline_to_tasks,
                                 create_freestyle_project, filter_projects,
