@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import UploadFile
 from pydantic import BaseModel, EmailStr
 
-from src.users.models import UserPublic
+from src.users.schemas import UserPublic
 
 class RefreshTokenRequest(BaseModel):
     refresh_token: str

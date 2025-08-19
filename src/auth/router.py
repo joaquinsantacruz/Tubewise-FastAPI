@@ -23,7 +23,8 @@ from src.auth.utils import (check_token_expiration, create_jwt_token,
                             hash_password, verify_google_token,
                             verify_password)
 from src.db import get_session
-from src.users.models import User, UserLogin, UserPublic
+from src.users.models import User
+from src.users.schemas import UserLogin, UserPublic
 from src.users.utils import (convert_s3_to_cloudfront_url,
                              get_profile_picture_bucket_config,
                              get_user_by_email)

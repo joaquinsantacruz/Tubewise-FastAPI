@@ -11,7 +11,8 @@ from sqlmodel import Session, select
 from src.auth.utils import get_current_user
 from src.db import get_session
 from src.roles.models import Role
-from src.users.models import User, UserWithRole
+from src.users.models import User
+from src.users.schemas import UserWithRole
 from src.workspaceChannels.models import (ChannelUser, WorkspaceChannel,
                                           WorkspaceChannelCreate,
                                           WorkspaceChannelPublic,

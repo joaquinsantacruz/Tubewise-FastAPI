@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlmodel import Field, SQLModel
 
 from src.project_tasks.enums import TaskStatusEnum
-from src.users.models import UserPublic
+from src.users.schemas import UserPublic
 
 
 class TaskStatusCreate(SQLModel):
