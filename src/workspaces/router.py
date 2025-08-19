@@ -10,9 +10,10 @@ from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.workspaceChannels.schemas import (ChannelUserPublic,
                                            WorkspaceChannelMinimal,
                                            WorkspaceChannelWithUsers)
-from src.workspaces.models import (Workspace, WorkspaceCreate, WorkspacePublic,
-                                   WorkspaceWithChannels,
-                                   WorkspaceWithChannelsAndUsers)
+from src.workspaces.models import Workspace
+from src.workspaces.schemas import (WorkspaceCreate, WorkspacePublic,
+                                    WorkspaceWithChannels,
+                                    WorkspaceWithChannelsAndUsers)
 
 router = APIRouter()
 

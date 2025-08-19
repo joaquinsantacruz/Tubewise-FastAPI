@@ -20,7 +20,8 @@ from src.workspaceChannels.schemas import (WorkspaceChannelCreate,
                                           YoutubeRedirectResponse)
 from src.workspaceChannels.utils import (create_default_project_template,
                                          unassign_user_tasks_from_channel)
-from src.workspaces.models import Workspace, WorkspaceWithChannels
+from src.workspaces.models import Workspace
+from src.workspaces.schemas import WorkspaceWithChannels
 
 router = APIRouter()
 

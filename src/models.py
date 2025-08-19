@@ -1,8 +1,9 @@
 # Import all models to ensure they are registered with SQLModel
 from src.users.models import User
 from src.users.schemas import UserCreate, UserUpdate, UserPublic, UserLogin
-from src.workspaces.models import (
-    Workspace, WorkspaceCreate, WorkspaceUpdate, WorkspacePublic, WorkspaceWithDetails
+from src.workspaces.models import Workspace
+from src.workspaces.schemas import (
+    WorkspaceCreate, WorkspaceUpdate, WorkspacePublic, WorkspaceWithDetails
 )
 from src.workspaceChannels.models import WorkspaceChannel, ChannelUser
 from src.workspaceChannels.schemas import (
