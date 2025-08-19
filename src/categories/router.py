@@ -1,10 +1,13 @@
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
-from typing import List
-from src.db import get_session
+
 from src.auth.utils import get_current_user
+from src.categories.models import (Category, CategoryCreateRequest,
+                                   CategoryPublic)
+from src.db import get_session
 from src.users.models import User
-from src.categories.models import Category, CategoryPublic, CategoryCreateRequest
 
 router = APIRouter()
 

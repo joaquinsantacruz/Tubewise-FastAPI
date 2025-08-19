@@ -43,6 +43,20 @@ jobs:
     timeout-minutes: 10
     environment: ${{ needs.set-env.outputs.env_name }}
     
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_db
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -79,7 +93,7 @@ jobs:
       - name: Create .env for tests
         run: |
           cat > .env <<EOL
-          DATABASE_URL=sqlite://
+          DATABASE_URL=postgresql://postgres:postgres@localhost:5432/test_db
           SECRET_KEY=test_secret
           ACCESS_TOKEN_EXPIRE_MINUTES=30
           CORS_ORIGINS=http://localhost

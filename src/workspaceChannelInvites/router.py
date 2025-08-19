@@ -1,22 +1,28 @@
-from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks, Query
-from sqlmodel import Session, select
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from uuid import uuid4
-from datetime import datetime, timedelta, timezone
-from src.auth.utils import get_current_user
-from src.workspaceChannelInvites.models import WorkspaceChannelInvite, InviteStatus, WorkspaceChannelInviteCreate, WorkspaceChannelInvitePublic, WorkspaceChannelInvitePublicSend
-from src.workspaceChannels.models import ChannelUser
-from src.users.models import User
-from src.db import get_session
-from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
-from src.users.models import User
+
 from common.mail.mail_service import send_email
-from src.chat.utils import create_dm_threads_for_new_user
-from src.workspaceChannelInvites.utils import to_utc
+from fastapi import (APIRouter, BackgroundTasks, Depends, HTTPException, Query,
+                     status)
+from sqlmodel import Session, select
+
+from src.auth.utils import get_current_user
+from src.db import get_session
+from src.roles.models import Role
+from src.users.models import User
+from src.workspaceChannelInvites.models import (
+    InviteStatus, WorkspaceChannelInvite, WorkspaceChannelInviteCreate,
+    WorkspaceChannelInvitePublic, WorkspaceChannelInvitePublicSend,
+    WorkspaceChannelInvitePublicWithoutWorkspaceId)
+from src.workspaceChannelInvites.utils import (convert_invite_to_public,
+                                               convert_invites_to_public,
+                                               to_utc)
+from src.workspaceChannels.models import ChannelUser
+
 router = APIRouter()
 
-from sqlmodel import select
-from sqlalchemy.orm import selectinload  
+from sqlalchemy.orm import selectinload
 
 
 @router.get("/received", response_model=List[WorkspaceChannelInvitePublic], status_code=status.HTTP_200_OK)
@@ -37,9 +43,9 @@ def get_received_invites(
     )
 
     invites = session.exec(statement).all()
-    return invites
+    return convert_invites_to_public(invites, session)
 
-@router.get("/channel/send/", response_model=List[WorkspaceChannelInvitePublic])
+@router.get("/channel/send/", response_model=List[WorkspaceChannelInvitePublicWithoutWorkspaceId])
 def get_invites(
     channel: Optional[int] = Query(None),
     current_user: User = Depends(get_current_user),
@@ -78,6 +84,19 @@ async def invite_user_to_workspace(
     now = datetime.now(timezone.utc)
 
     invite_data_values = invite_data.model_dump()
+    
+    channel_manager_role_id = session.exec(
+      select(Role.id).where(Role.name == "channel_manager")
+    ).first()
+    
+    query = select(ChannelUser).where(
+        (ChannelUser.channel_id == invite_data.workspace_channel_id) & 
+        (ChannelUser.user_id == current_user.id) &
+        (ChannelUser.role_id == channel_manager_role_id)
+    )
+    is_channel_manager = session.exec(query).first()
+    if not is_channel_manager:
+        raise HTTPException(status_code=403, detail="Only the channel manager can send invites")
 
     # Fetch most recent invite
     result = session.execute(
@@ -255,30 +274,9 @@ def accept_invite(
         session.add(invite)
         session.commit()
         session.refresh(invite)
-        
-        workspace_id = get_workspace_id_by_workspacechannel(invite.workspace_channel_id, session)
-        create_dm_threads_for_new_user(
-            new_user_id=invited_user.id,
-            channel_id=invite.workspace_channel_id,
-            workspace_id=workspace_id,
-            session=session
-        )
         session.commit()
         
-        
-        return WorkspaceChannelInvitePublic(
-            id=invite.id,
-            workspace_id=workspace_id,
-            user_invited_email=invite.user_invited_email,
-            workspace_channel_id=invite.workspace_channel_id,
-            invite_token=invite.invite_token,
-            status=invite.status,
-            created_at=invite.created_at,
-            expires_at=invite.expires_at,
-            updated_at=invite.updated_at,
-        )
-
-   
+        return convert_invite_to_public(invite, session)
 
 
 @router.patch("/{invite_token}/decline", response_model=WorkspaceChannelInvitePublic, status_code=status.HTTP_200_OK)
@@ -331,10 +329,5 @@ def decline_invite(
     session.commit()
     session.refresh(invite)
     
-    workspace_id = get_workspace_id_by_workspacechannel(invite.workspace_channel_id, session)
-    
-    return WorkspaceChannelInvitePublic(
-    **invite.model_dump(),
-    workspace_id=workspace_id
-    )
+    return convert_invite_to_public(invite, session)
 

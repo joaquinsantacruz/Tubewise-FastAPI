@@ -1,24 +1,22 @@
 """
 Pytest configuration and fixtures for the FastAPI application tests
 """
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
-from sqlmodel.pool import StaticPool
-import os
-import tempfile
 
-from src.main import app
 from src.db import get_session
+from src.main import app
+
 
 # Test database configuration
 def get_test_engine():
-    """Create a test database engine using SQLite in memory"""
-    engine = create_engine(
-        "sqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    """Create a test database engine using PostgreSQL"""
+    # Use environment variable or fallback to PostgreSQL
+    test_db_url = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/test_db")
+    engine = create_engine(test_db_url)
     return engine
 
 @pytest.fixture(name="session")
@@ -28,7 +26,7 @@ def session_fixture():
     
     # Import all models to ensure they're registered
     import src.models
-    
+
     # Drop all tables first, then create them
     SQLModel.metadata.drop_all(engine)
     SQLModel.metadata.create_all(engine)
@@ -50,8 +48,11 @@ def client_fixture(session: Session):
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_env():
     """Setup test environment variables"""
+    # Use existing DATABASE_URL from environment or fallback to PostgreSQL
+    database_url = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/test_db")
+    
     os.environ.update({
-        "DATABASE_URL": "sqlite:///:memory:",
+        "DATABASE_URL": database_url,
         "SECRET_KEY": "test_secret_key_for_testing_only",
         "ACCESS_TOKEN_EXPIRE_MINUTES": "30",
         "CORS_ORIGINS": "http://localhost:3000",

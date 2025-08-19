@@ -1,8 +1,9 @@
-import boto3
-import os
 import json
+import os
 from datetime import datetime, timezone
-from typing import Dict, Any
+from typing import Any, Dict
+
+import boto3
 
 REQUEST_BODY_LIMIT = 1000
 

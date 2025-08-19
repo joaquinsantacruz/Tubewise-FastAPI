@@ -1,29 +1,31 @@
 import logging
 import os
+from datetime import date, datetime, timezone
+from typing import List, Optional
+
 import boto3
-from typing import Optional, List
+from botocore.client import Config
+from botocore.exceptions import ClientError, NoCredentialsError
 from fastapi import HTTPException
 from sqlmodel import Session, select
-from datetime import datetime, timezone
-from botocore.exceptions import ClientError, NoCredentialsError
-from botocore.client import Config
-from fastapi import HTTPException
+
+from src.ideas.models import Idea
+from src.project_tasks.models import (FreestyleTaskCreate, LinkRequest,
+                                      ProjectTask, ProjectTaskExternalLink,
+                                      TaskStatus, TaskStatusEnum)
+from src.projects.models import Project, ProjectPublic
 from src.roles.models import Role, RoleEnum
 from src.template_tasks.models import TemplateTask
-from src.project_tasks.models import LinkRequest, ProjectTask, ProjectTaskExternalLink, TaskStatus, TaskStatusEnum
-from src.workspaceChannels.models import ChannelUser
-from src.projects.models import Project
-from src.workspaceChannels.models import WorkspaceChannel
-from src.ideas.models import Idea
-from src.users.models import User
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+
 
 def assign_tasks_to_project_from_template(
     project_id: int,
     template_id: int,
     session: Session,
     created_by: Optional[int] = None,
-    default_priority_id: int = 1,
-    default_status_id: int = 1,
+    priority_id: Optional[int] = 1,
+    status_id: Optional[int] = 1,
 ) -> None:
     """
     Assigns all template_tasks from the given template to the project as project_tasks.
@@ -33,13 +35,17 @@ def assign_tasks_to_project_from_template(
         template_id (int): ID of the template from which to copy tasks.
         session (Session): Active database session.
         created_by (Optional[int], optional): ID of the user who creates the tasks. Default None.
-        default_priority_id (int, optional): Default priority ID. Default 1.
-        default_status_id (int, optional): Default status ID. Default 1.
+        priority_id (int, optional): Default priority ID. Default 1.
+        status_id (int, optional): Default status ID. Default 1.
     """
-    # Get template tasks
+    # Get template tasks ordered by their 'order'
     template_tasks = session.exec(
-        select(TemplateTask).where(TemplateTask.template_id == template_id)
+        select(TemplateTask)
+        .where(TemplateTask.template_id == template_id)
+        .order_by(TemplateTask.order.asc())
     ).all()
+
+    in_progress = False
 
     # Create a project_task for each template_task
     for template_task in template_tasks:
@@ -48,12 +54,20 @@ def assign_tasks_to_project_from_template(
             template_task_id=template_task.id,
             is_from_template=True,
             name=template_task.name,
-            priority_id=default_priority_id,
-            status_id=default_status_id,
+            priority_id=priority_id,
+            status_id=status_id,
             created_by=created_by,
             created_at=datetime.now(timezone.utc),
+            assignee_id=template_task.default_collaborator_id if template_task.auto_assign else None,
+            order=template_task.order
         )
         session.add(project_task)
+
+        if not in_progress and template_task.default_collaborator_id:
+            from src.projects.utils import set_project_status_in_progress
+            project = session.get(Project, project_id)
+            set_project_status_in_progress(project, session)
+            in_progress = True
 
     session.flush()
 
@@ -113,53 +127,79 @@ def verify_user_has_task_access(user_id: int, task: ProjectTask, project: Projec
 
 def get_user_assigned_tasks(
     user_id: int,
-    session: Session
+    session: Session,
+    channel_name: Optional[str] = None,
+    project_name: Optional[str] = None,
+    task_name: Optional[str] = None,
+    deadline: Optional[date] = None,
+    status_id: Optional[int] = None,
+    priority_id: Optional[int] = None
 ) -> List[dict]:
     """
-    Get all tasks assigned to a specific user with project and channel details.
+    Get all tasks assigned to a specific user with project and channel details, with optional filters.
     
     Args:
         user_id: The ID of the user to get tasks for
         session: Database session
+        channel_name: Optional filter by channel name (partial match)
+        project_name: Optional filter by project name (partial match)
+        task_name: Optional filter by task name (partial match)
+        deadline: Optional filter by specific deadline date
+        status_id: Optional filter by task status ID
+        priority_id: Optional filter by task priority ID
         
     Returns:
-        List[dict]: List of tasks with channel, project and task details
+        List[dict]: List of filtered tasks with channel, project and task details
     """
     
-    # Get all tasks assigned to the user with related data
-    statement = select(ProjectTask).where(ProjectTask.assignee_id == user_id)
-    user_tasks = session.exec(statement).all()
+    query = select(ProjectTask).where(ProjectTask.assignee_id == user_id)
     
+    if task_name:
+        query = query.where(ProjectTask.name.ilike(f"%{task_name}%"))
+    
+    if deadline:
+        query = query.where(ProjectTask.deadline == deadline)
+    
+    if status_id:
+        query = query.where(ProjectTask.status_id == status_id)
+    
+    if priority_id:
+        query = query.where(ProjectTask.priority_id == priority_id)
+
+    user_tasks = session.exec(query.order_by(ProjectTask.order.asc().nulls_last())).all()
+
     tasks_with_details = []
     
     for task in user_tasks:
         # Get project details
         project = session.get(Project, task.project_id)
         if not project:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Project with ID {task.project_id} not found"
-            )
+            continue
             
         # Get channel details
         channel = session.get(WorkspaceChannel, project.channel_id)
         if not channel:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Channel with ID {project.channel_id} not found"
-            )
+            continue
+            
+        # Apply channel_name filter (case-insensitive partial match)
+        if channel_name and channel_name.lower() not in channel.channel_name.lower():
+            continue
             
         # Get idea details for project name
         idea = session.get(Idea, project.idea_id)
-        project_name = idea.title if idea else f"Project {project.id}"
+        idea_title = idea.title if idea else f"Project {project.id}"
+        
+        # Apply project_name filter (case-insensitive partial match)
+        if project_name and project_name.lower() not in idea_title.lower():
+            continue
         
         task_detail = {
             "channel_name": channel.channel_name,
             "channel_logo": channel.logo,
-            "project_name": project_name,
+            "project_name": idea_title,
             "task": task
         }
-        
+
         tasks_with_details.append(task_detail)
     
     return tasks_with_details
@@ -393,12 +433,12 @@ def build_task_with_details(task: ProjectTask, session: Session) -> dict:
     Raises:
         HTTPException: If required related data is not found
     """
-    from src.projects.models import Project
     from src.ideas.models import Idea
+    from src.priorities.models import Priority
+    from src.projects.models import Project
     from src.template_tasks.models import TemplateTask
     from src.users.models import User
-    from src.priorities.models import Priority
-    
+
     # Get project
     project = session.get(Project, task.project_id)
     if not project:
@@ -449,6 +489,7 @@ def build_task_with_details(task: ProjectTask, session: Session) -> dict:
         "status_id": task.status_id,
         "created_by": task.created_by,
         "created_at": task.created_at,
+        "order": task.order,
         "project_title": project_title,
         "template_task_name": template_task_name,
         "assignee_name": assignee_name,
@@ -456,3 +497,57 @@ def build_task_with_details(task: ProjectTask, session: Session) -> dict:
         "priority_name": priority.name,
         "status_name": status_obj.name.value
     }
+
+
+def create_freestyle_task(
+    project_id: int,
+    task: FreestyleTaskCreate,
+    user_id: int,
+    session: Session
+) -> ProjectTask:
+    """
+    Create a new freestyle task within an existing project.
+
+    Args:
+        project_id: The ID of the existing project
+        task: The task details
+        user_id: The ID of the user creating the task
+        session: Database session
+
+    Returns:
+        ProjectTask: The created task
+    """
+    # Get the existing project
+    project = session.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    # Validate user is channel manager of the project's channel
+    validate_user_is_channel_manager(user_id, project.channel_id, session)
+
+    # Get the highest order for tasks in this project
+    max_order_result = session.exec(
+        select(ProjectTask.order)
+        .where(ProjectTask.project_id == project_id)
+        .where(ProjectTask.order.is_not(None))
+        .order_by(ProjectTask.order.desc())
+    ).first()
+    
+    next_order = (max_order_result + 1) if max_order_result is not None else 1
+
+    # Create the new task
+    new_task = ProjectTask(
+        project_id=project.id,
+        name=task.task_name,
+        instruction=task.instructions,
+        assignee_id=task.assignee_id,
+        deadline=task.deadline,
+        priority_id=1,  # Default priority
+        status_id=1,   # Default status (not_started)
+        created_by=user_id,
+        order=next_order
+    )
+    session.add(new_task)
+    session.commit()
+    session.refresh(new_task)
+    return new_task

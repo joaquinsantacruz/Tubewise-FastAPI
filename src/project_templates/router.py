@@ -1,28 +1,23 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session
 
-from src.db import get_session
 from src.auth.utils import get_current_user
-from src.project_templates.models import (
-    ProjectTemplate, 
-    ProjectTemplatePublic, 
-    ProjectTemplateWithTasks, 
-    ProjectTemplateCreateWithTasks,
-    ProjectTemplateUpdate,
-    ProjectTemplateListItem,
-)
-from src.project_templates.utils import (
-    get_project_template_tasks, 
-    validate_user_is_channel_manager,
-    validate_channel_exists,
-    create_project_template_with_tasks,
-    delete_project_template_with_tasks,
-    get_accessible_project_templates,
-    validate_collaborator_exists
-)
+from src.db import get_session
+from src.project_templates.models import (ProjectTemplate,
+                                          ProjectTemplateCreateWithTasks,
+                                          ProjectTemplateListItem,
+                                          ProjectTemplatePublic,
+                                          ProjectTemplateUpdate,
+                                          ProjectTemplateWithTasks)
+from src.project_templates.utils import (create_project_template_with_tasks,
+                                         delete_project_template_with_tasks,
+                                         get_accessible_project_templates,
+                                         get_project_template_tasks,
+                                         validate_channel_exists,
+                                         validate_user_is_channel_manager)
 from src.template_tasks.models import TemplateTaskPublic
 from src.users.models import User
-
+from src.workspaceChannels.utils import validate_collaborator_exists
 
 router = APIRouter()
 

@@ -1,37 +1,43 @@
-from fastapi import APIRouter, Depends, status
-from typing import List, Optional
-from sqlmodel import Session
 from datetime import date
-from src.project_tasks.models import TaskWithDetails
-from src.db import get_session
-from src.projects.models import ProjectDetailsWithActions, ProjectUpdate, ProjectPublic, ProjectWithDetails
-from src.projects.utils import (
-    assign_deadline_to_tasks,
-    get_project_with_validation,
-    filter_projects,
-    get_tasks_by_project_id,
-    mark_project_complete,
-    project_to_details_response,
-    project_to_details_response_with_actions
-)
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, status
+from sqlmodel import Session
+
 from src.auth.utils import get_current_user
-from src.users.models import User
+from src.db import get_session
 from src.ideas.models import Idea
+from src.project_tasks.models import (FreestyleTaskCreate, ProjectTaskPublic,
+                                      TaskWithDetails)
+from src.project_tasks.utils import create_freestyle_task
+from src.projects.models import (ProjectDetailsWithActions, ProjectPublic,
+                                 ProjectUpdate, ProjectWithDetails)
+from src.projects.utils import (assign_deadline_to_tasks,
+                                create_freestyle_project, filter_projects,
+                                get_project_with_validation,
+                                get_tasks_by_project_id,
+                                project_to_details_response,
+                                project_to_details_response_with_actions)
+from src.users.models import User
 
 router = APIRouter()
 
 
 @router.get("/", response_model=List[ProjectDetailsWithActions], status_code=status.HTTP_200_OK)
 def list_projects(
-    phase: Optional[str] = None,
     owner_id: Optional[int] = None,
     channel_id: Optional[int] = None,
     category_id: Optional[int] = None,
     publish_date: Optional[date] = None,
+    priority_id: Optional[int] = None,
+    status_id: Optional[int] = None,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    projects = filter_projects(session, current_user.id, phase, owner_id, channel_id, category_id, publish_date)
+    """
+    List projects with optional filters.
+    """
+    projects = filter_projects(session, current_user.id, owner_id, channel_id, category_id, publish_date, priority_id, status_id)
     return [project_to_details_response_with_actions(project, session) for project in projects]
 
 
@@ -81,18 +87,6 @@ def delete_project(
     return None
 
 
-@router.patch("/{project_details_id}/complete", response_model=ProjectPublic, status_code=status.HTTP_200_OK)
-def complete_project(
-    project_details_id: int, 
-    current_user: User = Depends(get_current_user), 
-    session: Session = Depends(get_session)
-):
-    project = get_project_with_validation(project_details_id, current_user.id, session)
-    mark_project_complete(project, session)
-    session.refresh(project)
-    return project
-
-
 @router.get("/{project_id}/tasks", response_model=TaskWithDetails, status_code=status.HTTP_200_OK)
 def get_tasks_by_project(
     project_id: int,
@@ -104,3 +98,58 @@ def get_tasks_by_project(
     """
     tasks = get_tasks_by_project_id(project_id, session, current_user.id)
     return tasks
+
+
+@router.post("/freestyleproject", response_model=ProjectPublic, status_code=status.HTTP_201_CREATED)
+def create_freestyle_project_endpoint(
+    task_details: FreestyleTaskCreate,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Create a new freestyle project with a single task.
+    
+    Creates a new project containing one task with the details provided in the request body.
+    The user must be a channel manager of the specified channel.
+    
+    Args:
+        task_details: Details for the project and its initial task
+        current_user: The authenticated user
+        session: Database session
+        
+    Returns:
+        ProjectPublic: The created project
+    """
+    project = create_freestyle_project(task_details, current_user.id, session)
+    return project
+
+
+@router.post("/{project_id}/freestyletask", response_model=ProjectTaskPublic, status_code=status.HTTP_201_CREATED)
+def create_freestyle_task_endpoint(
+    project_id: int,
+    task_details: FreestyleTaskCreate,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Create a new freestyle task within an existing project.
+    
+    Adds a new task to the specified project. The project ID is provided as a URL parameter,
+    and the task details are provided in the request body. The user must be a channel manager
+    of the project's channel.
+    
+    Args:
+        project_id: ID of the existing project (URL parameter)
+        task_details: Details for the new task (request body)
+        current_user: The authenticated user
+        session: Database session
+        
+    Returns:
+        ProjectTaskPublic: The created task
+        
+    Raises:
+        HTTPException: 404 if project not found, 403 if user not authorized
+    """
+    new_task = create_freestyle_task(project_id, task_details, current_user.id, session)
+    
+    return new_task

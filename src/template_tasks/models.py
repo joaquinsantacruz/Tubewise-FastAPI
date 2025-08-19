@@ -1,4 +1,5 @@
-from typing import List, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, List, Optional
+
 from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
@@ -53,7 +54,7 @@ class TemplateTaskUpdate(SQLModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     default_collaborator_id: Optional[int] = Field(default=None, description="Default user to assign this task to (null to remove)")
     auto_assign: Optional[bool] = Field(default=None, description="Whether to auto-assign this task to the default collaborator")
-
+    order: Optional[int] = None
 
 class TemplateTaskPublic(SQLModel):
     """Public schema for template tasks"""
@@ -62,4 +63,4 @@ class TemplateTaskPublic(SQLModel):
     template_id: int
     default_collaborator_id: Optional[int]
     auto_assign: bool
-    order: int
+    order: Optional[int] = None

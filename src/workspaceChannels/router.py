@@ -1,21 +1,25 @@
 import json
 import os
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlmodel import Session, select
-from typing import List
 from collections import defaultdict
-from src.roles.models import Role
-from src.auth.utils import get_current_user
-from src.workspaces.models import Workspace, WorkspaceWithChannels
-from src.workspaceChannels.models import WorkspaceChannel, WorkspaceChannelCreate, WorkspaceChannelPublic, WorkspaceChannelUpdate, ChannelUser, YoutubeRedirectResponse
-from src.db import get_session
-from src.users.models import User, UserWithRole, UserWithRole
-from src.workspaceChannels.utils import create_default_project_template
-from src.chat.utils import create_dm_threads_for_new_user
+from typing import List
 
 import googleapiclient.discovery
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from google_auth_oauthlib.flow import Flow
+from sqlmodel import Session, select
 
+from src.auth.utils import get_current_user
+from src.db import get_session
+from src.roles.models import Role
+from src.users.models import User, UserWithRole
+from src.workspaceChannels.models import (ChannelUser, WorkspaceChannel,
+                                          WorkspaceChannelCreate,
+                                          WorkspaceChannelPublic,
+                                          WorkspaceChannelUpdate,
+                                          YoutubeRedirectResponse)
+from src.workspaceChannels.utils import (create_default_project_template,
+                                         unassign_user_tasks_from_channel)
+from src.workspaces.models import Workspace, WorkspaceWithChannels
 
 router = APIRouter()
 
@@ -219,6 +223,9 @@ def remove_user_from_channel(
     """
     Remove a user from a channel. Users can remove themselves (except workspace creators who are channel managers),
     or the creator can remove other users. Channel managers can only be removed by workspace creators.
+    
+    When a user is removed from a channel, any tasks assigned to them in projects belonging to that channel
+    will be automatically unassigned.
 
     @route DELETE /{channel_id}/users/{user_id}
     @param {int} channel_id - ID of the channel.
@@ -276,6 +283,8 @@ def remove_user_from_channel(
         if user_to_remove.role_id == channel_manager_role_id:
             if not is_workspace_creator:
                 raise HTTPException(status_code=403, detail="Only the workspace creator can remove channel managers")
+    
+    unassign_user_tasks_from_channel(user_id, channel_id, session)
     
     # Remove the user from the channel
     session.delete(user_to_remove)
@@ -381,15 +390,6 @@ def create_channel(
     session.commit()
     session.refresh(new_channel)
     
-    # Create DM threads between the new channel manager and all other channel managers in the workspace
-    create_dm_threads_for_new_user(
-        new_user_id=current_user.id,
-        channel_id=new_channel.id,
-        workspace_id=channel.workspace_id,
-        session=session
-    )
-    session.commit()
-
     return new_channel
 
 
@@ -522,15 +522,6 @@ def youtube_channel_callback(
         
         session.commit()
         session.refresh(workspace_channel)
-        
-        # Create DM threads between the new channel manager and all other channel managers in the workspace
-        create_dm_threads_for_new_user(
-            new_user_id=current_user.id,
-            channel_id=workspace_channel.id,
-            workspace_id=workspace_id,
-            session=session
-        )
-        session.commit()
         
         return workspace_channel
     else:

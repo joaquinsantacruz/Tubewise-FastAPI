@@ -1,32 +1,26 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlmodel import Session, select
 from typing import List, Optional
-from src.db import get_session
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlmodel import Session, select
+
 from src.auth.utils import get_current_user
-from src.users.models import User
-from src.ideas.models import (
-    Idea,
-    IdeaCreate,
-    IdeaUpdate,
-    IdeaPublic,
-)
-from src.ideas.utils import (
-    create_idea_with_validation,
-    get_idea_with_validation,
-    soft_delete_idea,
-    update_idea_with_validation,
-    convert_idea_to_project,
-    get_ideas_for_channel,
-    validate_user_is_channel_manager,
-    revert_project_to_idea
-)
-from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
-from src.categories.utils import add_or_create_category_to_idea, remove_all_categories_from_idea
+from src.categories.utils import (add_or_create_category_to_idea,
+                                  remove_all_categories_from_idea)
+from src.chat.models import ChatProjectThread
+from src.db import get_session
+from src.ideas.models import (Idea, IdeaCreate, IdeaPublic, IdeaState,
+                              IdeaUpdate)
+from src.ideas.utils import (convert_idea_to_project,
+                             create_idea_with_validation,
+                             get_idea_with_validation, get_ideas_for_channel,
+                             revert_project_to_idea, soft_delete_idea,
+                             update_idea_with_validation)
+from src.logging_config import get_logger
+from src.project_templates.models import ProjectTemplate
 from src.projects.models import ProjectPublic
 from src.projects.utils import create_project
-from src.project_templates.models import ProjectTemplate
-from src.logging_config import get_logger
-from src.chat.models import ChatProjectThread
+from src.users.models import User
+from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -143,7 +137,17 @@ def convert_to_project(
     if not idea:
         raise HTTPException(status_code=404, detail="Idea not found")
 
-    if idea.state_id == 1: 
+    scrapped_state_id = session.exec(
+        select(IdeaState.id).where(IdeaState.name == "scrapped")
+    ).first()
+
+    if not scrapped_state_id:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Scrapped state not found in database"
+        )
+
+    if idea.state_id == scrapped_state_id: 
         raise HTTPException(
             status_code=400,
             detail="Scrapped ideas cannot be converted to projects"
@@ -155,7 +159,6 @@ def convert_to_project(
     template_id = session.exec(
         select(ProjectTemplate.id).where(
             ProjectTemplate.channel_id == converted_idea.channel_id,
-            ProjectTemplate.created_by == current_user.id
         )
     ).first()
     
@@ -168,10 +171,16 @@ def convert_to_project(
             )
         ).first()
 
+    if not template_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No project template found for this channel or user"
+        )
+
     project = create_project(converted_idea.id, converted_idea.channel_id, current_user.id, session, template_id=template_id)
 
     session.add(project)
-    session.commit()
+    session.flush()
     session.refresh(project)
     
     project_thread = ChatProjectThread(project_id=project.id)
@@ -224,10 +233,7 @@ def get_channel_ideas(
     """
     Get all ideas for a specific channel.
     User must be a channel manager.
-    """
-
-    validate_user_is_channel_manager(current_user.id, channel_id, session)
-    
+    """    
     ideas = get_ideas_for_channel(
         channel_id,
         current_user.id,

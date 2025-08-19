@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
 from typing import List, Optional
-from sqlmodel import Field, SQLModel, Relationship, select, Session
+
 from sqlalchemy.sql import Select
-from src.categories.models import Category, IdeaCategory, CategoryCreate
+from sqlmodel import Session, select
+
+from src.categories.models import Category, CategoryCreate, IdeaCategory
 from src.ideas.models import Idea
 
 

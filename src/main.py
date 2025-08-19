@@ -1,36 +1,40 @@
-from fastapi import FastAPI, HTTPException, Request, WebSocket, Depends, status
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from dotenv import load_dotenv
+
+# Load environment variables FIRST, before any other imports that might need them
+load_dotenv()
+
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.openapi.utils import get_openapi
-from contextlib import asynccontextmanager
 from sqlmodel import Session
-from src.users.router import router as users_router
-from src.auth.router import router as auth_router
-from src.workspaceChannels.router import router as channels_router
-from src.projects.router import router as projects_router
-from src.project_tasks.router import router as project_tasks_router
-from src.workspaceChannelInvites.router import router as workspace_channel_invites_router
-from src.workspaces.router import router as workspaces_router
-from src.ideas.router import router as ideas_router
-from src.categories.router import router as categories_router
-from src.project_templates.router import router as project_templates_router
-from src.template_tasks.router import router as template_tasks_router
-from src.chat.router import router as chat_router
-from src.chat.websocket import websocket_chat_endpoint
-
-from src.db import get_session
-import os
-from dotenv import load_dotenv
 from starlette.middleware.sessions import SessionMiddleware
-from src.logging_config import setup_logging
-from src.middleware.logging_middleware import LoggingMiddleware, ErrorLoggingMiddleware
-from src.middleware.sns_alert import send_sns_alert
-import logging
 
 # Import all models to ensure they are registered with SQLModel
 import src.models
-
-load_dotenv()
+from src.auth.router import router as auth_router
+from src.categories.router import router as categories_router
+from src.chat.router import router as chat_router
+from src.chat.websocket import websocket_chat_endpoint
+from src.db import get_session
+from src.ideas.router import router as ideas_router
+from src.logging_config import setup_logging
+from src.middleware.logging_middleware import (ErrorLoggingMiddleware,
+                                               LoggingMiddleware)
+from src.middleware.sns_alert import send_sns_alert
+from src.notifications.router import router as notifications_router
+from src.project_tasks.router import router as project_tasks_router
+from src.project_templates.router import router as project_templates_router
+from src.projects.router import router as projects_router
+from src.template_tasks.router import router as template_tasks_router
+from src.users.router import router as users_router
+from src.workspaceChannelInvites.router import \
+    router as workspace_channel_invites_router
+from src.workspaceChannels.router import router as channels_router
+from src.workspaces.router import router as workspaces_router
 
 # Initialize logging (CloudWatch + console)
 # Disable CloudWatch for local development unless explicitly enabled
@@ -91,6 +95,7 @@ app.include_router(project_tasks_router, prefix="/project-tasks", tags=["project
 app.include_router(project_templates_router, prefix="/project-templates", tags=["project-templates"])
 app.include_router(template_tasks_router, prefix="/template-tasks", tags=["template-tasks"])
 app.include_router(chat_router, prefix="/chat", tags=["chat"])
+app.include_router(notifications_router, prefix="/notifications", tags=["notifications"])
 
 @app.get("/")
 def root():

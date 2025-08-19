@@ -1,14 +1,16 @@
-from datetime import datetime, timezone, date
+from datetime import date, datetime, timezone
 from enum import Enum
-from typing import List, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, List, Optional
+
 from pydantic import BaseModel
-from sqlmodel import Field, SQLModel, Relationship
+from sqlmodel import Field, Relationship, SQLModel
+
 from src.users.models import User, UserPublic
 
 if TYPE_CHECKING:
+    from src.priorities.models import Priority
     from src.projects.models import Project
     from src.template_tasks.models import TemplateTask
-    from src.priorities.models import Priority
 
 class TaskStatusEnum(str, Enum):
     """Enum for task status"""
@@ -43,11 +45,12 @@ class ProjectTask(SQLModel, table=True):
     instruction: Optional[str] = Field(default=None)
     assignee_id: Optional[int] = Field(default=None, foreign_key="users.id", index=True)
     deadline: Optional[date] = None
-    priority_id: int = Field(foreign_key="priorities.id", index=True)
-    status_id: int = Field(foreign_key="task_statuses.id", index=True)
+    priority_id: int = Field(default=1, foreign_key="priorities.id", index=True)
+    status_id: int = Field(default=1, foreign_key="task_statuses.id", index=True)
     created_by: Optional[int] = Field(default=None, foreign_key="users.id", index=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    
+    order: Optional[int] = Field(default=None, index=True)
+
     # Relationships
     project: "Project" = Relationship()
     template_task: Optional["TemplateTask"] = Relationship(back_populates="project_tasks")
@@ -146,6 +149,7 @@ class ProjectTaskPublic(SQLModel):
     status_id: int
     created_by: Optional[int]
     created_at: datetime
+    order: Optional[int]
     
     
 class ProjectTaskPublicWithUser(SQLModel):
@@ -162,6 +166,7 @@ class ProjectTaskPublicWithUser(SQLModel):
     status_id: int
     created_by: Optional[int]
     created_at: datetime
+    order: Optional[int]
     user: Optional[UserPublic]
 
 
@@ -350,3 +355,12 @@ class AttachmentDownloadResponse(SQLModel):
     download_url: str
     expires_in: int
     message: str
+
+
+class FreestyleTaskCreate(SQLModel):
+    """Schema for creating a freestyle task"""
+    task_name: str
+    assignee_id: int
+    instructions: str
+    deadline: Optional[date] = None
+    channel_id: int

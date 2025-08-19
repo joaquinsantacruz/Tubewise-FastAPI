@@ -1,9 +1,59 @@
 from datetime import datetime, timezone
-from sqlmodel import select, Session
-from src.project_templates.models import ProjectTemplate
-from src.workspaceChannels.models import WorkspaceChannel
-from src.template_tasks.models import TemplateTask
+from typing import List
 
+from fastapi import HTTPException, status
+from sqlmodel import Session, select
+
+from src.project_tasks.models import ProjectTask
+from src.project_templates.models import ProjectTemplate
+from src.projects.models import Project
+from src.roles.models import Role, RoleEnum
+from src.template_tasks.models import TemplateTask
+from src.users.models import User
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+
+
+def validate_collaborator_exists(
+    user_id: int,
+    channel_id: int,
+    session: Session
+) -> None:
+    """
+    Validate that a collaborator (user) exists.
+    
+    Args:
+        user_id: The ID of the user
+        session: Database session
+        
+    Raises:
+        HTTPException: If user does not exist, is not part of channel, or doesn't have collaborator role
+    """
+    user = session.get(User, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"User with ID {user_id} not found"
+        )
+    
+    allowed = {
+        RoleEnum.collaborator.value,
+        RoleEnum.channel_manager.value
+    }
+    
+    # Check if user is part of the channel with collaborator role
+    channel_user = session.exec(
+        select(ChannelUser).join(Role).where(
+            ChannelUser.user_id == user_id,
+            ChannelUser.channel_id == channel_id,
+            Role.name.in_(allowed)
+        )
+    ).first()
+    
+    if not channel_user:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"User with ID {user_id} is not a collaborator in channel {channel_id}"
+        )
 
 def get_workspace_id_by_workspacechannel(
     channel_id: int,
@@ -75,3 +125,51 @@ def create_default_project_template(channel_id: int, created_by: int, session: S
         session.add(template_task)
     
     session.commit()
+
+
+def unassign_user_tasks_from_channel(
+    user_id: int,
+    channel_id: int,
+    session: Session
+) -> List[int]:
+    """
+    Unassign all tasks assigned to a user in projects belonging to a specific channel.
+    
+    Args:
+        user_id: The ID of the user to unassign tasks from
+        channel_id: The ID of the channel 
+        session: Database session
+        
+    Returns:
+        List[int]: List of task IDs that were unassigned
+        
+    Raises:
+        None
+    """
+    try:        
+        # Find all tasks assigned to the user in projects belonging to this channel
+        statement = (
+            select(ProjectTask)
+            .join(Project, ProjectTask.project_id == Project.id)
+            .where(
+                ProjectTask.assignee_id == user_id,
+                Project.channel_id == channel_id
+            )
+        )
+        
+        user_tasks = session.exec(statement).all()
+        unassigned_task_ids = []
+        
+        # Unassign the tasks by setting assignee_id to None
+        for task in user_tasks:
+            unassigned_task_ids.append(task.id)
+            task.assignee_id = None
+            session.add(task)
+        
+        if unassigned_task_ids:
+            session.flush()
+            
+        return unassigned_task_ids
+        
+    except:
+        return []

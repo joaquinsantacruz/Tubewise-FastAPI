@@ -1,28 +1,44 @@
 import os
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlmodel import Session, select
+from datetime import date
+from typing import Optional
+
 from dotenv import load_dotenv
-from src.project_tasks.utils import (
-    mark_task_as_submitted, upload_links_to_task, validate_user_is_channel_manager, 
-    get_user_assigned_tasks, generate_presigned_upload_url, generate_presigned_download_url,
-    validate_file_size, generate_unique_s3_key, build_task_with_details, verify_user_has_task_access
-)
-from src.db import get_session
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlmodel import Session, select
+
 from src.auth.utils import get_current_user
-from src.project_tasks.models import (
-    ProjectTask, ProjectTaskAttachment, ProjectTaskExternalLink,
-    ProjectTaskPublic, ProjectTaskWithDetails, TaskStatusEnum, TaskStatus, ProjectTaskUpdate,
-    MyTaskResponse, TaskAttachmentsAndLinksResponse, ProjectTaskAttachmentWithPresignedUrl,
-    AttachmentConfirmRequest, TaskDeliveryRequest, FileUploadUrlResponse, TaskDeliveryResponse,
-    AttachmentPreviewResponse, AttachmentDownloadResponse
-)
-from src.project_tasks.utils import get_s3_client
+from src.db import get_session
 from src.ideas.models import Idea
-from src.workspaceChannels.models import WorkspaceChannel
-from src.projects.models import Project
-from src.users.models import User
-from src.workspaceChannels.models import ChannelUser
 from src.logging_config import get_logger
+from src.middleware.permissions import validate_user_is_channel_manager
+from src.notifications.service import create_notification
+from src.project_tasks.models import (AttachmentConfirmRequest,
+                                      AttachmentDownloadResponse,
+                                      AttachmentPreviewResponse,
+                                      FileUploadUrlResponse, MyTaskResponse,
+                                      ProjectTask, ProjectTaskAttachment,
+                                      ProjectTaskAttachmentWithPresignedUrl,
+                                      ProjectTaskExternalLink,
+                                      ProjectTaskPublic, ProjectTaskUpdate,
+                                      ProjectTaskWithDetails,
+                                      TaskAttachmentsAndLinksResponse,
+                                      TaskDeliveryRequest,
+                                      TaskDeliveryResponse, TaskStatus,
+                                      TaskStatusEnum)
+from src.project_tasks.utils import (build_task_with_details,
+                                     generate_presigned_download_url,
+                                     generate_presigned_upload_url,
+                                     generate_unique_s3_key, get_s3_client,
+                                     get_user_assigned_tasks,
+                                     mark_task_as_submitted,
+                                     upload_links_to_task, validate_file_size,
+                                     verify_user_has_task_access)
+from src.projects.models import Project
+from src.projects.utils import (set_project_status_completed,
+                                set_project_status_in_progress)
+from src.users.models import User
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+
 logger = get_logger(__name__)
 
 load_dotenv()
@@ -32,7 +48,7 @@ PREVIEW_URL_EXPIRATION_SECONDS = 3600
 DOWNLOAD_URL_EXPIRATION_SECONDS = 1800
 
 @router.patch("/{task_id}", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
-def update_project_task(
+async def update_project_task(
     task_id: int,
     task_update: ProjectTaskUpdate,
     current_user: User = Depends(get_current_user),
@@ -80,11 +96,32 @@ def update_project_task(
     session.add(task)
     session.commit()
     session.refresh(task)
+    # Send notification if assignee or status changed
+    if task_update.assignee_id is not None:
+        await create_notification(
+            session,
+            user_id=task_update.assignee_id,
+            type="task_assigned",
+            actor_id=current_user.id,
+            object_type="task",
+            object_id=task.id,
+            data={"message": f"You have been assigned to task '{task.name}' by {current_user.name}"}
+        )
+    if task_update.status_id is not None:
+        await create_notification(
+            session,
+            user_id=task.assignee_id,
+            type="task_status_updated",
+            actor_id=current_user.id,
+            object_type="task",
+            object_id=task.id,
+            data={"message": f"Status of task '{task.name}' updated by {current_user.name}"}
+        )
     return task
 
 
 @router.put("/{task_id}/assign-collaborator", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
-def assign_collaborator_to_task(
+async def assign_collaborator_to_task(
     task_id: int,
     assignee_id: int = Query(...),
     instruction: str = Query(None),
@@ -125,8 +162,21 @@ def assign_collaborator_to_task(
     task.instruction = instruction if instruction else task.instruction
     task.status_id = in_progress_status.id
     session.add(task)
-    session.commit()
+    session.flush()
     session.refresh(task)
+
+    set_project_status_in_progress(project, session)
+
+    # Send notification to new assignee
+    await create_notification(
+        session,
+        user_id=assignee_id,
+        type="task_assigned",
+        actor_id=current_user.id,
+        object_type="task",
+        object_id=task.id,
+        data={"message": f"You have been assigned to task '{task.name}' by {current_user.name}"}
+    )
 
     return task
 
@@ -356,7 +406,17 @@ async def submit_task(
 
     session.commit()
     logger.debug(f"Task {task_id} submitted successfully")
-
+    # Send notification to assignee and/or manager
+    if task.assignee_id:
+        await create_notification(
+            session,
+            user_id=task.assignee_id,
+            type="task_submitted",
+            actor_id=current_user.id,
+            object_type="task",
+            object_id=task.id,
+            data={"message": f"Task '{task.name}' has been submitted by {current_user.name}"}
+        )
     return {
         "task_id": task_id,
         "status": "submitted",
@@ -410,13 +470,36 @@ def delete_task_attachment(
 
 @router.get("/my-tasks", response_model=list[MyTaskResponse], status_code=status.HTTP_200_OK)
 def get_tasks_by_collaborator(
+    channel_name: Optional[str] = Query(None, description="Filter by channel name (partial match)"),
+    project_name: Optional[str] = Query(None, description="Filter by project name (partial match)"),
+    task_name: Optional[str] = Query(None, description="Filter by task name (partial match)"),
+    deadline: Optional[date] = Query(None, description="Filter by specific deadline date (YYYY-MM-DD)"),
+    status_id: Optional[int] = Query(None, description="Filter by task status ID"),
+    priority_id: Optional[int] = Query(None, description="Filter by task priority ID"),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """
     Get all tasks assigned to the current user with project and channel details.
+    
+    Optional filters:
+    - **channel_name**: Filter by channel name (partial match, case-insensitive)
+    - **project_name**: Filter by project name (partial match, case-insensitive)
+    - **task_name**: Filter by task name (partial match, case-insensitive)
+    - **deadline**: Filter by specific deadline date (format: YYYY-MM-DD)
+    - **status_id**: Filter by task status ID (1=not_started, 2=in_progress, 3=submitted, 4=modification_requested, 5=completed)
+    - **priority_id**: Filter by task priority ID
     """
-    tasks_with_details = get_user_assigned_tasks(current_user.id, session)
+    tasks_with_details = get_user_assigned_tasks(
+        user_id=current_user.id,
+        session=session,
+        channel_name=channel_name,
+        project_name=project_name,
+        task_name=task_name,
+        deadline=deadline,
+        status_id=status_id,
+        priority_id=priority_id
+    )
     
     response_tasks = []
     for task_detail in tasks_with_details:
@@ -543,7 +626,7 @@ def get_task_by_id(
 
 
 @router.patch("/{task_id}/request-modification", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
-def request_task_modification(
+async def request_task_modification(
     task_id: int,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
@@ -570,7 +653,7 @@ def request_task_modification(
     
     # Update the task status to 'requested_modification'
     requested_modification_status = session.exec(
-        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.requested_modification)
+        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.modification_requested)
     ).first()
     
     if not requested_modification_status:
@@ -580,12 +663,22 @@ def request_task_modification(
     session.add(task)
     session.commit()
     session.refresh(task)
-
+    # Notify assignee
+    if task.assignee_id:
+        await create_notification(
+            session,
+            user_id=task.assignee_id,
+            type="task_modification_requested",
+            actor_id=current_user.id,
+            object_type="task",
+            object_id=task.id,
+            data={"message": f"Modification requested for task '{task.name}' by {current_user.name}"}
+        )
     return task
 
 
 @router.patch("/{task_id}/approve-delivery", response_model=ProjectTaskWithDetails, status_code=status.HTTP_200_OK)
-def approve_task_delivery(
+async def approve_task_delivery(
     task_id: int,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
@@ -620,9 +713,31 @@ def approve_task_delivery(
     
     task.status_id = completed_status.id
     session.add(task)
-    session.commit()
+    session.flush()
     session.refresh(task)
 
+    uncompleted_exists = session.exec(
+        select(ProjectTask)
+        .where(
+            ProjectTask.project_id == project.id,
+            ProjectTask.status_id != completed_status.id,
+            ProjectTask.id != task.id  # Exclude the just-completed task
+        )
+    ).first()
+    if not uncompleted_exists:
+        set_project_status_completed(project, session)
+
+    # Notify assignee
+    if task.assignee_id:
+        await create_notification(
+            session,
+            user_id=task.assignee_id,
+            type="task_approved",
+            actor_id=current_user.id,
+            object_type="task",
+            object_id=task.id,
+            data={"message": f"Task '{task.name}' has been approved by {current_user.name}"}
+        )
     # Build the detailed response
     task_details = build_task_with_details(task, session)
     return ProjectTaskWithDetails(**task_details)
@@ -742,3 +857,51 @@ def download_task_attachment(
     except Exception as e:
         logger.error(f"Failed to generate download URL for attachment {attachment_id}: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to generate download URL: {str(e)}")
+    
+@router.delete("/{task_id}", response_model=None, status_code=status.HTTP_204_NO_CONTENT)
+async def delete_task(
+    task_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Delete a task.
+    """
+    # Get task and project
+    task = session.get(ProjectTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    project = session.get(Project, task.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    # Check if user is channel manager
+    try:
+        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+    except HTTPException:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only channel managers can delete tasks"
+        )
+
+    # Check if task status is not started
+    current_status = session.get(TaskStatus, task.status_id)
+    if current_status.name not in [TaskStatusEnum.not_started]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Only 'not_started' tasks can be deleted."
+        )
+
+    # Check if task is the last task in the project
+    remaining_tasks = session.exec(select(ProjectTask).where(ProjectTask.project_id == project.id)).all()
+    if len(remaining_tasks) == 1:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot delete the last task in a project"
+        )
+    
+    # Delete task
+    session.delete(task)
+    session.commit()
+    return None

@@ -1,93 +1,24 @@
-from sqlmodel import Session, select
-from fastapi import HTTPException, status
-from typing import Optional, List
 from datetime import date
-from src.project_tasks.models import ProjectTaskPublicWithUser, ProjectTask, TaskStatus, TaskStatusEnum
-from src.project_templates.models import ProjectTemplate
-from src.project_tasks.utils import assign_tasks_to_project_from_template
+from typing import List, Optional
+
+from fastapi import HTTPException, status
+from sqlmodel import Session, select
+
 from src.categories.models import IdeaCategory
 from src.ideas.models import Idea
-from src.projects.models import Project, ProjectDetailsWithActions, ProjectStatus, ProjectStatusEnum, ProjectWithDetails
-from src.roles.models import Role, RoleEnum
+from src.middleware.permissions import (check_user_is_channel_manager,
+                                        validate_user_channel_access,
+                                        validate_user_is_channel_manager)
+from src.project_tasks.models import (FreestyleTaskCreate, ProjectTask,
+                                      TaskStatus, TaskStatusEnum)
+from src.project_tasks.utils import assign_tasks_to_project_from_template
+from src.project_templates.models import ProjectTemplate
+from src.projects.models import (Project, ProjectDetailsWithActions,
+                                 ProjectPublic, ProjectStatus,
+                                 ProjectStatusEnum, ProjectWithDetails)
 from src.users.models import User
-from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
- 
+from src.workspaceChannels.models import WorkspaceChannel
 
-def check_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> bool:
-    """
-    Check if a user is a channel manager for a specific channel.
-    
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-        
-    Returns:
-        bool: True if user is a channel manager, False otherwise
-    """
-    statement = select(ChannelUser).join(Role).where(
-        ChannelUser.user_id == user_id,
-        ChannelUser.channel_id == channel_id,
-        Role.name == RoleEnum.channel_manager
-    )
-    result = session.exec(statement).first()
-    return result is not None
-
-
-def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> None:
-    """
-    Validate that a user is a channel manager for a specific channel, raise exception if not.
-    
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-        
-    Raises:
-        HTTPException: If user is not a channel manager for the channel
-    """
-    if not check_user_is_channel_manager(user_id, channel_id, session):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only channel managers can perform this action"
-        )
-
-
-def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:
-    """
-    Check if a user has access to a specific channel.
-
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-
-    Returns:
-        bool: True if user has access, False otherwise
-    """
-    stmt = select(ChannelUser).where(
-        ChannelUser.user_id == user_id, 
-        ChannelUser.channel_id == channel_id
-    )
-    return session.exec(stmt).first() is not None
-
-def validate_user_channel_access(user_id: int, channel_id: int, session: Session) -> None:
-    """
-    Validate that a user has access to a channel, raise exception if not.
-
-    Args:
-        user_id: The ID of the user
-        channel_id: The ID of the channel
-        session: Database session
-
-    Raises:
-        HTTPException: If user doesn't have access to the channel
-    """
-    if not check_user_channel_access(user_id, channel_id, session):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User does not have access to this channel"
-        )
 
 def get_project_with_validation(project_id: int, user_id: int, session: Session) -> Project:
     """
@@ -107,13 +38,13 @@ def get_project_with_validation(project_id: int, user_id: int, session: Session)
     
     project = session.get(Project, project_id)
     if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+
     # Get related data
     idea = session.exec(select(Idea).where(Idea.id == project.idea_id)).first()
     if not idea:
-        raise HTTPException(status_code=404, detail="Idea not found for this project")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Idea not found for this project")
+
     validate_user_is_channel_manager(user_id, idea.channel_id, session)
     
     # Populate relationships for response
@@ -133,11 +64,12 @@ def get_project_with_validation(project_id: int, user_id: int, session: Session)
 def filter_projects(
     session: Session,
     user_id: int,
-    phase: Optional[str] = None,
     owner_id: Optional[int] = None,
     channel_id: Optional[int] = None,
     category_id: Optional[int] = None,
-    publish_date: Optional[date] = None
+    publish_date: Optional[date] = None,
+    priority_id: Optional[int] = None,
+    status_id: Optional[int] = None
 ) -> List[Project]:
     """
     Get a list of projects filtered by various criteria.
@@ -145,10 +77,11 @@ def filter_projects(
     Args:
         session: Database session
         user_id: The ID of the user requesting the projects
-        phase: Optional phase/status to filter projects by
         owner_id: Optional owner ID to filter projects by
         category_id: Optional category ID to filter projects by
         publish_date: Optional publish date to filter projects by
+        priority_id: Optional priority ID to filter projects by idea priority
+        status_id: Optional status ID to filter projects by status
     
     Returns:
         List[Project]: List of filtered project details
@@ -167,8 +100,11 @@ def filter_projects(
     if publish_date:
         query = query.where(Project.publish_date == publish_date)
     
-    if phase:
-        query = query.where(Project.status.has(name=phase))
+    if status_id:
+        query = query.where(Project.status_id == status_id)
+    
+    if priority_id:
+        query = query.where(Project.idea.has(priority_id=priority_id))
     
     if category_id:
         idea_ids = [row.idea_id for row in session.exec(select(IdeaCategory.idea_id).where(IdeaCategory.category_id == category_id)).all()]
@@ -205,22 +141,6 @@ def filter_projects(
             
     return result
 
-def mark_project_complete(project: Project, session: Session):
-    """Mark a project as completed by updating its status"""
-    completed_status = session.exec(
-        select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.completed)
-    ).first()
-    
-    if not completed_status:
-        completed_status = ProjectStatus(name=ProjectStatusEnum.completed)
-        session.add(completed_status)
-        session.commit()
-        session.refresh(completed_status)
-    
-    project.status_id = completed_status.id
-    session.add(project)
-    session.commit()
-    return project
 
 def create_project_details_with_validation(
     project_details_data: dict,
@@ -298,7 +218,6 @@ def project_to_details_response_with_actions(project: Project, session: Session)
     total_tasks = len(project.tasks) if project.tasks else 0
     completed_tasks = len([task for task in project.tasks if task.status_id == completed_status_id]) if project.tasks else 0
     uncompleted_tasks = total_tasks - completed_tasks
-    
    
     return ProjectDetailsWithActions(
         id=project.id,
@@ -313,6 +232,7 @@ def project_to_details_response_with_actions(project: Project, session: Session)
         channel_name=project.channel.channel_name if project.channel else "",
         creator_name=project.creator.name if project.creator else "",
         status_name=project.status.name.value if project.status else "",
+        total_tasks=total_tasks,
         completed_tasks=completed_tasks,
         uncompleted_tasks=uncompleted_tasks,
         actions=get_project_actions(project.id, session)
@@ -348,12 +268,17 @@ def create_project(
     session.flush()
     session.refresh(project)    
 
+    priority_id = session.exec(
+        select(Idea.priority_id).where(Idea.id == idea_id)
+    ).first()
+
+    if not priority_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Idea not found or has no priority set")
+
     if template_id:
-        assign_tasks_to_project_from_template(project.id, template_id, session)
+        assign_tasks_to_project_from_template(project_id=project.id, template_id=template_id, priority_id=priority_id, session=session)
 
     return project
-
-
 
 
 def get_tasks_by_project_id(
@@ -363,12 +288,14 @@ def get_tasks_by_project_id(
 ) -> dict:
     project = session.get(Project, project_id)
     if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+
     validate_user_is_channel_manager(current_user_id, project.channel_id, session)
 
     tasks = session.exec(
-        select(ProjectTask).where(ProjectTask.project_id == project_id)
+        select(ProjectTask)
+        .where(ProjectTask.project_id == project_id)
+        .order_by(ProjectTask.order.asc().nulls_last())
     ).all()
 
     task_list = []
@@ -386,11 +313,12 @@ def get_tasks_by_project_id(
             "status_id": task_data.status_id,
             "created_by": task_data.created_by,
             "created_at": task_data.created_at,
+            "order": task_data.order,
             "user": {
-            "id": task_data.assignee.id if task_data.assignee else None,
-            "name": task_data.assignee.name if task_data.assignee else None,
-            "email": task_data.assignee.email if task_data.assignee else None,
-            "profile_picture": task_data.assignee.profile_picture if task_data.assignee else None
+                "id": task_data.assignee.id if task_data.assignee else None,
+                "name": task_data.assignee.name if task_data.assignee else None,
+                "email": task_data.assignee.email if task_data.assignee else None,
+                "profile_picture": task_data.assignee.profile_picture if task_data.assignee else None
             } if task_data.assignee else None
 
         }
@@ -419,13 +347,15 @@ def get_tasks_by_project_id_for_collaborators(
     """
     project = session.get(Project, project_id)
     if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+
     tasks = session.exec(
-        select(ProjectTask).where(
+        select(ProjectTask)
+        .where(
             ProjectTask.project_id == project_id,
             ProjectTask.assignee_id == current_user_id
         )
+        .order_by(ProjectTask.order.asc().nulls_last())
     ).all()
 
     task_list = []
@@ -443,6 +373,7 @@ def get_tasks_by_project_id_for_collaborators(
             "status_id": task_data.status_id,
             "created_by": task_data.created_by,
             "created_at": task_data.created_at,
+            "order": task_data.order,
             "user": {
                 "id": task_data.assignee.id if task_data.assignee else None,
                 "name": task_data.assignee.name if task_data.assignee else None,
@@ -472,7 +403,9 @@ def get_project_actions(project_id: int, session: Session) -> str:
     """
     # Get all tasks for the project
     tasks = session.exec(
-        select(ProjectTask).where(ProjectTask.project_id == project_id)
+        select(ProjectTask)
+        .where(ProjectTask.project_id == project_id)
+        .order_by(ProjectTask.order.asc().nulls_last())
     ).all()
     
     # If no tasks exist, return "Assign tasks"
@@ -526,3 +459,181 @@ def assign_deadline_to_tasks(
         session.add(task)
     
     session.commit()
+
+def set_project_status_in_progress(
+    project: Project,
+    session: Session
+) -> Project:
+    """
+    Set a project's status to 'in_progress'.
+    
+    Args:
+        project: The project to update
+        session: Database session
+        
+    Returns:
+        Project: The updated project
+        
+    Raises:
+        ValueError: If the 'in_progress' status is not found in the database
+        RuntimeError: If the database operation fails
+    """
+    try:
+        project_in_progress_status = session.exec(
+            select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.in_progress)
+        ).first()
+        
+        if not project_in_progress_status:
+            raise ValueError("'in_progress' status not found in database")
+        
+        if project.status_id != project_in_progress_status.id:
+            project.status_id = project_in_progress_status.id
+            session.add(project)
+            
+        return project
+        
+    except ValueError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"Failed to update project status: {str(e)}")
+
+
+def set_project_status_completed(
+    project: Project,
+    session: Session
+) -> Project:
+    """
+    Set a project's status to 'completed'.
+
+    Args:
+        project: The project to update
+        session: Database session
+
+    Returns:
+        Project: The updated project
+
+    Raises:
+        ValueError: If the 'completed' status is not found in the database
+        RuntimeError: If the database operation fails
+    """
+    try:
+        project_completed_status = session.exec(
+            select(ProjectStatus).where(ProjectStatus.name == ProjectStatusEnum.completed)
+        ).first()
+
+        if not project_completed_status:
+            raise ValueError("'completed' status not found in database")
+
+        if project.status_id != project_completed_status.id:
+            project.status_id = project_completed_status.id
+            session.add(project)
+
+        return project
+
+    except ValueError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"Failed to update project status: {str(e)}")
+
+
+def get_uncompleted_tasks(
+    project: Project,
+    session: Session
+) -> int:
+    """
+    Get the count of uncompleted tasks for a project.
+
+    Args:
+        project: The project to check
+        session: Database session
+    
+    Returns:
+        int: The number of uncompleted tasks in the project
+    """
+    tasks = session.exec(
+        select(ProjectTask).where(ProjectTask.project_id == project.id)
+    ).all()
+
+    completed_status = session.exec(
+        select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.completed)
+    ).first()
+    
+    if not completed_status:
+        raise ValueError("'completed' status not found in database")
+    
+    completed_status_id = completed_status.id
+    uncompleted_tasks = [task for task in tasks if task.status_id != completed_status_id]
+    return len(uncompleted_tasks)
+
+
+def create_freestyle_project(
+    task_details: FreestyleTaskCreate,
+    user_id: int,
+    session: Session
+) -> ProjectPublic:
+    """
+    Create a freestyle project with its first freestyle task.
+
+    Args:
+        task_details: Details of the freestyle task to create
+        user_id: The ID of the user creating the task
+        session: Database session
+        
+    Returns:
+        ProjectPublic: The created project containing the freestyle task
+    """
+    # Validate that the user has access to the channel
+    validate_user_is_channel_manager(user_id, task_details.channel_id, session)
+    
+    # Create the idea directly without using the validation function to avoid separate commit
+    idea = Idea(
+        title=task_details.task_name,
+        summary=task_details.instructions,
+        priority_id=1,  # Default priority
+        channel_id=task_details.channel_id,
+        created_by=user_id
+    )
+    session.add(idea)
+    session.flush()
+    session.refresh(idea)
+
+    # Create the project using the idea
+    project = Project(
+        idea_id=idea.id,
+        channel_id=task_details.channel_id,
+        created_by=user_id,
+        publish_date=task_details.deadline
+    )
+    session.add(project)
+    session.flush()
+    session.refresh(project)
+
+    # Create the freestyle task
+    freestyle_task = ProjectTask(
+        project_id=project.id,
+        template_task_id=None,
+        is_from_template=False,
+        name=task_details.task_name,
+        instruction=task_details.instructions,
+        assignee_id=task_details.assignee_id,
+        deadline=task_details.deadline,
+        priority_id=1,  # Default priority
+        status_id=1,    # Default status (not_started)
+        created_by=user_id,
+        order=1         # First task in the project
+    )
+
+    session.add(freestyle_task)
+    session.commit()
+    session.refresh(freestyle_task)
+
+    return ProjectPublic(
+        id=project.id,
+        idea_id=project.idea_id,
+        channel_id=project.channel_id,
+        created_by=project.created_by,
+        status_id=project.status_id,
+        template_id=project.template_id,
+        created_at=project.created_at,
+        publish_date=project.publish_date
+    )

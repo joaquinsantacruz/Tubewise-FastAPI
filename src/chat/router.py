@@ -1,20 +1,26 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlmodel import Session, select
-from typing import List, Optional
 from datetime import datetime
-from src.db import get_session
-from src.auth.utils import get_current_user
-from src.users.models import User
-from src.chat.models import (
-    ChatGroup, ChatGroupMessage, ChatDMThread, ChatDMMessage,
-    ChatProjectThread, ChatProjectMessage, ChatTaskThread, ChatTaskMessage
-)
-from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
-from src.projects.models import Project
-from src.project_tasks.models import ProjectTask
-from src.projects.utils import check_user_is_channel_manager
-from src.ideas.models import Idea
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
+from sqlmodel import Session, select
+
+from src.auth.utils import get_current_user
+from src.chat.models import (ChatGroup, ChatGroupMessage, ChatProjectMessage,
+                             ChatProjectThread, ChatTaskMessage,
+                             ChatTaskThread, MarkReadRequest, MarkReadResponse,
+                             UnreadCount, UnreadCountResponse,
+                             UnreadCountsSummary)
+from src.chat.utils import (calculate_unread_count_for_user,
+                            get_all_unread_counts_for_user,
+                            mark_thread_as_read)
+from src.db import get_session
+from src.ideas.models import Idea
+from src.project_tasks.models import ProjectTask
+from src.projects.models import Project
+from src.projects.utils import check_user_is_channel_manager
+from src.users.models import User
+from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 
 router = APIRouter(tags=["chat"])
 
@@ -46,26 +52,6 @@ class ChatMessageWithUserResponse(BaseModel):
     created_at: datetime
     sender_name: str
     sender_profile_picture: Optional[str] = None
-
-class DMThreadCreate(BaseModel):
-    user2_id: int
-    workspace_id: int
-
-class DMThreadResponse(BaseModel):
-    id: int
-    user1_id: int
-    user2_id: int
-    workspace_id: int
-    created_at: datetime
-
-# Enhanced DM thread response with other user's details
-class DMThreadWithUserResponse(BaseModel):
-    id: int
-    workspace_id: int
-    created_at: datetime
-    other_user_id: int
-    other_user_name: str
-    other_user_profile_picture: Optional[str] = None
 
 class ProjectThreadResponse(BaseModel):
     id: int
@@ -242,230 +228,6 @@ def send_group_message(
     
     new_message = ChatGroupMessage(
         group_id=group_id,
-        sender_id=current_user.id,
-        content=message_data.content
-    )
-    session.add(new_message)
-    session.commit()
-    session.refresh(new_message)
-    
-    # Return with user details
-    return ChatMessageWithUserResponse(
-        id=new_message.id,
-        sender_id=new_message.sender_id,
-        content=new_message.content,
-        created_at=new_message.created_at,
-        sender_name=current_user.name,
-        sender_profile_picture=current_user.profile_picture
-    )
-
-# Direct Messages (DMs) Endpoints - Only for channel managers
-@router.get("/workspaces/{workspace_id}/dms", response_model=List[DMThreadWithUserResponse])
-def list_dm_threads(
-    workspace_id: int,
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
-):
-    """List DM threads for a user in a workspace - only channel managers"""
-    # Check if user is a channel manager in any channel in this workspace
-    workspace_channels = session.exec(
-        select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace_id)
-    ).all()
-    
-    is_manager = False
-    for channel in workspace_channels:
-        if check_user_is_channel_manager(current_user.id, channel.id, session):
-            is_manager = True
-            break
-    
-    if not is_manager:
-        raise HTTPException(status_code=403, detail="Only channel managers can access DM threads")
-    
-    # Get DM threads where user is a participant
-    statement = select(ChatDMThread).where(
-        (ChatDMThread.workspace_id == workspace_id) &
-        ((ChatDMThread.user1_id == current_user.id) | (ChatDMThread.user2_id == current_user.id))
-    )
-    threads = session.exec(statement).all()
-    
-    # Convert to response format
-    dm_threads_with_user = []
-    for thread in threads:
-        # Determine which user is the other user (not the current user)
-        other_user_id = thread.user1_id if thread.user2_id == current_user.id else thread.user2_id
-        other_user = session.exec(select(User).where(User.id == other_user_id)).first()
-        
-        dm_threads_with_user.append(DMThreadWithUserResponse(
-            id=thread.id,
-            workspace_id=thread.workspace_id,
-            created_at=thread.created_at,
-            other_user_id=other_user_id,
-            other_user_name=other_user.name,
-            other_user_profile_picture=other_user.profile_picture
-        ))
-    
-    return dm_threads_with_user
-
-@router.get("/workspaces/{workspace_id}/dms/{thread_id}", response_model=DMThreadWithUserResponse)
-def get_dm_thread(
-    workspace_id: int,
-    thread_id: int,
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
-):
-    """Get a specific DM thread with other user's details - only thread participants"""
-    # Get the DM thread
-    thread = session.exec(select(ChatDMThread).where(
-        (ChatDMThread.id == thread_id) & 
-        (ChatDMThread.workspace_id == workspace_id) &
-        ((ChatDMThread.user1_id == current_user.id) | (ChatDMThread.user2_id == current_user.id))
-    )).first()
-    if not thread:
-        raise HTTPException(status_code=404, detail="DM thread not found")
-    
-    # Determine which user is the other user (not the current user)
-    other_user_id = thread.user1_id if thread.user2_id == current_user.id else thread.user2_id
-    other_user = session.exec(select(User).where(User.id == other_user_id)).first()
-    
-    return DMThreadWithUserResponse(
-        id=thread.id,
-        workspace_id=thread.workspace_id,
-        created_at=thread.created_at,
-        other_user_id=other_user_id,
-        other_user_name=other_user.name,
-        other_user_profile_picture=other_user.profile_picture
-    )
-
-@router.post("/workspaces/{workspace_id}/dms", response_model=DMThreadResponse, status_code=status.HTTP_201_CREATED)
-def create_dm_thread(
-    workspace_id: int,
-    thread_data: DMThreadCreate,
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
-):
-    """Create a new DM thread - only channel managers can create"""
-    # Check if user is a channel manager in any channel in this workspace
-    workspace_channels = session.exec(
-        select(WorkspaceChannel).where(WorkspaceChannel.workspace_id == workspace_id)
-    ).all()
-    
-    is_manager = False
-    for channel in workspace_channels:
-        if check_user_is_channel_manager(current_user.id, channel.id, session):
-            is_manager = True
-            break
-    
-    if not is_manager:
-        raise HTTPException(status_code=403, detail="Only channel managers can create DM threads")
-    
-    # Check if thread already exists
-    existing_thread = session.exec(select(ChatDMThread).where(
-        (ChatDMThread.workspace_id == workspace_id) &
-        (
-            ((ChatDMThread.user1_id == current_user.id) & (ChatDMThread.user2_id == thread_data.user2_id)) |
-            ((ChatDMThread.user1_id == thread_data.user2_id) & (ChatDMThread.user2_id == current_user.id))
-        )
-    )).first()
-    
-    if existing_thread:
-        return existing_thread
-    
-    new_thread = ChatDMThread(
-        workspace_id=workspace_id,
-        user1_id=current_user.id,
-        user2_id=thread_data.user2_id
-    )
-    session.add(new_thread)
-    session.commit()
-    session.refresh(new_thread)
-    return new_thread
-
-@router.delete("/workspaces/{workspace_id}/dms/{thread_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_dm_thread(
-    workspace_id: int,
-    thread_id: int,
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
-):
-    """Delete a DM thread - only participants can delete"""
-    # Get the DM thread
-    thread = session.exec(select(ChatDMThread).where(
-        (ChatDMThread.id == thread_id) & 
-        (ChatDMThread.workspace_id == workspace_id) &
-        ((ChatDMThread.user1_id == current_user.id) | (ChatDMThread.user2_id == current_user.id))
-    )).first()
-    if not thread:
-        raise HTTPException(status_code=404, detail="DM thread not found")
-    
-    session.delete(thread)
-    session.commit()
-    return None
-
-@router.get("/workspaces/{workspace_id}/dms/{thread_id}/messages", response_model=List[ChatMessageWithUserResponse])
-def list_dm_messages(
-    workspace_id: int,
-    thread_id: int,
-    page: int = Query(1, ge=1),
-    limit: int = Query(50, ge=1, le=100),
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
-):
-    """List messages in a DM thread (paginated) - only thread participants"""
-    # Verify user has access to this thread
-    thread = session.exec(select(ChatDMThread).where(
-        (ChatDMThread.id == thread_id) & 
-        (ChatDMThread.workspace_id == workspace_id) &
-        ((ChatDMThread.user1_id == current_user.id) | (ChatDMThread.user2_id == current_user.id))
-    )).first()
-    if not thread:
-        raise HTTPException(status_code=403, detail="Access denied to this DM thread")
-    
-    offset = (page - 1) * limit
-    # Join with user data to get sender information
-    statement = (
-        select(ChatDMMessage, User.name, User.profile_picture)
-        .join(User, ChatDMMessage.sender_id == User.id)
-        .where(ChatDMMessage.thread_id == thread_id)
-        .order_by(ChatDMMessage.created_at.asc())
-        .offset(offset)
-        .limit(limit)
-    )
-    results = session.exec(statement).all()
-    
-    # Convert to response format
-    messages = []
-    for message, sender_name, sender_profile_picture in results:
-        messages.append(ChatMessageWithUserResponse(
-            id=message.id,
-            sender_id=message.sender_id,
-            content=message.content,
-            created_at=message.created_at,
-            sender_name=sender_name,
-            sender_profile_picture=sender_profile_picture
-        ))
-    
-    return messages
-
-@router.post("/workspaces/{workspace_id}/dms/{thread_id}/messages", response_model=ChatMessageWithUserResponse, status_code=status.HTTP_201_CREATED)
-def send_dm(
-    workspace_id: int,
-    thread_id: int,
-    message_data: ChatMessageCreate,
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
-):
-    """Send a message to a DM thread - only thread participants"""
-    # Verify user has access to this thread
-    thread = session.exec(select(ChatDMThread).where(
-        (ChatDMThread.id == thread_id) & 
-        (ChatDMThread.workspace_id == workspace_id) &
-        ((ChatDMThread.user1_id == current_user.id) | (ChatDMThread.user2_id == current_user.id))
-    )).first()
-    if not thread:
-        raise HTTPException(status_code=403, detail="Access denied to this DM thread")
-    
-    new_message = ChatDMMessage(
-        thread_id=thread_id,
         sender_id=current_user.id,
         content=message_data.content
     )
@@ -940,4 +702,263 @@ def send_task_message(
         created_at=new_message.created_at,
         sender_name=current_user.name,
         sender_profile_picture=current_user.profile_picture
+    ) 
+
+# Unread Count Endpoints
+@router.get("/unread-counts", response_model=UnreadCountsSummary)
+def get_all_unread_counts(
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Get all unread counts for the current user across all thread types.
+    
+    @route GET /unread-counts
+    @param {Session} session - Database session.
+    @param {User} current_user - Authenticated user.
+    @returns {UnreadCountsSummary} - Summary of unread counts for all thread types.
+    """
+    unread_data = get_all_unread_counts_for_user(session, current_user.id)
+    
+    # Convert to response format
+    group_chats = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["group_chats"]
+    ]
+    
+    project_threads = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["project_threads"]
+    ]
+    
+    task_threads = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["task_threads"]
+    ]
+    
+    return UnreadCountsSummary(
+        group_chats=group_chats,
+        project_threads=project_threads,
+        task_threads=task_threads,
+        total_unread=unread_data["total_unread"]
+    )
+
+@router.get("/{thread_type}/{thread_id}/unread-count", response_model=UnreadCountResponse)
+def get_thread_unread_count(
+    thread_type: str,
+    thread_id: int,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Get unread count for a specific thread.
+    
+    @route GET /{thread_type}/{thread_id}/unread-count
+    @param {str} thread_type - Type of thread: 'group', 'project', 'task'.
+    @param {int} thread_id - ID of the specific thread.
+    @param {Session} session - Database session.
+    @param {User} current_user - Authenticated user.
+    @returns {UnreadCountResponse} - Unread count information for the thread.
+    @throws {400} - If thread_type is invalid.
+    @throws {404} - If thread is not found or user has no access.
+    """
+    if thread_type not in ["group", "project", "task"]:
+        raise HTTPException(status_code=400, detail="Invalid thread type")
+    
+    # Check if user has access to this thread
+    if thread_type == "group":
+        # Check if group exists and user has access
+        group = session.exec(select(ChatGroup).where(ChatGroup.id == thread_id)).first()
+        if not group:
+            raise HTTPException(status_code=404, detail="Group chat not found")
+        # Add access control logic here based on your group membership system
+    
+    elif thread_type == "project":
+        # Check if project thread exists and user has access
+        thread = session.exec(select(ChatProjectThread).where(ChatProjectThread.id == thread_id)).first()
+        if not thread:
+            raise HTTPException(status_code=404, detail="Project thread not found")
+        # Add access control logic here based on your project access system
+    
+    elif thread_type == "task":
+        # Check if task thread exists and user has access
+        thread = session.exec(select(ChatTaskThread).where(ChatTaskThread.id == thread_id)).first()
+        if not thread:
+            raise HTTPException(status_code=404, detail="Task thread not found")
+        # Add access control logic here based on your task assignment system
+    
+    # Get unread count
+    unread_count = calculate_unread_count_for_user(session, current_user.id, thread_type, thread_id)
+    
+    # Get or create unread record
+    unread_record = session.exec(
+        select(UnreadCount).where(
+            (UnreadCount.user_id == current_user.id) &
+            (UnreadCount.thread_type == thread_type) &
+            (UnreadCount.thread_id == thread_id)
+        )
+    ).first()
+    
+    if not unread_record:
+        # Create a new record if it doesn't exist
+        unread_record = UnreadCount(
+            user_id=current_user.id,
+            thread_type=thread_type,
+            thread_id=thread_id,
+            unread_count=unread_count,
+            is_read=unread_count == 0,
+            last_read_at=datetime.utcnow() if unread_count == 0 else datetime.min
+        )
+        session.add(unread_record)
+        session.commit()
+        session.refresh(unread_record)
+    
+    return UnreadCountResponse(
+        thread_id=thread_id,
+        thread_type=thread_type,
+        unread_count=unread_count,
+        last_read_at=unread_record.last_read_at,
+        is_read=unread_record.is_read
+    )
+
+@router.post("/{thread_type}/{thread_id}/mark-read", response_model=MarkReadResponse)
+def mark_thread_as_read_endpoint(
+    thread_type: str,
+    thread_id: int,
+    request: MarkReadRequest,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Mark a thread as read for the current user.
+    
+    @route POST /{thread_type}/{thread_id}/mark-read
+    @param {str} thread_type - Type of thread: 'group', 'project', 'task'.
+    @param {int} thread_id - ID of the specific thread.
+    @param {MarkReadRequest} request - Request body with optional read_until_message_id.
+    @param {Session} session - Database session.
+    @param {User} current_user - Authenticated user.
+    @returns {MarkReadResponse} - Updated unread count information.
+    @throws {400} - If thread_type is invalid.
+    @throws {404} - If thread is not found or user has no access.
+    """
+    if thread_type not in ["group", "project", "task"]:
+        raise HTTPException(status_code=400, detail="Invalid thread type")
+    
+    # Check if user has access to this thread (same logic as above)
+    if thread_type == "group":
+        group = session.exec(select(ChatGroup).where(ChatGroup.id == thread_id)).first()
+        if not group:
+            raise HTTPException(status_code=404, detail="Group chat not found")
+    
+    elif thread_type == "project":
+        thread = session.exec(select(ChatProjectThread).where(ChatProjectThread.id == thread_id)).first()
+        if not thread:
+            raise HTTPException(status_code=404, detail="Project thread not found")
+    
+    elif thread_type == "task":
+        thread = session.exec(select(ChatTaskThread).where(ChatTaskThread.id == thread_id)).first()
+        if not thread:
+            raise HTTPException(status_code=404, detail="Task thread not found")
+    
+    # Mark thread as read
+    unread_record = mark_thread_as_read(
+        session=session,
+        user_id=current_user.id,
+        thread_type=thread_type,
+        thread_id=thread_id,
+        read_until_message_id=request.read_until_message_id
+    )
+    
+    return MarkReadResponse(
+        thread_id=thread_id,
+        thread_type=thread_type,
+        unread_count=0,
+        last_read_at=unread_record.last_read_at
+    )
+
+@router.post("/mark-all-read", response_model=UnreadCountsSummary)
+def mark_all_threads_as_read(
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Mark all threads as read for the current user.
+    
+    @route POST /mark-all-read
+    @param {Session} session - Database session.
+    @param {User} current_user - Authenticated user.
+    @returns {UnreadCountsSummary} - Updated unread counts summary (all should be 0).
+    """
+    # Get all unread records for the user
+    unread_records = session.exec(
+        select(UnreadCount).where(
+            (UnreadCount.user_id == current_user.id) &
+            (UnreadCount.unread_count > 0)
+        )
+    ).all()
+    
+    # Mark all as read
+    for unread_record in unread_records:
+        unread_record.unread_count = 0
+        unread_record.is_read = True
+        unread_record.last_read_at = datetime.utcnow()
+        unread_record.updated_at = datetime.utcnow()
+    
+    session.commit()
+    
+    # Return updated unread counts (should all be 0)
+    unread_data = get_all_unread_counts_for_user(session, current_user.id)
+    
+    # Convert to response format
+    group_chats = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["group_chats"]
+    ]
+    
+    project_threads = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["project_threads"]
+    ]
+    
+    task_threads = [
+        UnreadCountResponse(
+            thread_id=uc.thread_id,
+            thread_type=uc.thread_type,
+            unread_count=uc.unread_count,
+            last_read_at=uc.last_read_at,
+            is_read=uc.is_read
+        ) for uc in unread_data["task_threads"]
+    ]
+    
+    return UnreadCountsSummary(
+        group_chats=group_chats,
+        project_threads=project_threads,
+        task_threads=task_threads,
+        total_unread=unread_data["total_unread"]
     ) 
