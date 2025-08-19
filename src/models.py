@@ -1,5 +1,4 @@
 # Import all models to ensure they are registered with SQLModel
-from src.auth.models import Token
 from src.users.models import User, UserCreate, UserUpdate, UserPublic, UserLogin
 from src.workspaces.models import (
     Workspace, WorkspaceCreate, WorkspaceUpdate, WorkspacePublic, WorkspaceWithDetails
@@ -10,7 +9,8 @@ from src.workspaceChannels.models import (
     ChannelUser, ChannelUserCreate, ChannelUserUpdate, ChannelUserPublic
 )
 from src.roles.models import Role, RoleCreate, RoleUpdate, RolePublic
-from src.priorities.models import Priority, PriorityCreate, PriorityUpdate, PriorityPublic
+from src.priorities.models import Priority
+from src.priorities.schemas import PriorityCreate, PriorityUpdate, PriorityPublic
 from src.categories.models import (
     Category, CategoryCreate, CategoryUpdate, CategoryPublic, CategoryWithDetails,
     IdeaCategory, IdeaCategoryCreate, IdeaCategoryPublic
