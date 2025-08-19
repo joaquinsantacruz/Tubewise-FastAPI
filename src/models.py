@@ -8,7 +8,8 @@ from src.workspaceChannels.models import (
     WorkspaceChannelPublic, WorkspaceChannelWithDetails,
     ChannelUser, ChannelUserCreate, ChannelUserUpdate, ChannelUserPublic
 )
-from src.roles.models import Role, RoleCreate, RoleUpdate, RolePublic
+from src.roles.models import Role
+from src.roles.schemas import RoleCreate, RoleUpdate, RolePublic
 from src.priorities.models import Priority
 from src.priorities.schemas import PriorityCreate, PriorityUpdate, PriorityPublic
 from src.categories.models import Category, IdeaCategory

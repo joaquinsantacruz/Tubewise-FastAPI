@@ -18,7 +18,8 @@ from src.priorities.enums import PriorityEnum
 from src.project_tasks.models import TaskStatus, TaskStatusEnum
 from src.projects.models import ProjectStatus
 from src.projects.enums import ProjectStatusEnum
-from src.roles.models import Role, RoleEnum
+from src.roles.enums import RoleEnum
+from src.roles.models import Role
 
 
 def seed_project_statuses(session: Session):
