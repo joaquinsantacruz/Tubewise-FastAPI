@@ -487,7 +487,7 @@ async def websocket_chat_endpoint(
         # Connect user to manager (websocket already accepted)
         manager.user_connections[user.id] = websocket
         manager.user_subscriptions[user.id] = set()
-        manager.update_heartbeat(user.id) # Initialize heartbeat
+        manager.update_heartbeat(user.id)  # Initialize heartbeat
         manager.set_connection_state(user.id, "connected")
         
         # Start subscription health check
@@ -557,7 +557,7 @@ async def websocket_chat_endpoint(
                         "type": "subscribed",
                         "chat_type": chat_type,
                         "thread_id": thread_id,
-                        "subscribed_users": list(subscribed_users) # Convert set to list for JSON
+                        "subscribed_users": list(subscribed_users)  # Convert set to list for JSON
                     }))
                     
                 elif action == "unsubscribe":
@@ -707,30 +707,24 @@ async def websocket_chat_endpoint(
                         # Send unread count updates only to connected users who have access to the specific thread
                         for connected_user_id in manager.user_connections.keys():
                             if connected_user_id != user.id:  # Don't send to sender
-                                # Check if this connected user has access to the specific thread
                                 try:
-                                    # Get the connected user object
                                     connected_user = cache_manager.get_user(connected_user_id)
                                     if not connected_user:
-                                        # If not in cache, get from database
                                         connected_user = session.exec(select(User).where(User.id == connected_user_id)).first()
                                         if connected_user:
                                             cache_manager.cache_user(connected_user)
                                     
                                     if connected_user:
-                                        # Verify access to this specific thread
                                         has_access = await verify_chat_access_cached(
                                             connected_user, chat_type, thread_id, workspace_id, session
                                         )
                                         
                                         if has_access:
                                             try:
-                                                # Get the unread count for this specific user
                                                 user_unread_count = calculate_unread_count_for_user(
                                                     session, connected_user_id, chat_type, thread_id
                                                 )
                                                 
-                                                # Get or create unread record for this user
                                                 unread_record = session.exec(
                                                     select(UnreadCount).where(
                                                         (UnreadCount.user_id == connected_user_id) &
@@ -740,7 +734,6 @@ async def websocket_chat_endpoint(
                                                 ).first()
                                                 
                                                 if not unread_record:
-                                                    # Create a new record if it doesn't exist
                                                     unread_record = UnreadCount(
                                                         user_id=connected_user_id,
                                                         thread_type=chat_type,
@@ -753,13 +746,11 @@ async def websocket_chat_endpoint(
                                                     session.commit()
                                                     session.refresh(unread_record)
                                                 else:
-                                                    # Update existing record
                                                     unread_record.unread_count = user_unread_count
                                                     unread_record.is_read = user_unread_count == 0
                                                     session.commit()
                                                     session.refresh(unread_record)
                                                 
-                                                # Send unread count update to this user
                                                 unread_update_payload = {
                                                     "type": "unread_count_update",
                                                     "thread_type": chat_type,
@@ -784,7 +775,6 @@ async def websocket_chat_endpoint(
                         logger.error(f"Error updating unread counts: {e}")
                     
                     # Track message processing
-                    
                     await manager.broadcast_to_chat(json.dumps(message_payload), chat_type, thread_id)
                 
                 elif action == "typing":
@@ -844,7 +834,7 @@ async def websocket_chat_endpoint(
                     except Exception as e:
                         logger.error(f"Error getting unread counts: {e}")
                         await manager.send_to_user(user.id, json.dumps({
-                                "type": "error",
+                            "type": "error",
                             "message": "Failed to get unread counts"
                         }))
                 
@@ -878,7 +868,7 @@ async def websocket_chat_endpoint(
                         except Exception as e:
                             logger.error(f"Error marking thread as read: {e}")
                             await manager.send_to_user(user.id, json.dumps({
-                            "type": "error",
+                                "type": "error",
                                 "message": "Failed to mark thread as read"
                             }))
                 
@@ -903,7 +893,6 @@ async def websocket_chat_endpoint(
                             ).first()
                             
                             if not unread_record:
-                                # Create a new record if it doesn't exist
                                 unread_record = UnreadCount(
                                     user_id=user.id,
                                     thread_type=thread_type,
@@ -940,10 +929,12 @@ async def websocket_chat_endpoint(
                     await websocket.send_text(json.dumps({"type": "ping"}))
                     # Update heartbeat on ping
                     manager.update_heartbeat(user.id)
-                except:
-                    # Connection is dead, break the loop
+                    # >>> Cambio clave: NO cerrar el loop si el ping salió bien
+                    continue
+                except Exception:
+                    # Connection is dead, ahora sí cortá
                     logger.warning(f"User {user.id} connection is dead, breaking loop")
-                break
+                    break
                 
     except WebSocketDisconnect:
         logger.info(f"WebSocket disconnected for user {user.id if user else 'unknown'}")
@@ -961,6 +952,7 @@ async def websocket_chat_endpoint(
         # Ensure cleanup happens
         if user:
             manager.disconnect_user(user.id)
+
 
 async def verify_chat_access(user: User, chat_type: str, thread_id: int, workspace_id: int, session: Session) -> bool:
     """Verify user has access to the specified chat - same permissions as REST APIs"""
