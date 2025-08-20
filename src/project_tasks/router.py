@@ -12,9 +12,9 @@ from src.ideas.models import Idea
 from src.logging_config import get_logger
 from src.middleware.permissions import validate_user_is_channel_manager
 from src.notifications.service import create_notification
+from src.project_tasks.enums import TaskStatusEnum
 from src.project_tasks.models import (ProjectTask, ProjectTaskAttachment,
-                                      ProjectTaskExternalLink, TaskStatus,
-                                      TaskStatusEnum)
+                                      ProjectTaskExternalLink, TaskStatus)
 from src.project_tasks.schemas import (AttachmentConfirmRequest,
                                        AttachmentDownloadResponse,
                                        AttachmentPreviewResponse,

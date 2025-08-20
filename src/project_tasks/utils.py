@@ -10,9 +10,10 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from src.ideas.models import Idea
-from src.project_tasks.models import (FreestyleTaskCreate, LinkRequest,
-                                      ProjectTask, ProjectTaskExternalLink,
-                                      TaskStatus, TaskStatusEnum)
+from src.project_tasks.enums import TaskStatusEnum
+from src.project_tasks.models import (ProjectTask, ProjectTaskExternalLink,
+                                      TaskStatus)
+from src.project_tasks.schemas import FreestyleTaskCreate, LinkRequest
 from src.projects.models import Project
 from src.roles.enums import RoleEnum
 from src.roles.models import Role
