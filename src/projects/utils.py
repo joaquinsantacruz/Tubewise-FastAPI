@@ -594,7 +594,10 @@ def create_freestyle_project(
 
     if not project_state_id:
         raise ValueError("'project' state not found in database")
-
+        raise ValueError(
+            f"'project' state not found in database while creating freestyle project. "
+            f"User ID: {user_id}, Channel ID: {task_details.channel_id}"
+        )
     # Create the idea directly without using the validation function to avoid separate commit
     idea = Idea(
         title=task_details.task_name,
