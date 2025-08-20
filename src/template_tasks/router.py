@@ -6,7 +6,7 @@ from src.db import get_session
 from src.middleware.permissions import validate_user_is_channel_manager
 from src.project_templates.models import ProjectTemplate
 from src.template_tasks.models import TemplateTask
-from src.template_tasks.schemas import TemplateTaskCreate,TemplateTaskPublic, TemplateTaskUpdate
+from src.template_tasks.schemas import TemplateTaskCreate, TemplateTaskPublic, TemplateTaskUpdate
 from src.users.models import User
 from src.workspaceChannels.utils import validate_collaborator_exists
 
