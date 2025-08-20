@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 
 from src.auth.utils import get_current_user
-from src.categories.models import (Category, CategoryCreateRequest,
-                                   CategoryPublic)
+from src.categories.models import Category
+from src.categories.schemas import CategoryCreateRequest, CategoryPublic
 from src.db import get_session
 from src.users.models import User
 

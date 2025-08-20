@@ -2,18 +2,8 @@ from typing import Optional
 
 from fastapi import UploadFile
 from pydantic import BaseModel, EmailStr
-from sqlmodel import Field, SQLModel
 
-from src.users.models import UserPublic
-
-
-class Token(SQLModel, table=True):
-    __tablename__ = "tokens"
-    
-    id: int | None = Field(default=None, primary_key=True)
-    user_id: int = Field(foreign_key="users.id", index=True)
-    access_token: str = Field(unique=True, index=True)
-    refresh_token: Optional[str] = Field(default=None, index=True)
+from src.users.schemas import UserPublic
 
 class RefreshTokenRequest(BaseModel):
     refresh_token: str

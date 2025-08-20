@@ -9,7 +9,8 @@ from sqlmodel import Session, select
 from src.auth.utils import get_current_user
 from src.db import get_session
 from src.logging_config import get_logger
-from src.users.models import User, UserPublic, UserUpdate
+from src.users.models import User
+from src.users.schemas import UserPublic, UserUpdate
 from src.users.utils import (convert_s3_to_cloudfront_url,
                              extract_s3_key_from_url,
                              get_profile_picture_bucket_config)

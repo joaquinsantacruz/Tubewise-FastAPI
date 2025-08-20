@@ -4,7 +4,8 @@ from sqlmodel import Session, select
 from src.middleware.permissions import validate_user_is_channel_manager
 from src.project_templates.models import ProjectTemplate
 from src.projects.models import Project
-from src.roles.models import Role, RoleEnum
+from src.roles.enums import RoleEnum
+from src.roles.models import Role
 from src.template_tasks.models import TemplateTask
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.workspaceChannels.utils import validate_collaborator_exists

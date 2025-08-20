@@ -12,11 +12,16 @@ logger = get_logger(__name__)
 
 # Import all models to ensure they are registered with SQLModel
 import src.models
-from src.ideas.models import IdeaState, IdeaStateEnum
-from src.priorities.models import Priority, PriorityEnum
-from src.project_tasks.models import TaskStatus, TaskStatusEnum
-from src.projects.models import ProjectStatus, ProjectStatusEnum
-from src.roles.models import Role, RoleEnum
+from src.ideas.enums import IdeaStateEnum
+from src.ideas.models import IdeaState
+from src.priorities.models import Priority
+from src.priorities.enums import PriorityEnum
+from src.project_tasks.enums import TaskStatusEnum
+from src.project_tasks.models import TaskStatus
+from src.projects.models import ProjectStatus
+from src.projects.enums import ProjectStatusEnum
+from src.roles.enums import RoleEnum
+from src.roles.models import Role
 
 
 def seed_project_statuses(session: Session):
