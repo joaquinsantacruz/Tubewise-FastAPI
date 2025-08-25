@@ -16,14 +16,15 @@ from starlette.config import Config
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from src.auth.models import (GoogleRedirectResponse, GoogleTokenRequest,
+from src.auth.schemas import (GoogleRedirectResponse, GoogleTokenRequest,
                              LogInUserResponse, PasswordResetRequest,
-                             RefreshTokenRequest, RefreshTokenResponse, Token)
+                             RefreshTokenRequest, RefreshTokenResponse)
 from src.auth.utils import (check_token_expiration, create_jwt_token,
                             hash_password, verify_google_token,
                             verify_password)
 from src.db import get_session
-from src.users.models import User, UserLogin, UserPublic
+from src.users.models import User
+from src.users.schemas import UserLogin, UserPublic
 from src.users.utils import (convert_s3_to_cloudfront_url,
                              get_profile_picture_bucket_config,
                              get_user_by_email)
@@ -181,40 +182,7 @@ def login(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Incorrect email or password.",
         )
-    
 
-@router.post("/logout", response_model=dict, status_code=status.HTTP_200_OK)
-def logout(
-    token: str,
-    session: Session = Depends(get_session)
-):
-    """
-    Endpoint to log out a user by invalidating the JWT token.
-    
-    Args:
-        token: The JWT token to invalidate
-        session: Database session
-        
-    Returns:
-        dict: A success message
-        
-    Raises:
-        HTTPException: If something goes wrong
-    """
-    try:
-        db_token = session.exec(select(Token).where(Token.access_token == token)).first()
-        if db_token:
-            session.delete(db_token)
-            session.commit()
-        
-        logger.info(f"User logged out successfully.")
-        return {"message": "Logged out successfully."}
-    except Exception as e:
-        logger.error(f"Error during logout: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error processing request"
-        )
 
 config = Config('.env')
 oauth = OAuth()

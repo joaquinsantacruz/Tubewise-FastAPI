@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 
 from src.auth.utils import get_current_user
 from src.db import get_session
-from src.models import Notification
+from src.notifications.models import Notification
 from src.notifications.service import (get_user_notifications,
                                        mark_notification_as_read)
 from src.users.models import User

@@ -10,11 +10,13 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from src.ideas.models import Idea
-from src.project_tasks.models import (FreestyleTaskCreate, LinkRequest,
-                                      ProjectTask, ProjectTaskExternalLink,
-                                      TaskStatus, TaskStatusEnum)
-from src.projects.models import Project, ProjectPublic
-from src.roles.models import Role, RoleEnum
+from src.project_tasks.enums import TaskStatusEnum
+from src.project_tasks.models import (ProjectTask, ProjectTaskExternalLink,
+                                      TaskStatus)
+from src.project_tasks.schemas import FreestyleTaskCreate, LinkRequest
+from src.projects.models import Project
+from src.roles.enums import RoleEnum
+from src.roles.models import Role
 from src.template_tasks.models import TemplateTask
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 
@@ -433,10 +435,7 @@ def build_task_with_details(task: ProjectTask, session: Session) -> dict:
     Raises:
         HTTPException: If required related data is not found
     """
-    from src.ideas.models import Idea
     from src.priorities.models import Priority
-    from src.projects.models import Project
-    from src.template_tasks.models import TemplateTask
     from src.users.models import User
 
     # Get project

@@ -1,7 +1,8 @@
 from fastapi import HTTPException, status
 from sqlmodel import Session, select
 
-from src.roles.models import Role, RoleEnum
+from src.roles.enums import RoleEnum
+from src.roles.models import Role
 from src.workspaceChannels.models import ChannelUser
 
 

@@ -5,17 +5,20 @@ from fastapi import HTTPException, status
 from sqlmodel import Session, select
 
 from src.categories.models import IdeaCategory
-from src.ideas.models import Idea
+from src.ideas.enums import IdeaStateEnum
+from src.ideas.models import Idea, IdeaState
 from src.middleware.permissions import (check_user_is_channel_manager,
                                         validate_user_channel_access,
                                         validate_user_is_channel_manager)
-from src.project_tasks.models import (FreestyleTaskCreate, ProjectTask,
-                                      TaskStatus, TaskStatusEnum)
+from src.project_tasks.enums import TaskStatusEnum
+from src.project_tasks.models import ProjectTask, TaskStatus
+from src.project_tasks.schemas import FreestyleTaskCreate
 from src.project_tasks.utils import assign_tasks_to_project_from_template
 from src.project_templates.models import ProjectTemplate
-from src.projects.models import (Project, ProjectDetailsWithActions,
-                                 ProjectPublic, ProjectStatus,
-                                 ProjectStatusEnum, ProjectWithDetails)
+from src.projects.enums import ProjectStatusEnum
+from src.projects.models import Project, ProjectStatus
+from src.projects.schemas import (ProjectDetailsWithActions,
+                                 ProjectPublic, ProjectWithDetails)
 from src.users.models import User
 from src.workspaceChannels.models import WorkspaceChannel
 
@@ -585,13 +588,24 @@ def create_freestyle_project(
     # Validate that the user has access to the channel
     validate_user_is_channel_manager(user_id, task_details.channel_id, session)
     
+    project_state_id = session.exec(
+        select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.project)
+    ).first()
+
+    if not project_state_id:
+        raise ValueError("'project' state not found in database")
+        raise ValueError(
+            f"'project' state not found in database while creating freestyle project. "
+            f"User ID: {user_id}, Channel ID: {task_details.channel_id}"
+        )
     # Create the idea directly without using the validation function to avoid separate commit
     idea = Idea(
         title=task_details.task_name,
         summary=task_details.instructions,
         priority_id=1,  # Default priority
         channel_id=task_details.channel_id,
-        created_by=user_id
+        created_by=user_id,
+        state_id=project_state_id
     )
     session.add(idea)
     session.flush()

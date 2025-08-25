@@ -8,8 +8,8 @@ from src.categories.utils import (add_or_create_category_to_idea,
                                   remove_all_categories_from_idea)
 from src.chat.models import ChatProjectThread
 from src.db import get_session
-from src.ideas.models import (Idea, IdeaCreate, IdeaPublic, IdeaState,
-                              IdeaUpdate)
+from src.ideas.models import Idea, IdeaState
+from src.ideas.schemas import IdeaCreate, IdeaPublic, IdeaUpdate
 from src.ideas.utils import (convert_idea_to_project,
                              create_idea_with_validation,
                              get_idea_with_validation, get_ideas_for_channel,
@@ -17,7 +17,7 @@ from src.ideas.utils import (convert_idea_to_project,
                              update_idea_with_validation)
 from src.logging_config import get_logger
 from src.project_templates.models import ProjectTemplate
-from src.projects.models import ProjectPublic
+from src.projects.schemas import ProjectPublic
 from src.projects.utils import create_project
 from src.users.models import User
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel

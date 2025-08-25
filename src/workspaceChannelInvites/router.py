@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from uuid import uuid4
+from src.middleware.permissions import validate_user_is_channel_manager
 
 from common.mail.mail_service import send_email
 from fastapi import (APIRouter, BackgroundTasks, Depends, HTTPException, Query,
@@ -11,9 +12,11 @@ from src.auth.utils import get_current_user
 from src.db import get_session
 from src.roles.models import Role
 from src.users.models import User
-from src.workspaceChannelInvites.models import (
-    InviteStatus, WorkspaceChannelInvite, WorkspaceChannelInviteCreate,
-    WorkspaceChannelInvitePublic, WorkspaceChannelInvitePublicSend,
+from src.workspaceChannelInvites.models import (InviteStatus,
+                                                WorkspaceChannelInvite)
+from src.workspaceChannelInvites.schemas import (
+    WorkspaceChannelInviteCreate, WorkspaceChannelInvitePublic,
+    WorkspaceChannelInvitePublicSend,
     WorkspaceChannelInvitePublicWithoutWorkspaceId)
 from src.workspaceChannelInvites.utils import (convert_invite_to_public,
                                                convert_invites_to_public,
@@ -212,8 +215,8 @@ def delete_invite(
 
     if not invite:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invite not found")
-    if invite.user_creator_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to delete this invite")
+    
+    validate_user_is_channel_manager(current_user.id, invite.workspace_channel_id, session)
     
     session.delete(invite)
     session.commit()

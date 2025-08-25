@@ -14,7 +14,6 @@ from jwt.exceptions import InvalidTokenError
 from passlib.context import CryptContext
 from sqlmodel import Session, select
 
-from src.auth.models import Token
 from src.db import get_session
 from src.users.utils import get_user_by_username
 

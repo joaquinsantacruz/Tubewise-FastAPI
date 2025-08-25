@@ -3,8 +3,8 @@ from sqlmodel import Session
 
 from src.auth.utils import get_current_user
 from src.db import get_session
-from src.project_templates.models import (ProjectTemplate,
-                                          ProjectTemplateCreateWithTasks,
+from src.project_templates.models import ProjectTemplate
+from src.project_templates.schemas import (ProjectTemplateCreateWithTasks,
                                           ProjectTemplateListItem,
                                           ProjectTemplatePublic,
                                           ProjectTemplateUpdate,
@@ -15,7 +15,7 @@ from src.project_templates.utils import (create_project_template_with_tasks,
                                          get_project_template_tasks,
                                          validate_channel_exists,
                                          validate_user_is_channel_manager)
-from src.template_tasks.models import TemplateTaskPublic
+from src.template_tasks.schemas import TemplateTaskPublic
 from src.users.models import User
 from src.workspaceChannels.utils import validate_collaborator_exists
 
