@@ -55,8 +55,14 @@ class ProjectTask(SQLModel, table=True):
     creator: Optional["User"] = Relationship(sa_relationship_kwargs={"foreign_keys": "[ProjectTask.created_by]"})
     priority: "Priority" = Relationship()
     status: "TaskStatus" = Relationship()
-    attachments: List["ProjectTaskAttachment"] = Relationship(back_populates="task")
-    external_links: List["ProjectTaskExternalLink"] = Relationship(back_populates="task")
+    attachments: List["ProjectTaskAttachment"] = Relationship(
+        back_populates="task",
+        passive_deletes=True
+    )
+    external_links: List["ProjectTaskExternalLink"] = Relationship(
+        back_populates="task",
+        passive_deletes=True
+    )
 
     # crea el índice aquí
     __table_args__ = (
@@ -69,7 +75,13 @@ class ProjectTaskAttachment(SQLModel, table=True):
     __tablename__ = "task_attachments"
     
     id: Optional[int] = Field(default=None, primary_key=True)
-    task_id: int = Field(foreign_key="project_tasks.id", index=True)
+    task_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("project_tasks.id", ondelete="CASCADE"),
+            nullable=False
+        )
+    )
     s3_key: str = Field(min_length=1)
     file_name: str = Field(min_length=1)
     file_type: Optional[str] = None
@@ -87,7 +99,13 @@ class ProjectTaskExternalLink(SQLModel, table=True):
     __tablename__ = "task_external_links"
     
     id: Optional[int] = Field(default=None, primary_key=True)
-    task_id: int = Field(foreign_key="project_tasks.id", index=True)
+    task_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("project_tasks.id", ondelete="CASCADE"),
+            nullable=False
+        )
+    )
     url: str = Field(min_length=1)
     url_description: Optional[str] = None
     uploaded_by: int = Field(foreign_key="users.id", index=True)

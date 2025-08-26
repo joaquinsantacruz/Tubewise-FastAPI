@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, List, Optional
-
+from sqlalchemy import Column, Integer, ForeignKey
 from sqlmodel import Field, Relationship, SQLModel
 
 from src.projects.enums import ProjectStatusEnum
@@ -27,7 +27,14 @@ class Project(SQLModel, table=True):
         
     id: Optional[int] = Field(default=None, primary_key=True)
     publish_date: Optional[date] = None
-    idea_id: int = Field(foreign_key="ideas.id", index=True)
+    idea_id: int = Field(
+    sa_column=Column(
+        Integer,
+        ForeignKey("ideas.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True, 
+    )
+)
     channel_id: int = Field(foreign_key="workspace_channels.id", index=True)
     created_by: int = Field(foreign_key="users.id", index=True)
     status_id: int = Field(foreign_key="project_statuses.id", index=True)

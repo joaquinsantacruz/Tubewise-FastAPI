@@ -32,7 +32,10 @@ class Idea(SQLModel, table=True):
     priority: "Priority" = Relationship()
     channel: "WorkspaceChannel" = Relationship()
     creator: "User" = Relationship()
-    idea_categories: List["IdeaCategory"] = Relationship(back_populates="idea")
+    idea_categories: List["IdeaCategory"] = Relationship(
+        back_populates="idea",
+        passive_deletes=True   
+    )
 
     def __init__(self, title: str, summary: str, priority_id: int, channel_id: int, created_by: int, state_id: int = 2):
         """Initialize idea with default values"""
