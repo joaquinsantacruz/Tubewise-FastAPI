@@ -40,7 +40,10 @@ class Project(SQLModel, table=True):
     creator: "User" = Relationship()
     status: ProjectStatus = Relationship()
     template: Optional["ProjectTemplate"] = Relationship()
-    tasks: List["ProjectTask"] = Relationship(back_populates="project")
+    tasks: List["ProjectTask"] = Relationship(
+        back_populates="project",
+        sa_relationship_kwargs={"passive_deletes": True}
+    )
 
     def __init__(self, idea_id: int, channel_id: int, created_by: int, template_id: Optional[int] = None, **kwargs):
         """Initialize project with default values"""

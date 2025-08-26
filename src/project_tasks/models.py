@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, List, Optional
+from sqlalchemy import Column, Integer, ForeignKey, Index
 
 from pydantic import BaseModel
 from sqlmodel import Field, Relationship, SQLModel
@@ -22,11 +23,19 @@ class TaskStatus(SQLModel, table=True):
 
 
 class ProjectTask(SQLModel, table=True):
-    """Model for project tasks"""
     __tablename__ = "project_tasks"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
-    project_id: int = Field(foreign_key="projects.id", index=True)
+
+    # FK con CASCADE (sin index=True aquí)
+    project_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("projects.id", ondelete="CASCADE"),
+            nullable=False,
+        )
+    )
+
     template_task_id: Optional[int] = Field(default=None, foreign_key="template_tasks.id", index=True)
     is_from_template: bool = Field(default=False)
     name: str = Field(min_length=1, max_length=200)
@@ -39,15 +48,20 @@ class ProjectTask(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     order: Optional[int] = Field(default=None, index=True)
 
-    # Relationships
-    project: "Project" = Relationship()
+    # Rels
+    project: "Project" = Relationship(back_populates="tasks")
     template_task: Optional["TemplateTask"] = Relationship(back_populates="project_tasks")
     assignee: Optional["User"] = Relationship(sa_relationship_kwargs={"foreign_keys": "[ProjectTask.assignee_id]"})
     creator: Optional["User"] = Relationship(sa_relationship_kwargs={"foreign_keys": "[ProjectTask.created_by]"})
     priority: "Priority" = Relationship()
-    status: TaskStatus = Relationship()
+    status: "TaskStatus" = Relationship()
     attachments: List["ProjectTaskAttachment"] = Relationship(back_populates="task")
     external_links: List["ProjectTaskExternalLink"] = Relationship(back_populates="task")
+
+    # crea el índice aquí
+    __table_args__ = (
+        Index("ix_project_tasks_project_id", "project_id"),
+    )
 
 
 class ProjectTaskAttachment(SQLModel, table=True):
