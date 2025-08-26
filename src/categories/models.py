@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import List, Optional
-
+from sqlalchemy import Column, ForeignKey
 from sqlmodel import Field, Relationship, SQLModel
 
 from src.ideas.models import Idea
@@ -20,15 +20,18 @@ class Category(SQLModel, table=True):
     workspace: "Workspace" = Relationship(back_populates="categories")
     creator: "User" = Relationship()
     idea_categories: List["IdeaCategory"] = Relationship(back_populates="category")
-
+    
 
 class IdeaCategory(SQLModel, table=True):
-    """Many-to-many relationship table between ideas and categories"""
     __tablename__ = "idea_categories"
-    
+
     id: Optional[int] = Field(default=None, primary_key=True)
-    idea_id: int = Field(foreign_key="ideas.id", index=True)
+
+    idea_id: int = Field(
+        sa_column=Column(ForeignKey("ideas.id", ondelete="CASCADE"), index=True)
+    )
     category_id: int = Field(foreign_key="categories.id", index=True)
+
     
     # Relationships
     idea: "Idea" = Relationship(back_populates="idea_categories")
