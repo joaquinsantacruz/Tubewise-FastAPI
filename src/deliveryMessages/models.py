@@ -20,6 +20,8 @@ class DeliveryMessage(DeliveryMessageBase, table=True):
     # Relaciones
     task: Optional["ProjectTask"] = Relationship(back_populates="delivery_messages")
     user: Optional["User"] = Relationship(back_populates="delivery_messages")
+    attachments: List["ProjectTaskAttachment"] = Relationship(back_populates="delivery_message")
+    external_links: List["ProjectTaskExternalLink"] = Relationship(back_populates="delivery_message")
     
 
 class DeliveryMessageCreate(DeliveryMessageBase):

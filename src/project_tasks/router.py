@@ -38,6 +38,7 @@ from src.projects.utils import (set_project_status_completed,
                                 set_project_status_in_progress)
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+from src.deliveryMessages.utils import create_delivery_message
 
 logger = get_logger(__name__)
 
@@ -190,6 +191,7 @@ async def submit_task_delivery(
 ):
     """
     Unified endpoint for task delivery preparation.
+    - Creates DeliveryMessage entry
     - Generates presigned URLs for multiple files
     - Saves external links immediately
     - Does NOT mark task as submitted (use separate endpoint for that)
@@ -198,12 +200,10 @@ async def submit_task_delivery(
     
     task = session.get(ProjectTask, task_id)
     if not task:
-        logger.debug(f"Task not found: {task_id}")
         raise HTTPException(status_code=404, detail="Task not found")
 
     project = session.get(Project, task.project_id)
     if not project:
-        logger.debug(f"Project not found: {task.project_id}")
         raise HTTPException(status_code=404, detail="Project not found")
 
     # Authorization check
@@ -212,15 +212,21 @@ async def submit_task_delivery(
     try:
         validate_user_is_channel_manager(current_user.id, project.channel_id, session)
         is_manager = True
-        logger.debug(f"User {current_user.id} - {current_user.email} is channel manager")
-    except Exception as e:
-        logger.debug(f"User {current_user.id} - {current_user.email} is not channel manager: {str(e)}")
+    except Exception:
+        pass
 
     if not (is_manager or is_assignee):
-        logger.debug(f"User {current_user.id} - {current_user.email} not authorized for task {task_id}")
         raise HTTPException(status_code=403, detail="Not authorized to work on this task")
 
-    # Generate presigned URLs for files
+    # 1. Crear el DeliveryMessage
+    delivery_msg = create_delivery_message(
+        session=session,
+        task_id=task_id,
+        user_id=current_user.id,
+        message=delivery_request.message,
+    )
+
+    # 2. Generar presigned URLs para los files
     files_upload_urls = []
     bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
     
@@ -229,13 +235,12 @@ async def submit_task_delivery(
             raise HTTPException(status_code=500, detail="S3 bucket not configured")
             
         for file_request in delivery_request.files:
-            # Validate file size
             validate_file_size(file_request.file_size)
             
-            # Generate unique S3 key
+            # Generar unique S3 key
             s3_key = generate_unique_s3_key(current_user.id, task_id, file_request.file_name)
             
-            # Generate presigned URL
+            # Presigned URL
             upload_data = generate_presigned_upload_url(
                 bucket_name=bucket_name,
                 object_key=s3_key,
@@ -248,12 +253,11 @@ async def submit_task_delivery(
                 upload_fields=upload_data["fields"],
                 s3_key=s3_key,
                 max_file_size=upload_data["max_file_size"],
-                expires_in=upload_data["expires_in"]
+                expires_in=upload_data["expires_in"],
+                delivery_message_id=delivery_msg.id  
             ))
-            
-        logger.debug(f"Generated {len(files_upload_urls)} presigned URLs for task {task_id}")
-
-    # Save external links immediately
+    
+    # 3. Guardar links directamente
     links_saved = 0
     if delivery_request.links:        
         try:
@@ -262,18 +266,17 @@ async def submit_task_delivery(
                 current_user_id=current_user.id,
                 links=delivery_request.links,
                 session=session,
-                logger=logger
+                logger=logger,
+                delivery_message_id=delivery_msg.id   
             )
             links_saved = len(delivery_request.links)
-            logger.debug(f"Successfully saved {links_saved} links to task {task_id}")
         except Exception as e:
-            logger.debug(f"Failed to save links to task: {str(e)}", exc_info=True)
+            logger.error(f"Failed to save links: {str(e)}", exc_info=True)
             raise HTTPException(status_code=500, detail=f"Failed to save links: {str(e)}")
 
     session.commit()
-    logger.debug(f"Successfully processed delivery preparation for task {task_id}")
 
-    # Check if task is ready for submission
+    # 4. Chequear si el task ya tiene entregables
     existing_attachments = len(session.exec(
         select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
     ).all())
@@ -296,7 +299,10 @@ async def submit_task_delivery(
         links_saved=links_saved,
         message=f"Delivery preparation completed. Generated {len(files_upload_urls)} upload URLs, saved {links_saved} links.",
         next_steps=", ".join(next_steps),
-        task_ready_for_submission=task_ready
+        task_ready_for_submission=task_ready,
+        delivery_message_id=delivery_msg.id,
+        delivery_text=delivery_msg.message,
+        created_at=delivery_msg.created_at,
     )
 
 
@@ -331,11 +337,12 @@ def confirm_attachment_upload(
     # Create attachment record
     attachment = ProjectTaskAttachment(
         task_id=task_id,
+        delivery_message_id=attachment_data.delivery_message_id,
         s3_key=attachment_data.s3_key,
         file_name=attachment_data.file_name,
         file_type=attachment_data.file_type,
         file_size=attachment_data.file_size,
-        uploaded_by=current_user.id
+        uploaded_by=current_user.id,
     )
 
     session.add(attachment)
@@ -343,6 +350,7 @@ def confirm_attachment_upload(
     session.refresh(attachment)
 
     return attachment
+
 
 
 @router.post("/{task_id}/submit", status_code=status.HTTP_200_OK)
