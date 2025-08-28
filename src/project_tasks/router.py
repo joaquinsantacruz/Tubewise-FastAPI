@@ -38,7 +38,7 @@ from src.projects.utils import (set_project_status_completed,
                                 set_project_status_in_progress)
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
-from src.deliveryMessages.utils import create_delivery_message, create_request_modification_message, get_last_delivery_message
+from src.deliveryMessages.utils import create_delivery_message, create_request_modification_message, get_last_delivery_message, get_last_req_mod_message
 
 logger = get_logger(__name__)
 
@@ -620,6 +620,9 @@ def list_task_attachments(
     
     delivery_msg = get_last_delivery_message(session, task.id)
     
+    req_mod_msg = get_last_req_mod_message(session, task.id)
+        
+    
     attachments = session.exec(
         select(ProjectTaskAttachment).where(ProjectTaskAttachment.delivery_message_id == delivery_msg.id)
     ).all()
@@ -656,6 +659,7 @@ def list_task_attachments(
         external_links=external_links,
         delivery_message_id=delivery_msg.id,
         text=delivery_msg.message,
+        req_text = req_mod_msg.message if req_mod_msg else "",
         created_at=delivery_msg.created_at
     )
 

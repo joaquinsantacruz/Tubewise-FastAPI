@@ -251,6 +251,7 @@ class TaskAttachmentsAndLinksResponse(SQLModel):
     external_links: List[ProjectTaskExternalLinkPublic] = Field(default_factory=list)
     delivery_message_id: Optional[int] = None
     text: Optional[str] = None
+    req_text: Optional[str] = None
     created_at: Optional[datetime] = None
 
 class AttachmentPreviewResponse(SQLModel):

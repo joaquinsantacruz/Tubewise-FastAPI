@@ -61,6 +61,20 @@ def get_last_delivery_message(
     return delivery_message
 
 
+def get_last_req_mod_message(
+    session: Session,
+    task_id: int
+): 
+    delivery_message = session.exec(
+        select(DeliveryMessage)
+        .where(DeliveryMessage.task_id == task_id, DeliveryMessage.type == "request_modification")
+        .order_by(DeliveryMessage.created_at.desc())
+    ).first()
+    
+    return delivery_message
+
+
+
 def create_delivery_message(
     session: Session, task_id: int, user_id: int, message: str
 ) -> DeliveryMessage:
