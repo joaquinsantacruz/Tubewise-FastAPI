@@ -20,6 +20,7 @@ class User(SQLModel, table=True):
     # Relationships
     owned_workspaces: List["Workspace"] = Relationship(back_populates="owner")
     invites: List["WorkspaceChannelInvite"] = Relationship(back_populates="user_owner")
+    delivery_messages: List["DeliveryMessage"] = Relationship(back_populates="user")
     
     def to_dict(self):
         return {

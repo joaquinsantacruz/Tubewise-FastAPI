@@ -63,6 +63,7 @@ class ProjectTask(SQLModel, table=True):
         back_populates="task",
         passive_deletes=True
     )
+    delivery_messages: List["DeliveryMessage"] = Relationship(back_populates="task")
 
     # crea el índice aquí
     __table_args__ = (
