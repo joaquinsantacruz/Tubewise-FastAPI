@@ -35,6 +35,7 @@ from src.workspaceChannelInvites.router import \
     router as workspace_channel_invites_router
 from src.workspaceChannels.router import router as channels_router
 from src.workspaces.router import router as workspaces_router
+from src.deliveryMessages.router import router as deliver_messages_router
 
 # Initialize logging (CloudWatch + console)
 # Disable CloudWatch for local development unless explicitly enabled
@@ -96,6 +97,7 @@ app.include_router(project_templates_router, prefix="/project-templates", tags=[
 app.include_router(template_tasks_router, prefix="/template-tasks", tags=["template-tasks"])
 app.include_router(chat_router, prefix="/chat", tags=["chat"])
 app.include_router(notifications_router, prefix="/notifications", tags=["notifications"])
+app.include_router(deliver_messages_router, prefix="/delivery-messages", tags=["delivery-messages"])
 
 @app.get("/")
 def root():
