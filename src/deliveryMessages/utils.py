@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlmodel import Session
+from sqlmodel import Session, select
 from src.deliveryMessages.models import DeliveryMessage, DeliveryMessageCreate
 
 
@@ -25,6 +25,40 @@ def create_message(
     session.commit()
     session.refresh(db_message)
     return db_message
+
+
+
+def get_message_with_id(
+    session: Session,
+    message_id: int
+) -> DeliveryMessage | None:
+    """
+    Obtiene un DeliveryMessage por su ID.
+
+    Args:
+        session (Session): Sesión activa de la base de datos.
+        message_id (int): ID del mensaje de entrega.
+
+    Returns:
+        DeliveryMessage | None: El mensaje si existe, o None.
+    """
+    statement = select(DeliveryMessage).where(DeliveryMessage.id == message_id)
+    result = session.exec(statement).first()
+    return result
+
+
+
+def get_last_delivery_message(
+    session: Session,
+    task_id: int
+): 
+    delivery_message = session.exec(
+        select(DeliveryMessage)
+        .where(DeliveryMessage.task_id == task_id, DeliveryMessage.type == "delivery")
+        .order_by(DeliveryMessage.created_at.desc())
+    ).first()
+    
+    return delivery_message
 
 
 def create_delivery_message(

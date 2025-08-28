@@ -249,7 +249,9 @@ class TaskAttachmentsAndLinksResponse(SQLModel):
     user: Optional[UserPublic] = None
     attachments: List[ProjectTaskAttachmentWithPresignedUrl] = Field(default_factory=list)
     external_links: List[ProjectTaskExternalLinkPublic] = Field(default_factory=list)
-
+    delivery_message_id: Optional[int] = None
+    text: Optional[str] = None
+    created_at: Optional[datetime] = None
 
 class AttachmentPreviewResponse(SQLModel):
     """Response model for attachment preview URL"""

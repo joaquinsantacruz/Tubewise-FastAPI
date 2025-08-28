@@ -120,5 +120,7 @@ class ProjectTaskExternalLink(SQLModel, table=True):
     uploader: "User" = Relationship()
     delivery_message: Optional["DeliveryMessage"] = Relationship(back_populates="external_links")
 
+class RequestModificationPayload(BaseModel):
+    text: Optional[str] = None
 
 # Request/Response models
