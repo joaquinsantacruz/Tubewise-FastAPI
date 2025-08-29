@@ -657,8 +657,8 @@ def list_task_attachments(
         user=user,
         attachments=attachments_with_urls,
         external_links=external_links,
-        delivery_message_id=delivery_msg.id,
-        text=delivery_msg.message,
+        delivery_message_id=delivery_msg.id if delivery_msg else None,
+        text=delivery_msg.message if delivery_msg else None,
         req_text = req_mod_msg.message if req_mod_msg else "",
         created_at=delivery_msg.created_at
     )
