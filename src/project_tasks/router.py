@@ -39,6 +39,7 @@ from src.projects.utils import (set_project_status_completed,
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.deliveryMessages.utils import create_delivery_message, create_request_modification_message, get_last_delivery_message, get_last_req_mod_message
+from src.deliveryMessages.models import DeliveryMessage
 
 logger = get_logger(__name__)
 
@@ -361,7 +362,7 @@ async def submit_task(
 ):
     """
     Mark task as submitted. 
-    This should be called after files are uploaded and confirmed.
+    This should be called after files, links or message are provided.
     """
     logger.debug(f"Marking task {task_id} as submitted by user {current_user.id}")
     
@@ -389,22 +390,37 @@ async def submit_task(
         logger.debug(f"User {current_user.id} - {current_user.email} not authorized for task {task_id}")
         raise HTTPException(status_code=403, detail="Not authorized to submit this task")
 
-    # Check if task has deliverables
-    attachments = session.exec(
-        select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
-    ).all()
+    # Buscar último delivery message
+    delivery_msg = session.exec(
+        select(DeliveryMessage)
+        .where(DeliveryMessage.task_id == task_id, DeliveryMessage.type == "delivery")
+        .order_by(DeliveryMessage.created_at.desc())
+    ).first()
 
-    links = session.exec(
-        select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.task_id == task_id)
-    ).all()
-    
-    if not attachments and not links:
+    if not delivery_msg:
         raise HTTPException(
             status_code=400, 
-            detail="Cannot submit task without deliverables. Upload files or add links first."
+            detail="Cannot submit task without a delivery message."
         )
 
-    # Mark task as submitted
+    # Attachments asociados al delivery_msg
+    attachments = session.exec(
+        select(ProjectTaskAttachment).where(ProjectTaskAttachment.delivery_message_id == delivery_msg.id)
+    ).all()
+
+    # Links asociados al delivery_msg
+    links = session.exec(
+        select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.delivery_message_id == delivery_msg.id)
+    ).all()
+
+    # Validación: debe existir al menos un deliverable (mensaje, archivo o link)
+    if not attachments and not links and not delivery_msg.message:
+        raise HTTPException(
+            status_code=400, 
+            detail="Cannot submit task without deliverables. Add a message, upload files, or add links first."
+        )
+
+    # Marcar como submitted
     try:
         mark_task_as_submitted(task, session, logger)
         logger.debug(f"Successfully marked task {task_id} as submitted")
@@ -414,7 +430,8 @@ async def submit_task(
 
     session.commit()
     logger.debug(f"Task {task_id} submitted successfully")
-    # Send notification to assignee and/or manager
+
+    # Notificación
     if task.assignee_id:
         await create_notification(
             session,
@@ -425,12 +442,14 @@ async def submit_task(
             object_id=task.id,
             data={"message": f"Task '{task.name}' has been submitted by {current_user.name}"}
         )
+
     return {
         "task_id": task_id,
         "status": "submitted",
-        "deliverables_count": len(attachments),
+        "deliverables_count": len(attachments) + len(links) + (1 if delivery_msg.message else 0),
         "message": "Task submitted successfully"
     }
+
 
 
 @router.delete("/{task_id}/attachments/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT)
