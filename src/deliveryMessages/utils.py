@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from sqlmodel import Session, select
-from src.deliveryMessages.models import DeliveryMessage, DeliveryMessageCreate
+import asyncio
+from src.deliveryMessages.websocket import delivery_manager
+from src.deliveryMessages.models import DeliveryMessage, DeliveryMessageRead, DeliveryMessageCreate
 
 
 def create_message(
@@ -24,6 +26,16 @@ def create_message(
     session.add(db_message)
     session.commit()
     session.refresh(db_message)
+    
+    # Broadcast en segundo plano
+    
+    asyncio.create_task(
+        delivery_manager.broadcast(
+            db_message.task_id,
+            DeliveryMessageRead.model_validate(db_message).dict()
+        )
+    )
+    
     return db_message
 
 
