@@ -614,15 +614,25 @@ def list_task_attachments(
     except: 
         pass
     
-    
     if not (is_manager or is_assignee): 
         raise HTTPException(status_code=403, detail="Not authorized to list this task's attachments")
     
     delivery_msg = get_last_delivery_message(session, task.id)
-    
     req_mod_msg = get_last_req_mod_message(session, task.id)
-        
-    
+
+    # Si no hay delivery message, devolvemos vacío
+    if not delivery_msg:
+        return TaskAttachmentsAndLinksResponse(
+            user=None,
+            attachments=[],
+            external_links=[],
+            delivery_message_id=None,
+            text=None,
+            req_text=req_mod_msg.message if req_mod_msg else "",
+            created_at=None
+        )
+
+    # Attachments asociados al delivery_msg
     attachments = session.exec(
         select(ProjectTaskAttachment).where(ProjectTaskAttachment.delivery_message_id == delivery_msg.id)
     ).all()
@@ -632,7 +642,7 @@ def list_task_attachments(
     for attachment in attachments:
         try:
             download_url = generate_presigned_download_url(bucket_name, attachment.s3_key)
-            attachment_with_url = ProjectTaskAttachmentWithPresignedUrl(
+            attachments_with_urls.append(ProjectTaskAttachmentWithPresignedUrl(
                 id=attachment.id,
                 task_id=attachment.task_id,
                 file_name=attachment.file_name,
@@ -641,12 +651,12 @@ def list_task_attachments(
                 uploaded_by=attachment.uploaded_by,
                 uploaded_at=attachment.uploaded_at,
                 download_url=download_url
-            )
-            attachments_with_urls.append(attachment_with_url)
+            ))
         except Exception as e:
             logger.error(f"Failed to generate download URL for attachment {attachment.id}: {str(e)}")
             continue
     
+    # External links asociados al delivery_msg
     external_links = session.exec(
         select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.delivery_message_id == delivery_msg.id)
     ).all()
@@ -657,11 +667,12 @@ def list_task_attachments(
         user=user,
         attachments=attachments_with_urls,
         external_links=external_links,
-        delivery_message_id=delivery_msg.id if delivery_msg else None,
-        text=delivery_msg.message if delivery_msg else None,
-        req_text = req_mod_msg.message if req_mod_msg else "",
+        delivery_message_id=delivery_msg.id,
+        text=delivery_msg.message,
+        req_text=req_mod_msg.message if req_mod_msg else "",
         created_at=delivery_msg.created_at
     )
+
 
 @router.get("/{task_id}", response_model=MyTaskResponse, status_code=status.HTTP_200_OK)
 def get_task_by_id(
