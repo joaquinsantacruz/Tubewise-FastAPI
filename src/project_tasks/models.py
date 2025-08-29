@@ -63,6 +63,7 @@ class ProjectTask(SQLModel, table=True):
         back_populates="task",
         passive_deletes=True
     )
+    delivery_messages: List["DeliveryMessage"] = Relationship(back_populates="task")
 
     # crea el índice aquí
     __table_args__ = (
@@ -75,6 +76,7 @@ class ProjectTaskAttachment(SQLModel, table=True):
     __tablename__ = "task_attachments"
     
     id: Optional[int] = Field(default=None, primary_key=True)
+    delivery_message_id: Optional[int] = Field(foreign_key="deliverymessage.id")
     task_id: int = Field(
         sa_column=Column(
             Integer,
@@ -92,6 +94,7 @@ class ProjectTaskAttachment(SQLModel, table=True):
     # Relationships
     task: ProjectTask = Relationship(back_populates="attachments")
     uploader: "User" = Relationship()
+    delivery_message: Optional["DeliveryMessage"] = Relationship(back_populates="attachments")
 
 
 class ProjectTaskExternalLink(SQLModel, table=True):
@@ -99,6 +102,7 @@ class ProjectTaskExternalLink(SQLModel, table=True):
     __tablename__ = "task_external_links"
     
     id: Optional[int] = Field(default=None, primary_key=True)
+    delivery_message_id: Optional[int] = Field(foreign_key="deliverymessage.id")
     task_id: int = Field(
         sa_column=Column(
             Integer,
@@ -114,6 +118,9 @@ class ProjectTaskExternalLink(SQLModel, table=True):
     # Relationships
     task: ProjectTask = Relationship(back_populates="external_links")
     uploader: "User" = Relationship()
+    delivery_message: Optional["DeliveryMessage"] = Relationship(back_populates="external_links")
 
+class RequestModificationPayload(BaseModel):
+    text: Optional[str] = None
 
 # Request/Response models

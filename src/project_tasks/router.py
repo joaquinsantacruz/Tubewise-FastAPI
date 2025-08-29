@@ -14,7 +14,7 @@ from src.middleware.permissions import validate_user_is_channel_manager
 from src.notifications.service import create_notification
 from src.project_tasks.enums import TaskStatusEnum
 from src.project_tasks.models import (ProjectTask, ProjectTaskAttachment,
-                                      ProjectTaskExternalLink, TaskStatus)
+                                      ProjectTaskExternalLink, TaskStatus, RequestModificationPayload)
 from src.project_tasks.schemas import (AttachmentConfirmRequest,
                                        AttachmentDownloadResponse,
                                        AttachmentPreviewResponse,
@@ -38,6 +38,7 @@ from src.projects.utils import (set_project_status_completed,
                                 set_project_status_in_progress)
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+from src.deliveryMessages.utils import create_delivery_message, create_request_modification_message, get_last_delivery_message, get_last_req_mod_message
 
 logger = get_logger(__name__)
 
@@ -190,6 +191,7 @@ async def submit_task_delivery(
 ):
     """
     Unified endpoint for task delivery preparation.
+    - Creates DeliveryMessage entry
     - Generates presigned URLs for multiple files
     - Saves external links immediately
     - Does NOT mark task as submitted (use separate endpoint for that)
@@ -198,12 +200,10 @@ async def submit_task_delivery(
     
     task = session.get(ProjectTask, task_id)
     if not task:
-        logger.debug(f"Task not found: {task_id}")
         raise HTTPException(status_code=404, detail="Task not found")
 
     project = session.get(Project, task.project_id)
     if not project:
-        logger.debug(f"Project not found: {task.project_id}")
         raise HTTPException(status_code=404, detail="Project not found")
 
     # Authorization check
@@ -212,15 +212,21 @@ async def submit_task_delivery(
     try:
         validate_user_is_channel_manager(current_user.id, project.channel_id, session)
         is_manager = True
-        logger.debug(f"User {current_user.id} - {current_user.email} is channel manager")
-    except Exception as e:
-        logger.debug(f"User {current_user.id} - {current_user.email} is not channel manager: {str(e)}")
+    except Exception:
+        pass
 
     if not (is_manager or is_assignee):
-        logger.debug(f"User {current_user.id} - {current_user.email} not authorized for task {task_id}")
         raise HTTPException(status_code=403, detail="Not authorized to work on this task")
 
-    # Generate presigned URLs for files
+    # 1. Crear el DeliveryMessage
+    delivery_msg = create_delivery_message(
+        session=session,
+        task_id=task_id,
+        user_id=current_user.id,
+        message=delivery_request.message,
+    )
+
+    # 2. Generar presigned URLs para los files
     files_upload_urls = []
     bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
     
@@ -229,13 +235,12 @@ async def submit_task_delivery(
             raise HTTPException(status_code=500, detail="S3 bucket not configured")
             
         for file_request in delivery_request.files:
-            # Validate file size
             validate_file_size(file_request.file_size)
             
-            # Generate unique S3 key
+            # Generar unique S3 key
             s3_key = generate_unique_s3_key(current_user.id, task_id, file_request.file_name)
             
-            # Generate presigned URL
+            # Presigned URL
             upload_data = generate_presigned_upload_url(
                 bucket_name=bucket_name,
                 object_key=s3_key,
@@ -248,12 +253,11 @@ async def submit_task_delivery(
                 upload_fields=upload_data["fields"],
                 s3_key=s3_key,
                 max_file_size=upload_data["max_file_size"],
-                expires_in=upload_data["expires_in"]
+                expires_in=upload_data["expires_in"],
+                delivery_message_id=delivery_msg.id  
             ))
-            
-        logger.debug(f"Generated {len(files_upload_urls)} presigned URLs for task {task_id}")
-
-    # Save external links immediately
+    
+    # 3. Guardar links directamente
     links_saved = 0
     if delivery_request.links:        
         try:
@@ -262,18 +266,17 @@ async def submit_task_delivery(
                 current_user_id=current_user.id,
                 links=delivery_request.links,
                 session=session,
-                logger=logger
+                logger=logger,
+                delivery_message_id=delivery_msg.id   
             )
             links_saved = len(delivery_request.links)
-            logger.debug(f"Successfully saved {links_saved} links to task {task_id}")
         except Exception as e:
-            logger.debug(f"Failed to save links to task: {str(e)}", exc_info=True)
+            logger.error(f"Failed to save links: {str(e)}", exc_info=True)
             raise HTTPException(status_code=500, detail=f"Failed to save links: {str(e)}")
 
     session.commit()
-    logger.debug(f"Successfully processed delivery preparation for task {task_id}")
 
-    # Check if task is ready for submission
+    # 4. Chequear si el task ya tiene entregables
     existing_attachments = len(session.exec(
         select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
     ).all())
@@ -296,7 +299,10 @@ async def submit_task_delivery(
         links_saved=links_saved,
         message=f"Delivery preparation completed. Generated {len(files_upload_urls)} upload URLs, saved {links_saved} links.",
         next_steps=", ".join(next_steps),
-        task_ready_for_submission=task_ready
+        task_ready_for_submission=task_ready,
+        delivery_message_id=delivery_msg.id,
+        delivery_text=delivery_msg.message,
+        created_at=delivery_msg.created_at,
     )
 
 
@@ -331,11 +337,12 @@ def confirm_attachment_upload(
     # Create attachment record
     attachment = ProjectTaskAttachment(
         task_id=task_id,
+        delivery_message_id=attachment_data.delivery_message_id,
         s3_key=attachment_data.s3_key,
         file_name=attachment_data.file_name,
         file_type=attachment_data.file_type,
         file_size=attachment_data.file_size,
-        uploaded_by=current_user.id
+        uploaded_by=current_user.id,
     )
 
     session.add(attachment)
@@ -343,6 +350,7 @@ def confirm_attachment_upload(
     session.refresh(attachment)
 
     return attachment
+
 
 
 @router.post("/{task_id}/submit", status_code=status.HTTP_200_OK)
@@ -514,44 +522,127 @@ def get_tasks_by_collaborator(
     return response_tasks
 
 
+# @router.get("/{task_id}/attachments", response_model=TaskAttachmentsAndLinksResponse, status_code=status.HTTP_200_OK)
+# def list_task_attachments(
+#     task_id: int,
+#     current_user: User = Depends(get_current_user),
+#     session: Session = Depends(get_session),
+# ):
+#     task = session.get(ProjectTask, task_id)
+#     if not task:
+#         raise HTTPException(status_code=404, detail="Task not found")
+    
+#     project = session.get(Project, task.project_id)
+#     if not project:
+#         raise HTTPException(status_code=404, detail="Project not found")
+
+#     is_assignee = task.assignee_id == current_user.id
+#     is_manager = False
+#     try:
+#         validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+#         is_manager = True
+#     except:
+#         pass
+
+#     if not (is_manager or is_assignee):
+#         raise HTTPException(status_code=403, detail="Not authorized to list this task's attachments")
+
+#     # Get attachments
+#     attachments = session.exec(
+#         select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
+#     ).all()
+
+#     # Generate presigned download URLs for attachments
+#     bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
+#     attachments_with_urls = []
+    
+#     for attachment in attachments:
+#         try:
+#             download_url = generate_presigned_download_url(bucket_name, attachment.s3_key)
+#             attachment_with_url = ProjectTaskAttachmentWithPresignedUrl(
+#                 id=attachment.id,
+#                 task_id=attachment.task_id,
+#                 file_name=attachment.file_name,
+#                 file_type=attachment.file_type,
+#                 file_size=attachment.file_size,
+#                 uploaded_by=attachment.uploaded_by,
+#                 uploaded_at=attachment.uploaded_at,
+#                 download_url=download_url
+#             )
+#             attachments_with_urls.append(attachment_with_url)
+#         except Exception as e:
+#             logger.error(f"Failed to generate download URL for attachment {attachment.id}: {str(e)}")
+#             # Skip this attachment if URL generation fails
+#             continue
+
+#     # Get external links
+#     external_links = session.exec(
+#         select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.task_id == task_id)
+#     ).all()
+
+#     user = None
+#     if task.assignee_id:
+#         user = session.get(User, task.assignee_id)
+
+#     return TaskAttachmentsAndLinksResponse(
+#         user=user,
+#         attachments=attachments_with_urls,
+#         external_links=external_links
+#     ) 
+
+
 @router.get("/{task_id}/attachments", response_model=TaskAttachmentsAndLinksResponse, status_code=status.HTTP_200_OK)
 def list_task_attachments(
     task_id: int,
     current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_session),
+    session: Session = Depends(get_session)
 ):
     task = session.get(ProjectTask, task_id)
-    if not task:
+    if not task: 
         raise HTTPException(status_code=404, detail="Task not found")
     
     project = session.get(Project, task.project_id)
     if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-
+        raise HTTPException(status_code=404, detail="Project not found")   
+    
     is_assignee = task.assignee_id == current_user.id
     is_manager = False
-    try:
+    
+    try: 
         validate_user_is_channel_manager(current_user.id, project.channel_id, session)
         is_manager = True
-    except:
+    except: 
         pass
-
-    if not (is_manager or is_assignee):
+    
+    if not (is_manager or is_assignee): 
         raise HTTPException(status_code=403, detail="Not authorized to list this task's attachments")
+    
+    delivery_msg = get_last_delivery_message(session, task.id)
+    req_mod_msg = get_last_req_mod_message(session, task.id)
 
-    # Get attachments
+    # Si no hay delivery message, devolvemos vacío
+    if not delivery_msg:
+        return TaskAttachmentsAndLinksResponse(
+            user=None,
+            attachments=[],
+            external_links=[],
+            delivery_message_id=None,
+            text=None,
+            req_text=req_mod_msg.message if req_mod_msg else "",
+            created_at=None
+        )
+
+    # Attachments asociados al delivery_msg
     attachments = session.exec(
-        select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
+        select(ProjectTaskAttachment).where(ProjectTaskAttachment.delivery_message_id == delivery_msg.id)
     ).all()
-
-    # Generate presigned download URLs for attachments
+    
     bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
     attachments_with_urls = []
-    
     for attachment in attachments:
         try:
             download_url = generate_presigned_download_url(bucket_name, attachment.s3_key)
-            attachment_with_url = ProjectTaskAttachmentWithPresignedUrl(
+            attachments_with_urls.append(ProjectTaskAttachmentWithPresignedUrl(
                 id=attachment.id,
                 task_id=attachment.task_id,
                 file_name=attachment.file_name,
@@ -560,27 +651,27 @@ def list_task_attachments(
                 uploaded_by=attachment.uploaded_by,
                 uploaded_at=attachment.uploaded_at,
                 download_url=download_url
-            )
-            attachments_with_urls.append(attachment_with_url)
+            ))
         except Exception as e:
             logger.error(f"Failed to generate download URL for attachment {attachment.id}: {str(e)}")
-            # Skip this attachment if URL generation fails
             continue
-
-    # Get external links
+    
+    # External links asociados al delivery_msg
     external_links = session.exec(
-        select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.task_id == task_id)
+        select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.delivery_message_id == delivery_msg.id)
     ).all()
-
-    user = None
-    if task.assignee_id:
-        user = session.get(User, task.assignee_id)
+    
+    user = session.get(User, delivery_msg.user_id) if delivery_msg.user_id else None
 
     return TaskAttachmentsAndLinksResponse(
         user=user,
         attachments=attachments_with_urls,
-        external_links=external_links
-    ) 
+        external_links=external_links,
+        delivery_message_id=delivery_msg.id,
+        text=delivery_msg.message,
+        req_text=req_mod_msg.message if req_mod_msg else "",
+        created_at=delivery_msg.created_at
+    )
 
 
 @router.get("/{task_id}", response_model=MyTaskResponse, status_code=status.HTTP_200_OK)
@@ -628,6 +719,7 @@ def get_task_by_id(
 @router.patch("/{task_id}/request-modification", response_model=ProjectTaskPublic, status_code=status.HTTP_200_OK)
 async def request_task_modification(
     task_id: int,
+    payload: RequestModificationPayload,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
@@ -655,6 +747,13 @@ async def request_task_modification(
     requested_modification_status = session.exec(
         select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.modification_requested)
     ).first()
+    
+    create_request_modification_message(
+        session=session,
+        task_id=task.id,
+        user_id=current_user.id,
+        message=payload.text or "Modification requested"
+    )
     
     if not requested_modification_status:
         raise HTTPException(status_code=500, detail="'requested_modification' status not found")

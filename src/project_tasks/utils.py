@@ -212,7 +212,8 @@ def upload_links_to_task(
     current_user_id: int,
     links: List[LinkRequest],
     session: Session,
-    logger: logging.Logger
+    logger: logging.Logger,
+    delivery_message_id: int | None = None,  
 ) -> None:
     """
     Upload external links to a project task.
@@ -223,6 +224,7 @@ def upload_links_to_task(
         links (List): List of external link objects with url and url_description attributes.
         session (Session): Active database session.
         logger (logging.Logger): Logger instance for logging messages.
+        delivery_message_id (int | None): Optional DeliveryMessage ID to link these external links.
     
     Raises:
         RuntimeError: If saving the link to the database fails.
@@ -231,16 +233,21 @@ def upload_links_to_task(
         try:
             link_obj = ProjectTaskExternalLink(
                 task_id=task_id,
+                delivery_message_id=delivery_message_id, 
                 url=link.url,
                 url_description=link.url_description,
-                uploaded_by=current_user_id
+                uploaded_by=current_user_id,
             )
             session.add(link_obj)
             session.flush()
-            logger.debug(f"Successfully created external link record with id: {link_obj.id}")
+            logger.debug(
+                f"Successfully created external link record with id: {link_obj.id} "
+                f"(delivery_message_id={delivery_message_id})"
+            )
         except Exception as e:
             logger.debug(f"Failed to save external link to database: {str(e)}", exc_info=True)
             raise RuntimeError(f"Failed to save external link: {str(e)}") from e
+
 
 def mark_task_as_submitted(
     task: ProjectTask,
@@ -463,7 +470,7 @@ def build_task_with_details(task: ProjectTask, session: Session) -> dict:
     creator_name = None
     if task.created_by:
         creator = session.get(User, task.created_by)
-        creator_name = f"{creator.first_name} {creator.last_name}" if creator else None
+        creator_name = f"{creator.name}" if creator else None
     
     # Get priority name
     priority = session.get(Priority, task.priority_id)

@@ -200,7 +200,7 @@ class AttachmentConfirmRequest(BaseModel):
     file_name: str
     file_size: int
     file_type: Optional[str] = None
-
+    delivery_message_id: Optional[int] = None 
 
 class FileUploadRequest(BaseModel):
     """Request model for a single file upload"""
@@ -230,6 +230,7 @@ class FileUploadUrlResponse(SQLModel):
     s3_key: str
     max_file_size: int
     expires_in: int
+    delivery_message_id: Optional[int] = None 
 
 
 class TaskDeliveryResponse(SQLModel):
@@ -239,6 +240,8 @@ class TaskDeliveryResponse(SQLModel):
     message: str
     next_steps: str
     task_ready_for_submission: bool
+    delivery_message_id: int
+    delivery_text: str
 
 
 class TaskAttachmentsAndLinksResponse(SQLModel):
@@ -246,7 +249,10 @@ class TaskAttachmentsAndLinksResponse(SQLModel):
     user: Optional[UserPublic] = None
     attachments: List[ProjectTaskAttachmentWithPresignedUrl] = Field(default_factory=list)
     external_links: List[ProjectTaskExternalLinkPublic] = Field(default_factory=list)
-
+    delivery_message_id: Optional[int] = None
+    text: Optional[str] = None
+    req_text: Optional[str] = None
+    created_at: Optional[datetime] = None
 
 class AttachmentPreviewResponse(SQLModel):
     """Response model for attachment preview URL"""
