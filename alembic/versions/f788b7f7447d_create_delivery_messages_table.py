@@ -18,18 +18,8 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-def upgrade() -> None:
-    op.add_column(
-        'task_attachments',
-        sa.Column('delivery_message_id', sa.Integer, sa.ForeignKey("deliverymessage.id", ondelete="CASCADE"), nullable=True)
-    )
-    op.add_column(
-        'task_external_links',
-        sa.Column('delivery_message_id', sa.Integer, sa.ForeignKey("deliverymessage.id", ondelete="CASCADE"), nullable=True)
-    )
+def upgrade():
+    pass
 
-
-def downgrade() -> None:
-    op.drop_column('task_attachments', 'delivery_message_id')
-    op.drop_column('task_external_links', 'delivery_message_id')
-
+def downgrade():
+    pass

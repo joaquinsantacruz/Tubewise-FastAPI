@@ -37,6 +37,7 @@ class ChatGroupResponse(BaseModel):
 
 class ChatMessageCreate(BaseModel):
     content: str
+    type: Optional[str]
 
 class ChatMessageResponse(BaseModel):
     id: int
@@ -688,7 +689,8 @@ def send_task_message(
     new_message = ChatTaskMessage(
         thread_id=thread_id,
         sender_id=current_user.id,
-        content=message_data.content
+        content=message_data.content,
+        type=message_data.type
     )
     session.add(new_message)
     session.commit()
