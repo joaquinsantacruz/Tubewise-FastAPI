@@ -77,11 +77,11 @@ async def create_message(
             "created_at": db_message.created_at.isoformat(),
             "sender_name": sender.name,
             "sender_profile_picture": sender.profile_picture,
-            "type": type,
+            "type": db_message.type,
         },
     }
 
-    # Emitir en tiempo real a todos los suscriptores del thread
+    
     await manager.broadcast_to_chat(json.dumps(message_payload), "task", thread.id)
 
     return db_message
