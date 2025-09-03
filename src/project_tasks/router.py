@@ -220,7 +220,7 @@ async def submit_task_delivery(
         raise HTTPException(status_code=403, detail="Not authorized to work on this task")
 
     # 1. Crear el DeliveryMessage
-    delivery_msg = create_delivery_message(
+    delivery_msg = await create_delivery_message(
         session=session,
         task_id=task_id,
         sender_id=current_user.id,
@@ -762,7 +762,7 @@ async def request_task_modification(
         select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.modification_requested)
     ).first()
     
-    create_request_modification_message(
+    await create_request_modification_message(
         session=session,
         task_id=task.id,
         sender_id=current_user.id,

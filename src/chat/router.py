@@ -11,14 +11,21 @@ from src.chat.models import (ChatGroup, ChatGroupMessage, ChatProjectMessage,
                              ChatTaskThread, MarkReadRequest, MarkReadResponse,
                              UnreadCount, UnreadCountResponse,
                              UnreadCountsSummary)
-from src.chat.utils import (calculate_unread_count_for_user,
-                            get_all_unread_counts_for_user,
-                            mark_thread_as_read)
+from src.chat.utils import get_or_create_thread
+
 from src.db import get_session
 from src.ideas.models import Idea
 from src.project_tasks.models import ProjectTask
 from src.projects.models import Project
 from src.projects.utils import check_user_is_channel_manager
+from src.chat.permissions import check_user_channel_access
+from src.chat.unread import (
+    calculate_unread_count_for_user,
+    get_all_unread_counts_for_user,
+    mark_thread_as_read
+)
+from src.chat.utils import get_or_create_thread
+
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 
@@ -53,6 +60,7 @@ class ChatMessageWithUserResponse(BaseModel):
     created_at: datetime
     sender_name: str
     sender_profile_picture: Optional[str] = None
+    type: Optional[str] = None
 
 class ProjectThreadResponse(BaseModel):
     id: int
@@ -71,14 +79,7 @@ class TaskThreadResponse(BaseModel):
     task_id: int
     created_at: datetime
 
-# Helper functions for access control
-def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:
-    """Check if a user has access to a specific channel."""
-    stmt = select(ChannelUser).where(
-        ChannelUser.user_id == user_id, 
-        ChannelUser.channel_id == channel_id
-    )
-    return session.exec(stmt).first() is not None
+
 
 def get_user_channels(user_id: int, session: Session) -> List[int]:
     """Get all channel IDs that a user has access to."""
@@ -507,15 +508,14 @@ def list_task_threads(
     
     return threads
 
-@router.get("/workspaces/{workspace_id}/tasks/{task_id}/thread", response_model=Optional[ChatTaskThread])
+@router.get("/workspaces/{workspace_id}/tasks/{task_id}/thread", response_model=ChatTaskThread)
 def get_task_thread(
     workspace_id: int,
     task_id: int,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
-    """Get task chat thread - accessible by channel members or task assignee"""
-    # Get the task and project
+    """Get or create task chat thread - accessible by channel members or task assignee"""
     task = session.exec(select(ProjectTask).where(ProjectTask.id == task_id)).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -524,14 +524,14 @@ def get_task_thread(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     
-    # Check if user has access to the project's channel OR is the task assignee
     has_channel_access = check_user_channel_access(current_user.id, project.channel_id, session)
     is_assignee = task.assignee_id == current_user.id
     
     if not has_channel_access and not is_assignee:
         raise HTTPException(status_code=403, detail="Access denied to this task")
     
-    thread = session.exec(select(ChatTaskThread).where(ChatTaskThread.task_id == task_id)).first()
+   
+    thread = get_or_create_thread(session, task_id)
     return thread
 
 @router.post("/workspaces/{workspace_id}/tasks/{task_id}/thread", response_model=ChatTaskThread, status_code=status.HTTP_201_CREATED)
@@ -652,7 +652,8 @@ def list_task_messages(
             content=message.content,
             created_at=message.created_at,
             sender_name=sender_name,
-            sender_profile_picture=sender_profile_picture
+            sender_profile_picture=sender_profile_picture,
+            type=message.type
         ))
     
     return messages
