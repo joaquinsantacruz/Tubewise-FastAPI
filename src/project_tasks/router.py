@@ -38,8 +38,8 @@ from src.projects.utils import (set_project_status_completed,
                                 set_project_status_in_progress)
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
-from src.deliveryMessages.utils import create_delivery_message, create_request_modification_message, get_last_delivery_message, get_last_req_mod_message
-from src.deliveryMessages.models import DeliveryMessage
+from src.chat.models import ChatTaskMessage
+from src.chat.utils import get_last_message_by_type, create_delivery_message, create_request_modification_message
 
 logger = get_logger(__name__)
 
@@ -220,10 +220,10 @@ async def submit_task_delivery(
         raise HTTPException(status_code=403, detail="Not authorized to work on this task")
 
     # 1. Crear el DeliveryMessage
-    delivery_msg = create_delivery_message(
+    delivery_msg = await create_delivery_message(
         session=session,
         task_id=task_id,
-        user_id=current_user.id,
+        sender_id=current_user.id,
         message=delivery_request.message,
     )
 
@@ -255,7 +255,7 @@ async def submit_task_delivery(
                 s3_key=s3_key,
                 max_file_size=upload_data["max_file_size"],
                 expires_in=upload_data["expires_in"],
-                delivery_message_id=delivery_msg.id  
+                chat_message_id=delivery_msg.id  
             ))
     
     # 3. Guardar links directamente
@@ -268,7 +268,7 @@ async def submit_task_delivery(
                 links=delivery_request.links,
                 session=session,
                 logger=logger,
-                delivery_message_id=delivery_msg.id   
+                chat_message_id=delivery_msg.id   
             )
             links_saved = len(delivery_request.links)
         except Exception as e:
@@ -301,8 +301,8 @@ async def submit_task_delivery(
         message=f"Delivery preparation completed. Generated {len(files_upload_urls)} upload URLs, saved {links_saved} links.",
         next_steps=", ".join(next_steps),
         task_ready_for_submission=task_ready,
-        delivery_message_id=delivery_msg.id,
-        delivery_text=delivery_msg.message,
+        chat_message_id=delivery_msg.id,
+        delivery_text=delivery_msg.content,
         created_at=delivery_msg.created_at,
     )
 
@@ -338,7 +338,7 @@ def confirm_attachment_upload(
     # Create attachment record
     attachment = ProjectTaskAttachment(
         task_id=task_id,
-        delivery_message_id=attachment_data.delivery_message_id,
+        chat_message_id=attachment_data.chat_message_id,
         s3_key=attachment_data.s3_key,
         file_name=attachment_data.file_name,
         file_type=attachment_data.file_type,
@@ -391,12 +391,7 @@ async def submit_task(
         raise HTTPException(status_code=403, detail="Not authorized to submit this task")
 
     # Buscar último delivery message
-    delivery_msg = session.exec(
-        select(DeliveryMessage)
-        .where(DeliveryMessage.task_id == task_id, DeliveryMessage.type == "delivery")
-        .order_by(DeliveryMessage.created_at.desc())
-    ).first()
-
+    delivery_msg = get_last_message_by_type(session, task.id, 'delivery')
     if not delivery_msg:
         raise HTTPException(
             status_code=400, 
@@ -405,16 +400,16 @@ async def submit_task(
 
     # Attachments asociados al delivery_msg
     attachments = session.exec(
-        select(ProjectTaskAttachment).where(ProjectTaskAttachment.delivery_message_id == delivery_msg.id)
+        select(ProjectTaskAttachment).where(ProjectTaskAttachment.chat_message_id == delivery_msg.id)
     ).all()
 
     # Links asociados al delivery_msg
     links = session.exec(
-        select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.delivery_message_id == delivery_msg.id)
+        select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.chat_message_id == delivery_msg.id)
     ).all()
 
     # Validación: debe existir al menos un deliverable (mensaje, archivo o link)
-    if not attachments and not links and not delivery_msg.message:
+    if not attachments and not links and not delivery_msg.content:
         raise HTTPException(
             status_code=400, 
             detail="Cannot submit task without deliverables. Add a message, upload files, or add links first."
@@ -446,7 +441,7 @@ async def submit_task(
     return {
         "task_id": task_id,
         "status": "submitted",
-        "deliverables_count": len(attachments) + len(links) + (1 if delivery_msg.message else 0),
+        "deliverables_count": len(attachments) + len(links) + (1 if delivery_msg.content else 0),
         "message": "Task submitted successfully"
     }
 
@@ -636,8 +631,8 @@ def list_task_attachments(
     if not (is_manager or is_assignee): 
         raise HTTPException(status_code=403, detail="Not authorized to list this task's attachments")
     
-    delivery_msg = get_last_delivery_message(session, task.id)
-    req_mod_msg = get_last_req_mod_message(session, task.id)
+    delivery_msg = get_last_message_by_type(session, task.id, 'delivery')
+    req_mod_msg = get_last_message_by_type(session, task.id, 'request_modification')
 
     # Si no hay delivery message, devolvemos vacío
     if not delivery_msg:
@@ -645,7 +640,7 @@ def list_task_attachments(
             user=None,
             attachments=[],
             external_links=[],
-            delivery_message_id=None,
+            chat_message_id=None,
             text=None,
             req_text=req_mod_msg.message if req_mod_msg else "",
             created_at=None
@@ -653,7 +648,7 @@ def list_task_attachments(
 
     # Attachments asociados al delivery_msg
     attachments = session.exec(
-        select(ProjectTaskAttachment).where(ProjectTaskAttachment.delivery_message_id == delivery_msg.id)
+        select(ProjectTaskAttachment).where(ProjectTaskAttachment.chat_message_id == delivery_msg.id)
     ).all()
     
     bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
@@ -677,18 +672,18 @@ def list_task_attachments(
     
     # External links asociados al delivery_msg
     external_links = session.exec(
-        select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.delivery_message_id == delivery_msg.id)
+        select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.chat_message_id == delivery_msg.id)
     ).all()
     
-    user = session.get(User, delivery_msg.user_id) if delivery_msg.user_id else None
+    user = session.get(User, delivery_msg.sender_id) if delivery_msg.sender_id else None
 
     return TaskAttachmentsAndLinksResponse(
         user=user,
         attachments=attachments_with_urls,
         external_links=external_links,
-        delivery_message_id=delivery_msg.id,
-        text=delivery_msg.message,
-        req_text=req_mod_msg.message if req_mod_msg else "",
+        chat_message_id=delivery_msg.id,
+        text=delivery_msg.content,
+        req_text=req_mod_msg.content if req_mod_msg else "",
         created_at=delivery_msg.created_at
     )
 
@@ -767,10 +762,10 @@ async def request_task_modification(
         select(TaskStatus).where(TaskStatus.name == TaskStatusEnum.modification_requested)
     ).first()
     
-    create_request_modification_message(
+    await create_request_modification_message(
         session=session,
         task_id=task.id,
-        user_id=current_user.id,
+        sender_id=current_user.id,
         message=payload.text or "Modification requested"
     )
     

@@ -213,7 +213,7 @@ def upload_links_to_task(
     links: List[LinkRequest],
     session: Session,
     logger: logging.Logger,
-    delivery_message_id: int | None = None,  
+    chat_message_id: int | None = None,  
 ) -> None:
     """
     Upload external links to a project task.
@@ -233,7 +233,7 @@ def upload_links_to_task(
         try:
             link_obj = ProjectTaskExternalLink(
                 task_id=task_id,
-                delivery_message_id=delivery_message_id, 
+                chat_message_id=chat_message_id, 
                 url=link.url,
                 url_description=link.url_description,
                 uploaded_by=current_user_id,
@@ -242,7 +242,7 @@ def upload_links_to_task(
             session.flush()
             logger.debug(
                 f"Successfully created external link record with id: {link_obj.id} "
-                f"(delivery_message_id={delivery_message_id})"
+                f"(delivery_message_id={chat_message_id})"
             )
         except Exception as e:
             logger.debug(f"Failed to save external link to database: {str(e)}", exc_info=True)

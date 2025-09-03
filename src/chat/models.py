@@ -104,9 +104,18 @@ class ChatTaskMessage(SQLModel, table=True):
     )
     sender_id: int = Field(foreign_key="users.id")
     content: str
+    type: str = Field(default="chat")
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
     thread: Optional[ChatTaskThread] = Relationship(back_populates="messages")
+    attachments: List["ProjectTaskAttachment"] = Relationship(
+        back_populates="chat_message",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
+    external_links: List["ProjectTaskExternalLink"] = Relationship(
+        back_populates="chat_message",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
 
 class UnreadCount(SQLModel, table=True):
     __tablename__ = "unread_counts"
