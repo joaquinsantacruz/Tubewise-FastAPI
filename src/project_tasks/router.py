@@ -39,7 +39,7 @@ from src.projects.utils import (set_project_status_completed,
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.chat.models import ChatTaskMessage
-from src.chat.utils import get_last_message_by_type, create_delivery_message, create_request_modification_message
+from src.chat.utils import get_last_message_by_type, create_delivery_message, create_approval_message, create_request_modification_message
 
 logger = get_logger(__name__)
 
@@ -853,6 +853,9 @@ async def approve_task_delivery(
         )
     # Build the detailed response
     task_details = build_task_with_details(task, session)
+    
+    await create_approval_message(session, current_user.id, 'Task approved', task.id)
+    
     return ProjectTaskWithDetails(**task_details)
 
 
