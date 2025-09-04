@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
+import asyncio
+from src.deliveryMessages.websocket import delivery_manager
 from typing import List
 
 from src.db import get_session
@@ -19,6 +21,16 @@ def create_message(
     session.add(db_message)
     session.commit()
     session.refresh(db_message)
+    
+    # Broadcast en segundo plano
+    
+    asyncio.create_task(
+        delivery_manager.broadcast(
+            db_message.task_id,
+            DeliveryMessageRead.model_validate(db_message).dict()
+        )
+    )
+    
     return db_message
 
 @router.get("/task/{task_id}")

@@ -36,6 +36,7 @@ from src.workspaceChannelInvites.router import \
 from src.workspaceChannels.router import router as channels_router
 from src.workspaces.router import router as workspaces_router
 from src.deliveryMessages.router import router as deliver_messages_router
+from src.deliveryMessages.websocket import websocket_delivery_endpoint
 
 # Initialize logging (CloudWatch + console)
 # Disable CloudWatch for local development unless explicitly enabled
@@ -111,6 +112,15 @@ async def websocket_chat(
     session: Session = Depends(get_session)
 ):
     await websocket_chat_endpoint(websocket, workspace_id, session)
+
+
+@app.websocket("/ws/tasks/{task_id}/delivery")
+async def websocket_delivery(
+    websocket: WebSocket,
+    task_id: int,
+    session: Session = Depends(get_session)
+):
+    await websocket_delivery_endpoint(websocket, task_id, session)
 
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):

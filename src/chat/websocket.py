@@ -11,11 +11,14 @@ from src.auth.utils import get_current_user_ws
 from src.chat.models import (ChatGroup, ChatGroupMessage, ChatProjectMessage,
                              ChatProjectThread, ChatTaskMessage,
                              ChatTaskThread, UnreadCount)
-from src.chat.router import check_user_channel_access
-from src.chat.utils import (calculate_unread_count_for_user,
-                            get_all_unread_counts_for_user,
-                            increment_unread_count_for_thread_participants,
-                            mark_thread_as_read)
+from src.chat.permissions import check_user_channel_access
+from src.chat.unread import (
+    calculate_unread_count_for_user,
+    get_all_unread_counts_for_user,
+    increment_unread_count_for_thread_participants,
+    mark_thread_as_read
+)
+
 from src.db import get_session
 from src.logging_config import get_logger
 from src.project_tasks.models import ProjectTask
@@ -598,6 +601,7 @@ async def websocket_chat_endpoint(
                     chat_type = message_data.get("chat_type")
                     thread_id = message_data.get("thread_id")
                     content = message_data.get("content", "")
+                    message_type = message_data.get("type") if chat_type == "task" else None
                     
                     # Convert thread_id to int if it's a string
                     try:
@@ -651,7 +655,7 @@ async def websocket_chat_endpoint(
                     # Save message to database with timeout
                     try:
                         saved_message = await asyncio.wait_for(
-                            save_message_to_db(user, chat_type, thread_id, sanitized_content, session),
+                            save_message_to_db(user, chat_type, thread_id, sanitized_content, session, message_type),
                             timeout=10.0
                         )
                     except asyncio.TimeoutError:
@@ -682,7 +686,8 @@ async def websocket_chat_endpoint(
                             "content": sanitized_content,  # Use sanitized content
                             "created_at": saved_message.created_at.isoformat(),
                             "sender_name": user.name,
-                            "sender_profile_picture": user.profile_picture
+                            "sender_profile_picture": user.profile_picture,
+                            **({"type": saved_message.type} if chat_type == "task" else {})
                         }
                     }
                     
@@ -1025,7 +1030,7 @@ async def verify_chat_access(user: User, chat_type: str, thread_id: int, workspa
         logger.error(f"Error verifying chat access: {e}")
         return False
 
-async def save_message_to_db(user: User, chat_type: str, thread_id: int, content: str, session: Session):
+async def save_message_to_db(user: User, chat_type: str, thread_id: int, content: str, session: Session, message_type: str = None):
     """Save message to appropriate database table"""
     try:
         if chat_type == "group":
@@ -1044,7 +1049,8 @@ async def save_message_to_db(user: User, chat_type: str, thread_id: int, content
             message = ChatTaskMessage(
                 thread_id=thread_id,
                 sender_id=user.id,
-                content=content
+                content=content,
+                type=message_type
             )
         else:
             return None
