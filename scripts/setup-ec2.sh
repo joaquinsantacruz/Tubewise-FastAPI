@@ -34,7 +34,7 @@ echo "🌐 Configuring Nginx and obtaining SSL certificate..."
 sudo tee /etc/nginx/sites-available/backend > /dev/null <<EOF
 server {
     listen 80;
-    server_name api.dev.tubewise.app;
+    server_name ${DOMAIN_NAME};
 
     client_max_body_size 10M;
 
@@ -67,6 +67,7 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
+
 EOF
 
 # Enable the site
