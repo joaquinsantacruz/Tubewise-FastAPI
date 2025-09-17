@@ -32,6 +32,8 @@ from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 router = APIRouter(tags=["chat"])
 
 # Request/Response Models
+class ChatGroupUpdate(BaseModel):
+    name: Optional[str] = None
 class ChatGroupCreate(BaseModel):
     name: str
     workspace_id: int
@@ -136,6 +138,31 @@ def create_group_chat(
     session.refresh(new_group)
     return new_group
 
+@router.patch("/workspaces/{workspace_id}/groups/{group_id}", response_model=ChatGroupResponse)
+def update_group(
+    workspace_id: int,
+    group_id: int,
+    update_group: ChatGroupUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    group = session.exec(select(ChatGroup).where(
+        (ChatGroup.id == group_id) & (ChatGroup.workspace_id == workspace_id)
+    )).first()
+    
+    if not group:
+        raise HTTPException(status_code=404, detail="Group chat not found")
+    
+   
+    if update_group.name is not None:
+        group.name = update_group.name
+    
+    session.add(group)
+    session.commit()
+    session.refresh(group)
+    
+    return group
+
 @router.delete("/workspaces/{workspace_id}/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_group_chat(
     workspace_id: int,
@@ -168,6 +195,10 @@ def delete_group_chat(
     session.delete(group)
     session.commit()
     return None
+
+
+    
+    
 
 @router.get("/workspaces/{workspace_id}/groups/{group_id}/messages", response_model=List[ChatMessageWithUserResponse])
 def list_group_messages(
@@ -246,6 +277,7 @@ def send_group_message(
         sender_name=current_user.name,
         sender_profile_picture=current_user.profile_picture
     )
+    
 
 # Project Chat Endpoints
 @router.get("/workspaces/{workspace_id}/projects", response_model=List[ProjectThreadWithDetailsResponse])
