@@ -138,6 +138,31 @@ def create_group_chat(
     session.refresh(new_group)
     return new_group
 
+@router.patch("/workspaces/{workspace_id}/groups/{group_id}", response_model=ChatGroupResponse)
+def update_group(
+    workspace_id: int,
+    group_id: int,
+    update_group: ChatGroupUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    group = session.exec(select(ChatGroup).where(
+        (ChatGroup.id == group_id) & (ChatGroup.workspace_id == workspace_id)
+    )).first()
+    
+    if not group:
+        raise HTTPException(status_code=404, detail="Group chat not found")
+    
+   
+    if update_group.name is not None:
+        group.name = update_group.name
+    
+    session.add(group)
+    session.commit()
+    session.refresh(group)
+    
+    return group
+
 @router.delete("/workspaces/{workspace_id}/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_group_chat(
     workspace_id: int,
@@ -171,29 +196,7 @@ def delete_group_chat(
     session.commit()
     return None
 
-@router.patch("/workspaces/{workspace_id}/groups/{group_id}/", response_model=ChatGroupResponse)
-def update_group(
-    workspace_id: int,
-    group_id: int,
-    update_group: ChatGroupUpdate,
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
-):
-    group = session.exec(select(ChatGroup).where(
-        (ChatGroup.id == group_id) & (ChatGroup.workspace_id == workspace_id)
-    )).first()
-    
-    if not group:
-        raise HTTPException(status_code=404, detail="Group chat not found")
-    
-   
-    group.name = update_group.name
-    
-    session.add(group)
-    session.flush()
-    session.refresh(group)
-    
-    return group
+
     
     
 
