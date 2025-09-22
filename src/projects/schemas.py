@@ -63,4 +63,5 @@ class ProjectDetailsWithActions(ProjectWithDetails):
     total_tasks: int
     completed_tasks: int
     uncompleted_tasks: int
+    priority_id: int
     actions: str

@@ -228,6 +228,7 @@ def project_to_details_response_with_actions(project: Project, session: Session)
         channel_id=project.channel_id,
         created_by=project.created_by,
         status_id=project.status_id,
+        priority_id = project.idea.priority_id if project.idea else None,
         template_id=project.template_id,
         created_at=project.created_at,
         publish_date=project.publish_date,
