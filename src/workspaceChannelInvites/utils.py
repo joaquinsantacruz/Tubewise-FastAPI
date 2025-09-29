@@ -49,6 +49,7 @@ def convert_invite_to_public(invite: WorkspaceChannelInvite, session: Session) -
         workspace_channel_id=invite.workspace_channel_id,
         workspace_id=workspace_id,
         invite_token=invite.invite_token,
+        channel_name=invite.workspace_channel.channel_name if invite.workspace_channel else None,
         status=invite.status,
         created_at=invite.created_at,
         expires_at=invite.expires_at,
