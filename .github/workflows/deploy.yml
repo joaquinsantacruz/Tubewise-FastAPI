@@ -427,9 +427,15 @@ jobs:
         run: |
           DOMAIN=${{ secrets.DOMAIN_NAME }}
           for i in {1..5}; do
-            if curl --fail -H "User-Agent: healthcheck" https://$DOMAIN/health; then
-              echo "Deployment verified successfully"
-              exit 0
+            if curl --fail -v https://$DOMAIN/health \
+              -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" \
+              -H "Accept-Language: en-US,en;q=0.5" \
+              -H "Cache-Control: no-cache" \
+              -H "Pragma: no-cache" \
+              -H "Upgrade-Insecure-Requests: 1" \
+              -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0"; then
+                echo "Deployment verified successfully"
+                exit 0
             fi
             echo "Attempt $i failed, retrying in 5 seconds..."
             sleep 5
