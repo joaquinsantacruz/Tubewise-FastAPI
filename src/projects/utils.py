@@ -9,7 +9,7 @@ from src.ideas.enums import IdeaStateEnum
 from src.ideas.models import Idea, IdeaState
 from src.middleware.permissions import (check_user_is_channel_manager,
                                         validate_user_channel_access,
-                                        validate_user_is_channel_manager)
+                                        validate_user_is_channel_manager, validate_user_is_not_collaborator, check_user_is_not_collaborator)
 from src.project_tasks.enums import TaskStatusEnum
 from src.project_tasks.models import ProjectTask, TaskStatus
 from src.project_tasks.schemas import FreestyleTaskCreate
@@ -48,7 +48,7 @@ def get_project_with_validation(project_id: int, user_id: int, session: Session)
     if not idea:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Idea not found for this project")
 
-    validate_user_is_channel_manager(user_id, idea.channel_id, session)
+    validate_user_is_not_collaborator(user_id, idea.channel_id, session)
     
     # Populate relationships for response
     project.idea = idea
@@ -294,7 +294,7 @@ def get_tasks_by_project_id(
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
 
-    validate_user_is_channel_manager(current_user_id, project.channel_id, session)
+    validate_user_is_not_collaborator(current_user_id, project.channel_id, session)
 
     tasks = session.exec(
         select(ProjectTask)
@@ -587,7 +587,7 @@ def create_freestyle_project(
         ProjectPublic: The created project containing the freestyle task
     """
     # Validate that the user has access to the channel
-    validate_user_is_channel_manager(user_id, task_details.channel_id, session)
+    validate_user_is_not_collaborator(user_id, task_details.channel_id, session)
     
     project_state_id = session.exec(
         select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.project)
