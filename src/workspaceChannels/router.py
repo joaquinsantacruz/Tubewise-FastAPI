@@ -295,11 +295,15 @@ def remove_user_from_channel(
     return None
 
 
-@router.get("/{channel_id}/users", response_model=List[UserWithRole], status_code=status.HTTP_200_OK)
+@router.get(
+    "/{channel_id}/users",
+    response_model=List[UserWithRole],
+    status_code=status.HTTP_200_OK,
+)
 def get_channel_users(
     channel_id: int,
     current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_session)
+    session: Session = Depends(get_session),
 ):
     """
     Get all users of a channel.
@@ -308,43 +312,51 @@ def get_channel_users(
     @param {int} channel_id - ID of the channel.
     @param {User} current_user - Authenticated user.
     @param {Session} session - Database session.
-    @returns {List[dict]} - List of users and their roles in the channel.
+    @returns {List[UserWithRole]} - List of users and their roles in the channel.
     @throws {404} - If the channel is not found.
     @throws {403} - If the user does not have access to the channel.
     """
-    # Check if the channel exists
+
+    # 1️⃣ Check if the channel exists
     db_channel = session.get(WorkspaceChannel, channel_id)
     if not db_channel:
         raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
-    
-    # Check if the user has access to the channel
-    query = select(ChannelUser).where(
-        (ChannelUser.channel_id == channel_id) & 
-        (ChannelUser.user_id == current_user.id)
-    )
-    user_member = session.exec(query).first()
-    if not user_member:
+
+    # 2️⃣ Verify that the current user has access to this channel
+    access_check = session.exec(
+        select(ChannelUser)
+        .where(ChannelUser.channel_id == channel_id)
+        .where(ChannelUser.user_id == current_user.id)
+    ).first()
+    if not access_check:
         raise HTTPException(status_code=403, detail="You do not have access to this channel")
-    
-    query = select(User, Role.name).join(
-        ChannelUser, User.id == ChannelUser.user_id
-    ).join(
-        Role, ChannelUser.role_id == Role.id
-    ).where(ChannelUser.channel_id == channel_id)
-    
+
+    # 3️⃣ Query all users + their roles in the channel
+    query = (
+        select(
+            User,
+            Role.name,
+            ChannelUser.id.label("channel_user_id")
+        )
+        .join(ChannelUser, User.id == ChannelUser.user_id)
+        .join(Role, ChannelUser.role_id == Role.id)
+        .where(ChannelUser.channel_id == channel_id)
+    )
+
     result = session.exec(query).all()
 
+    # 4️⃣ Map to response model
     return [
         UserWithRole(
             id=user.id,
             name=user.name,
             email=user.email,
             profile_picture=user.profile_picture,
-            role=role_name
+            role=role_name,
+            channel_user_id=channel_user_id,
         )
-        for user, role_name in result
+        for user, role_name, channel_user_id in result
     ]
-
 
 @router.post("/create", response_model=WorkspaceChannelPublic, status_code=status.HTTP_201_CREATED)
 def create_channel(

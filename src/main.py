@@ -31,6 +31,7 @@ from src.project_templates.router import router as project_templates_router
 from src.projects.router import router as projects_router
 from src.template_tasks.router import router as template_tasks_router
 from src.users.router import router as users_router
+from src.roles.router import router as roles_router
 from src.workspaceChannelInvites.router import \
     router as workspace_channel_invites_router
 from src.workspaceChannels.router import router as channels_router
@@ -86,6 +87,7 @@ app.add_middleware(LoggingMiddleware)
 app.add_middleware(ErrorLoggingMiddleware)
 
 app.include_router(users_router, prefix="/users", tags=["users"])
+app.include_router(roles_router, prefix='/roles', tags=["roles"])
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
 app.include_router(projects_router, prefix="/projects", tags=["projects"])
 app.include_router(channels_router, prefix="/workspace-channels", tags=["workspace-channels"])

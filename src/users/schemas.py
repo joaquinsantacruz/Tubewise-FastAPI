@@ -19,6 +19,7 @@ class UserPublic(BaseModel):
 
 class UserWithRole(UserPublic):
     role: str
+    channel_user_id: int
 
 
 class UserLogin(SQLModel):
