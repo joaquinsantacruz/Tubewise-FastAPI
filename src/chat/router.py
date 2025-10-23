@@ -17,7 +17,7 @@ from src.db import get_session
 from src.ideas.models import Idea
 from src.project_tasks.models import ProjectTask
 from src.projects.models import Project
-from src.projects.utils import check_user_is_channel_manager
+from src.projects.utils import check_user_is_channel_manager, check_user_is_not_collaborator
 from src.chat.permissions import check_user_channel_access
 from src.chat.unread import (
     calculate_unread_count_for_user,
@@ -122,7 +122,7 @@ def create_group_chat(
     
     is_manager = False
     for channel in workspace_channels:
-        if check_user_is_channel_manager(current_user.id, channel.id, session):
+        if check_user_is_not_collaborator(current_user.id, channel.id, session):
             is_manager = True
             break
     
@@ -185,7 +185,7 @@ def delete_group_chat(
     
     is_manager = False
     for channel in workspace_channels:
-        if check_user_is_channel_manager(current_user.id, channel.id, session):
+        if check_user_is_not_collaborator(current_user.id, channel.id, session):
             is_manager = True
             break
     
@@ -407,7 +407,7 @@ def delete_project_thread(
         raise HTTPException(status_code=404, detail="Project not found")
     
     # Check if user is a channel manager for this project's channel
-    if not check_user_is_channel_manager(current_user.id, project.channel_id, session):
+    if not check_user_is_not_collaborator(current_user.id, project.channel_id, session):
         raise HTTPException(status_code=403, detail="Only channel managers can delete project threads")
     
     session.delete(thread)
@@ -623,7 +623,7 @@ def delete_task_thread(
         raise HTTPException(status_code=404, detail="Project not found")
     
     # Check if user is a channel manager for this project's channel OR is the task assignee
-    is_manager = check_user_is_channel_manager(current_user.id, project.channel_id, session)
+    is_manager = check_user_is_not_collaborator(current_user.id, project.channel_id, session)
     is_assignee = task.assignee_id == current_user.id
     
     if not is_manager and not is_assignee:
