@@ -19,6 +19,7 @@ from src.roles.enums import RoleEnum
 from src.roles.models import Role
 from src.template_tasks.models import TemplateTask
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+from src.middleware.permissions import validate_user_is_not_collaborator
 
 
 def assign_tasks_to_project_from_template(
@@ -119,7 +120,7 @@ def verify_user_has_task_access(user_id: int, task: ProjectTask, project: Projec
     # Check if user is a channel manager
     is_manager = False
     try:
-        validate_user_is_channel_manager(user_id, project.channel_id, session)
+        validate_user_is_not_collaborator(user_id, project.channel_id, session)
         is_manager = True
     except:
         pass
@@ -529,7 +530,7 @@ def create_freestyle_task(
         raise HTTPException(status_code=404, detail="Project not found")
 
     # Validate user is channel manager of the project's channel
-    validate_user_is_channel_manager(user_id, project.channel_id, session)
+    validate_user_is_not_collaborator(user_id, project.channel_id, session)
 
     # Get the highest order for tasks in this project
     max_order_result = session.exec(
