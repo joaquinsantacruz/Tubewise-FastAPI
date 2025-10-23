@@ -3,7 +3,7 @@ from sqlmodel import Session, func, select
 
 from src.auth.utils import get_current_user
 from src.db import get_session
-from src.middleware.permissions import validate_user_is_channel_manager
+from src.middleware.permissions import validate_user_is_channel_manager, validate_user_is_not_collaborator
 from src.project_templates.models import ProjectTemplate
 from src.template_tasks.models import TemplateTask
 from src.template_tasks.schemas import TemplateTaskCreate, TemplateTaskPublic, TemplateTaskUpdate
@@ -30,7 +30,7 @@ def list_template_tasks(
     
     # Validate that user has permission to view this template
     if template.channel_id:
-        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, template.channel_id, session)
     
     # Get all tasks for this template ordered by order field
     tasks = session.exec(
@@ -62,7 +62,7 @@ def list_template_tasks_by_channel(
         )
     
     # Validate that user has permission to view this template
-    validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+    validate_user_is_not_collaborator(current_user.id, template.channel_id, session)
     
     # Get all tasks for this template ordered by order field
     tasks = session.exec(
@@ -99,7 +99,7 @@ def get_template_task(
     
     # Validate that user has permission to view this template
     if template.channel_id:
-        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, template.channel_id, session)
     
     return template_task
 
@@ -121,7 +121,7 @@ def create_template_task(
     
     # Validate that user has permission to modify this template
     if template.channel_id:
-        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, template.channel_id, session)
     
     # Validate default_collaborator_id if provided
     if task_data.default_collaborator_id:
@@ -175,7 +175,7 @@ def update_template_task(
     
     # Validate that user has permission to modify this template
     if template.channel_id:
-        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, template.channel_id, session)
 
     # Validate default_collaborator_id if provided
     if task_data.default_collaborator_id:
@@ -229,7 +229,7 @@ def delete_template_task(
     
     # Validate that user has permission to modify this template
     if template.channel_id:
-        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, template.channel_id, session)
     
     # Store the order of the task to be deleted and template_id for reordering
     deleted_order = template_task.order

@@ -15,6 +15,7 @@ from src.project_templates.utils import (create_project_template_with_tasks,
                                          get_project_template_tasks,
                                          validate_channel_exists,
                                          validate_user_is_channel_manager)
+from src.middleware.permissions import validate_user_is_not_collaborator
 from src.template_tasks.schemas import TemplateTaskPublic
 from src.users.models import User
 from src.workspaceChannels.utils import validate_collaborator_exists
@@ -52,7 +53,7 @@ def get_project_template(
         raise HTTPException(status_code=404, detail="Project template not found")
     
     if project_template_id != 1:  
-        validate_user_is_channel_manager(current_user.id, project_template.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, project_template.channel_id, session)
     
     return project_template
 
@@ -69,7 +70,7 @@ def get_project_template_with_tasks(
         raise HTTPException(status_code=404, detail="Project template not found")
     
     if project_template_id != 1:  
-        validate_user_is_channel_manager(current_user.id, project_template.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, project_template.channel_id, session)
 
     template_tasks = get_project_template_tasks(project_template_id, session)
     
@@ -105,7 +106,7 @@ def create_project_template(
     
     if template_data.channel_id is not None:
         validate_channel_exists(template_data.channel_id, session)
-        validate_user_is_channel_manager(current_user.id, template_data.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, template_data.channel_id, session)
     
     if not template_data.tasks or len(template_data.tasks) == 0:
         raise HTTPException(
@@ -186,7 +187,7 @@ def update_project_template(
     
     # Validate permissions for non-global templates
     if template.channel_id:
-        validate_user_is_channel_manager(current_user.id, template.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, template.channel_id, session)
     
     # Update template name if provided
     if template_data.name:

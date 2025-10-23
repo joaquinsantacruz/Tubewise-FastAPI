@@ -123,7 +123,7 @@ def filter_projects(
     result = []
     for project in projects:
         idea = session.exec(select(Idea).where(Idea.id == project.idea_id)).first()
-        if idea and check_user_is_channel_manager(user_id, idea.channel_id, session):
+        if idea and check_user_is_not_collaborator(user_id, idea.channel_id, session):
             project.idea = idea
 
             channel = session.get(WorkspaceChannel, project.channel_id)

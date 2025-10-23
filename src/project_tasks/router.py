@@ -10,7 +10,7 @@ from src.auth.utils import get_current_user
 from src.db import get_session
 from src.ideas.models import Idea
 from src.logging_config import get_logger
-from src.middleware.permissions import validate_user_is_channel_manager
+from src.middleware.permissions import validate_user_is_channel_manager, validate_user_is_not_collaborator
 from src.notifications.service import create_notification
 from src.project_tasks.enums import TaskStatusEnum
 from src.project_tasks.models import (ProjectTask, ProjectTaskAttachment,
@@ -69,7 +69,7 @@ async def update_project_task(
     
     # Check authorization - only channel managers can update tasks
     try:
-        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, project.channel_id, session)
     except HTTPException:
         raise HTTPException(status_code=403, detail="Only channel managers can update tasks")
     
@@ -138,7 +138,7 @@ async def assign_collaborator_to_task(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     
-    validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+    validate_user_is_not_collaborator(current_user.id, project.channel_id, session)
     current_status = session.get(TaskStatus, task.status_id)
     if current_status.name not in [TaskStatusEnum.not_started, TaskStatusEnum.in_progress]:
         raise HTTPException(
@@ -211,7 +211,7 @@ async def submit_task_delivery(
     is_assignee = task.assignee_id == current_user.id
     is_manager = False
     try:
-        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, project.channel_id, session)
         is_manager = True
     except Exception:
         pass
@@ -327,7 +327,7 @@ def confirm_attachment_upload(
     is_assignee = task.assignee_id == current_user.id
     is_manager = False
     try:
-        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, project.channel_id, session)
         is_manager = True
     except:
         pass
@@ -380,7 +380,7 @@ async def submit_task(
     is_assignee = task.assignee_id == current_user.id
     is_manager = False
     try:
-        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, project.channel_id, session)
         is_manager = True
         logger.debug(f"User {current_user.id} - {current_user.email} is channel manager")
     except Exception as e:
@@ -465,7 +465,7 @@ def delete_task_attachment(
     is_assignee = task.assignee_id == current_user.id
     is_manager = False
     try:
-        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, project.channel_id, session)
         is_manager = True
     except:
         pass
@@ -623,7 +623,7 @@ def list_task_attachments(
     is_manager = False
     
     try: 
-        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, project.channel_id, session)
         is_manager = True
     except: 
         pass
@@ -750,7 +750,7 @@ async def request_task_modification(
     
     # Check if the user is a channel manager
     try:
-        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, project.channel_id, session)
     except HTTPException:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -809,7 +809,7 @@ async def approve_task_delivery(
     
     # Check if the user is a channel manager
     try:
-        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, project.channel_id, session)
     except HTTPException:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -994,7 +994,7 @@ async def delete_task(
 
     # Check if user is channel manager
     try:
-        validate_user_is_channel_manager(current_user.id, project.channel_id, session)
+        validate_user_is_not_collaborator(current_user.id, project.channel_id, session)
     except HTTPException:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
