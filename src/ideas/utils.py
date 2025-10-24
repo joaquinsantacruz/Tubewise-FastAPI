@@ -8,7 +8,7 @@ from src.categories.models import IdeaCategory
 from src.categories.utils import apply_category_filter
 from src.chat.models import ChatProjectThread, ChatTaskThread
 from src.ideas.models import Idea, IdeaState, IdeaStateEnum
-from src.middleware.permissions import validate_user_is_channel_manager
+from src.middleware.permissions import validate_user_is_channel_manager, validate_user_is_not_collaborator
 from src.project_tasks.models import ProjectTask
 from src.projects.models import Project
 
@@ -37,7 +37,7 @@ def get_idea_with_validation(idea_id: int, user_id: int, session: Session) -> Id
             detail="Idea not found"
         )
     
-    validate_user_is_channel_manager(user_id, idea.channel_id, session)
+    validate_user_is_not_collaborator(user_id, idea.channel_id, session)
     
     return idea
 
@@ -66,7 +66,7 @@ def get_ideas_for_channel(
         HTTPException: If user is not a channel manager
     """
   
-    validate_user_is_channel_manager(user_id, channel_id, session)
+    validate_user_is_not_collaborator(user_id, channel_id, session)
 
     idea_state_id = session.exec(
         select(IdeaState.id).where(IdeaState.name == IdeaStateEnum.idea)
@@ -129,7 +129,7 @@ def create_idea_with_validation(
         HTTPException: If user is not a channel manager
     """
     # Validate user is channel manager
-    validate_user_is_channel_manager(user_id, channel_id, session)
+    validate_user_is_not_collaborator(user_id, channel_id, session)
     
     # Create the idea
     idea = Idea(**idea_data, created_by=user_id, channel_id=channel_id)
@@ -172,7 +172,7 @@ def update_idea_with_validation(
         )
     
     # Validate user is channel manager
-    validate_user_is_channel_manager(user_id, idea.channel_id, session)
+    validate_user_is_not_collaborator(user_id, idea.channel_id, session)
     
     # Update the idea
     for key, value in update_data.items():
@@ -212,7 +212,7 @@ def convert_idea_to_project(idea_id: int, user_id: int, session: Session) -> Ide
         )
     
     # Validate user is channel manager
-    validate_user_is_channel_manager(user_id, idea.channel_id, session)
+    validate_user_is_not_collaborator(user_id, idea.channel_id, session)
     
     # Get the ID of the 'project' state from the idea_states table
     project_state_id = session.exec(
@@ -266,7 +266,7 @@ def soft_delete_idea(idea_id: int, user_id: int, session: Session) -> None:
         )
     
     # Validate user is channel manager
-    validate_user_is_channel_manager(user_id, idea.channel_id, session)
+    validate_user_is_not_collaborator(user_id, idea.channel_id, session)
 
     # Get the state IDs
     idea_state_id = session.exec(
@@ -330,7 +330,7 @@ def revert_project_to_idea(idea_id: int, user_id: int, session: Session) -> Idea
         )
     
     # Validate user is channel manager
-    validate_user_is_channel_manager(user_id, idea.channel_id, session)
+    validate_user_is_not_collaborator(user_id, idea.channel_id, session)
     
     # Get the ID of the 'idea' state from the idea_states table
     idea_state_id = session.exec(

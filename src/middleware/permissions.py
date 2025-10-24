@@ -26,6 +26,15 @@ def check_user_is_channel_manager(user_id: int, channel_id: int, session: Sessio
     result = session.exec(statement).first()
     return result is not None
 
+def check_user_is_not_collaborator(user_id: int, channel_id: int, session: Session) -> bool:
+    stmt = select(ChannelUser).join(Role).where(
+        ChannelUser.user_id == user_id,
+        ChannelUser.channel_id == channel_id,
+        Role.name != RoleEnum.collaborator
+    )
+    result = session.exec(stmt).first()
+    return result is not None
+
 
 def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Session) -> None:
     """
@@ -45,6 +54,14 @@ def validate_user_is_channel_manager(user_id: int, channel_id: int, session: Ses
             detail="Only channel managers can perform this action"
         )
 
+
+def validate_user_is_not_collaborator(user_id: int, channel_id: int, session: Session) -> None:
+
+    if not check_user_is_not_collaborator(user_id, channel_id, session):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Collaborators can't perform this action"
+        )
 
 def check_user_channel_access(user_id: int, channel_id: int, session: Session) -> bool:
     """

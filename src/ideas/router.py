@@ -21,6 +21,7 @@ from src.projects.schemas import ProjectPublic
 from src.projects.utils import create_project
 from src.users.models import User
 from src.workspaceChannels.utils import get_workspace_id_by_workspacechannel
+from src.middleware.permissions import validate_user_is_not_collaborator
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -36,6 +37,10 @@ def create_idea(
     Create a new idea in a specific channel.
     User must be a channel manager.
     """
+    
+    validate_user_is_not_collaborator(current_user.id, idea.channel_id, session)
+    
+    
     # Extract idea data
     idea_data = idea.model_dump(exclude={"channel_id", "created_by", "state_id", "categories"})
     

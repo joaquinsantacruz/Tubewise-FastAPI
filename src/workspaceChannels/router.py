@@ -22,6 +22,8 @@ from src.workspaceChannels.utils import (create_default_project_template,
                                          unassign_user_tasks_from_channel)
 from src.workspaces.models import Workspace
 from src.workspaces.schemas import WorkspaceWithChannels
+from src.middleware.permissions import validate_user_is_channel_manager, validate_user_channel_access
+
 
 router = APIRouter()
 
@@ -72,42 +74,42 @@ def get_workspace_channels_user_joined(
     @param {Session} session - Database session.
     @returns {dict} - Dictionary of workspaces with their channels.
     """
-    stmt = select(ChannelUser).where(ChannelUser.user_id == current_user.id)
-    user_channels = session.exec(stmt).all()
-    
-    if not user_channels:
+    stmt = (
+        select(ChannelUser, WorkspaceChannel, Role.name)
+        .join(WorkspaceChannel, WorkspaceChannel.id == ChannelUser.channel_id)
+        .join(Role, Role.id == ChannelUser.role_id)
+        .where(ChannelUser.user_id == current_user.id)
+    )
+    results = session.exec(stmt).all()
+    if not results:
         return []
 
-    channel_ids = [uc.channel_id for uc in user_channels]
-    
-    stmt = select(WorkspaceChannel).where(WorkspaceChannel.id.in_(channel_ids))
-    channels = session.exec(stmt).all()
-
-    if not channels:
-        return []
-    
+    # 2️⃣ Agrupar por workspace
     workspaces_channels = defaultdict(list)
     workspace_ids = set()
     
-    for channel in channels:
+    for channel_user, channel, role_name in results:
         workspaces_channels[channel.workspace_id].append({
             "id": channel.id,
             "channel_name": channel.channel_name,
-            "logo": channel.logo
+            "logo": channel.logo,
+            "role": role_name, 
         })
         workspace_ids.add(channel.workspace_id)
         
+    # 3️⃣ Obtener datos de workspaces
     stmt = select(Workspace).where(Workspace.id.in_(workspace_ids))
     workspaces = session.exec(stmt).all()
 
+    # 4️⃣ Formar la respuesta final
     return [
-    {
-        "id": workspace.id,
-        "name": workspace.name,
-        "owner_id": workspace.owner_id,
-        "channels": workspaces_channels[workspace.id]
-    }
-    for workspace in workspaces
+        {
+            "id": workspace.id,
+            "name": workspace.name,
+            "owner_id": workspace.owner_id,
+            "channels": workspaces_channels[workspace.id],
+        }
+        for workspace in workspaces
     ]
 
 
@@ -135,21 +137,10 @@ def update_channel(
     if not db_channel:
         raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
     
-    # Get the mannager role ID
-    channel_manager_role_id = session.exec(
-        select(Role.id).where(Role.name == "channel_manager")
-    ).first()
 
     # Check if the user is the channel manager of the channel
-    query = select(ChannelUser).where(
-        (ChannelUser.channel_id == channel_id) & 
-        (ChannelUser.user_id == current_user.id) &
-        (ChannelUser.role_id == channel_manager_role_id)
-    )
-    is_channel_manager = session.exec(query).first()
-    if not is_channel_manager:
-        raise HTTPException(status_code=403, detail="Only the channel manager can update the channel")
-    
+    validate_user_is_channel_manager(current_user.id, channel_id, session)
+
     # Update the channel with non-null fields
     channel_data = channel.model_dump(exclude_unset=True)
     db_channel.sqlmodel_update(channel_data)
@@ -183,20 +174,9 @@ def delete_channel(
     if db_channel is None:
         raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
     
-    # Get the channel manager role ID
-    channel_manager_role_id = session.exec(
-        select(Role.id).where(Role.name == "channel_manager")
-    ).first()
-
     # Check if the user is the channel manager of the channel
-    query = select(ChannelUser).where(
-        (ChannelUser.channel_id == channel_id) & 
-        (ChannelUser.user_id == current_user.id) &
-        (ChannelUser.role_id == channel_manager_role_id)
-    )
-    is_channel_manager = session.exec(query).first()
-    if not is_channel_manager:
-        raise HTTPException(status_code=403, detail="Only the channel manager can delete the channel")
+    validate_user_is_channel_manager(current_user.id, channel_id, session)
+
     
     try:
         # Delete user-channel relationships first (due to foreign key constraint)
@@ -272,14 +252,8 @@ def remove_user_from_channel(
             raise HTTPException(status_code=403, detail="Workspace creators who are channel managers cannot remove themselves")
     else:
         # Check if the current user is channel manager
-        query = select(ChannelUser).where(
-            (ChannelUser.channel_id == channel_id) & 
-            (ChannelUser.user_id == current_user.id) &
-            (ChannelUser.role_id == channel_manager_role_id)
-        )
-        has_permission = session.exec(query).first()
-        if not has_permission:
-            raise HTTPException(status_code=403, detail="You do not have permission to remove users from this channel")
+        validate_user_is_channel_manager(current_user.id, channel_id, session)
+
         
         # If trying to remove another channel manager, only workspace creator can do it
         if user_to_remove.role_id == channel_manager_role_id:
@@ -295,11 +269,15 @@ def remove_user_from_channel(
     return None
 
 
-@router.get("/{channel_id}/users", response_model=List[UserWithRole], status_code=status.HTTP_200_OK)
+@router.get(
+    "/{channel_id}/users",
+    response_model=List[UserWithRole],
+    status_code=status.HTTP_200_OK,
+)
 def get_channel_users(
     channel_id: int,
     current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_session)
+    session: Session = Depends(get_session),
 ):
     """
     Get all users of a channel.
@@ -308,43 +286,45 @@ def get_channel_users(
     @param {int} channel_id - ID of the channel.
     @param {User} current_user - Authenticated user.
     @param {Session} session - Database session.
-    @returns {List[dict]} - List of users and their roles in the channel.
+    @returns {List[UserWithRole]} - List of users and their roles in the channel.
     @throws {404} - If the channel is not found.
     @throws {403} - If the user does not have access to the channel.
     """
-    # Check if the channel exists
+
+    # 1️⃣ Check if the channel exists
     db_channel = session.get(WorkspaceChannel, channel_id)
     if not db_channel:
         raise HTTPException(status_code=404, detail="WorkspaceChannel not found")
-    
-    # Check if the user has access to the channel
-    query = select(ChannelUser).where(
-        (ChannelUser.channel_id == channel_id) & 
-        (ChannelUser.user_id == current_user.id)
+
+    # 2️⃣ Verify that the current user has access to this channel
+    validate_user_channel_access(current_user.id, channel_id, session)
+
+    # 3️⃣ Query all users + their roles in the channel
+    query = (
+        select(
+            User,
+            Role.name,
+            ChannelUser.id.label("channel_user_id")
+        )
+        .join(ChannelUser, User.id == ChannelUser.user_id)
+        .join(Role, ChannelUser.role_id == Role.id)
+        .where(ChannelUser.channel_id == channel_id)
     )
-    user_member = session.exec(query).first()
-    if not user_member:
-        raise HTTPException(status_code=403, detail="You do not have access to this channel")
-    
-    query = select(User, Role.name).join(
-        ChannelUser, User.id == ChannelUser.user_id
-    ).join(
-        Role, ChannelUser.role_id == Role.id
-    ).where(ChannelUser.channel_id == channel_id)
-    
+
     result = session.exec(query).all()
 
+    # 4️⃣ Map to response model
     return [
         UserWithRole(
             id=user.id,
             name=user.name,
             email=user.email,
             profile_picture=user.profile_picture,
-            role=role_name
+            role=role_name,
+            channel_user_id=channel_user_id,
         )
-        for user, role_name in result
+        for user, role_name, channel_user_id in result
     ]
-
 
 @router.post("/create", response_model=WorkspaceChannelPublic, status_code=status.HTTP_201_CREATED)
 def create_channel(
