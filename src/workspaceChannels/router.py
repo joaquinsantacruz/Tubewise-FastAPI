@@ -74,42 +74,42 @@ def get_workspace_channels_user_joined(
     @param {Session} session - Database session.
     @returns {dict} - Dictionary of workspaces with their channels.
     """
-    stmt = select(ChannelUser).where(ChannelUser.user_id == current_user.id)
-    user_channels = session.exec(stmt).all()
-    
-    if not user_channels:
+    stmt = (
+        select(ChannelUser, WorkspaceChannel, Role.name)
+        .join(WorkspaceChannel, WorkspaceChannel.id == ChannelUser.channel_id)
+        .join(Role, Role.id == ChannelUser.role_id)
+        .where(ChannelUser.user_id == current_user.id)
+    )
+    results = session.exec(stmt).all()
+    if not results:
         return []
 
-    channel_ids = [uc.channel_id for uc in user_channels]
-    
-    stmt = select(WorkspaceChannel).where(WorkspaceChannel.id.in_(channel_ids))
-    channels = session.exec(stmt).all()
-
-    if not channels:
-        return []
-    
+    # 2️⃣ Agrupar por workspace
     workspaces_channels = defaultdict(list)
     workspace_ids = set()
     
-    for channel in channels:
+    for channel_user, channel, role_name in results:
         workspaces_channels[channel.workspace_id].append({
             "id": channel.id,
             "channel_name": channel.channel_name,
-            "logo": channel.logo
+            "logo": channel.logo,
+            "role": role_name, 
         })
         workspace_ids.add(channel.workspace_id)
         
+    # 3️⃣ Obtener datos de workspaces
     stmt = select(Workspace).where(Workspace.id.in_(workspace_ids))
     workspaces = session.exec(stmt).all()
 
+    # 4️⃣ Formar la respuesta final
     return [
-    {
-        "id": workspace.id,
-        "name": workspace.name,
-        "owner_id": workspace.owner_id,
-        "channels": workspaces_channels[workspace.id]
-    }
-    for workspace in workspaces
+        {
+            "id": workspace.id,
+            "name": workspace.name,
+            "owner_id": workspace.owner_id,
+            "channels": workspaces_channels[workspace.id],
+        }
+        for workspace in workspaces
     ]
 
 
