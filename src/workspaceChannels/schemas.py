@@ -30,6 +30,7 @@ class WorkspaceChannelMinimal(BaseModel):
     id: int
     channel_name: str
     logo: Optional[str] = None
+    role: Optional[str] = None
 
     model_config = {"from_attributes": True}
 
