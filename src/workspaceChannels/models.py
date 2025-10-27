@@ -31,6 +31,9 @@ class WorkspaceChannel(SQLModel, table=True):
     youtube_channel_id: Optional[str] = Field(default=None, max_length=100)
     logo: Optional[str] = Field(default=None)
     workspace_id: int = Field(foreign_key="workspaces.id", index=True)
+    google_acces_token: Optional[str] = None
+    google_refresh_token: Optional[str] = None
+    token_expiry: Optional[datetime] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc),
                               sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)})

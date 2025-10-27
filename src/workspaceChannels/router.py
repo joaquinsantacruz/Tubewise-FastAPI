@@ -377,6 +377,7 @@ def create_channel(
 
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/userinfo.profile",
     "openid"
@@ -420,11 +421,12 @@ def link_youtube_channel(
     })
 
     auth_url, _ = flow.authorization_url(
-        access_type='online',
-        include_granted_scopes='true',
-        prompt='select_account', 
-        state=state
+        access_type="offline", 
+        include_granted_scopes="true",
+        prompt="consent",    
+        state=state,
     )
+
 
     return YoutubeRedirectResponse(url=auth_url)
 
@@ -479,12 +481,16 @@ def youtube_channel_callback(
         WorkspaceChannel.youtube_channel_id == yc_id
     )
     ).first()
+    creds = flow.credentials
     if not exists:
         workspace_channel = WorkspaceChannel(
             workspace_id=workspace_id,
             channel_name=name,
             youtube_channel_id=yc_id,
-            logo=logo
+            logo=logo,
+            google_acces_token=creds.token,
+            google_refresh_token=creds.refresh_token,
+            token_expiry=creds.expiry
         )
         
       
