@@ -50,23 +50,22 @@ async def get_youtube_analytics(
     total_subs_period = sum(int(row[3]) - int(row[4]) for row in analytics.get("rows", []))
 
     return {
-        "channel_name": wc.channel_name,
-        "youtube_channel_id": wc.youtube_channel_id,
-        "totals": {
-            "subscribers_now": total_subscribers,
-            "channel_views_total": total_channel_views,
-            "videos_total": total_videos,
-            "views_period": total_views_period,
-            "subscribers_period": total_subs_period,
-        },
-        "daily": [
-            {
-                "date": r[0],
-                "views": int(r[1]),
-                "minutes_watched": int(r[2]),
-                "subs_gained": int(r[3]),
-                "subs_lost": int(r[4]),
-                "net_subs": int(r[3]) - int(r[4])
-            } for r in analytics.get("rows", [])
-        ],
-    }
+    "channel_name": wc.channel_name,
+    "youtube_channel_id": wc.youtube_channel_id,
+    "totals": {
+        "views": total_channel_views,
+        "watch_time": sum(int(r[2]) for r in analytics.get("rows", [])) // 60,
+        "subscribers": total_subscribers,
+        "views_change": round(((total_views_period / total_channel_views) * 100), 2),
+        "subs_change": round(((total_subs_period / total_subscribers) * 100), 2),
+    },
+    "daily": [
+        {
+            "date": r[0],
+            "views": int(r[1]),
+            "watch_time": int(r[2]) // 60,
+            "subscribers": int(r[3]) - int(r[4]),
+        }
+        for r in analytics.get("rows", [])
+    ]
+}
