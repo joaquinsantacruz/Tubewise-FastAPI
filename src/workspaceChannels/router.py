@@ -393,6 +393,18 @@ CLIENT_CONFIG = {
     }
 }
 
+REDIRECT_URI_RELINK = os.getenv("FRONTEND_URL") + "/workspace-channels/relink-youtube-channel/callback"
+
+CLIENT_CONFIG2 = {
+    "web": {
+        "client_id": os.getenv("GOOGLE_CLIENT_ID"),
+        "client_secret": os.getenv("GOOGLE_CLIENT_SECRET"),
+        "auth_uri":     "https://accounts.google.com/o/oauth2/auth",
+        "token_uri":    "https://oauth2.googleapis.com/token",
+        "redirect_uris":[REDIRECT_URI_RELINK],
+    }
+}
+
 
 @router.get("/link-youtube-channel/redirect", response_model=YoutubeRedirectResponse, status_code=status.HTTP_200_OK)
 def link_youtube_channel(
@@ -429,6 +441,47 @@ def link_youtube_channel(
 
 
     return YoutubeRedirectResponse(url=auth_url)
+
+
+@router.get("/relink-youtube-channel/redirect", response_model=YoutubeRedirectResponse, status_code=status.HTTP_200_OK)
+def relink_youtube_channel(
+    channel_id: int = Query(...),
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """
+    Start re-link flow for an existing YouTube channel to refresh Google tokens.
+    """
+    channel = session.get(WorkspaceChannel, channel_id)
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    
+    
+    # Solo el owner del workspace o el channel manager puede re-linkear
+    workspace = session.get(Workspace, channel.workspace_id)
+    if workspace.owner_id != current_user.id:
+        raise HTTPException(403, "Only workspace owners can re-link channels")
+
+    flow = Flow.from_client_config(
+        client_config=CLIENT_CONFIG,
+        scopes=SCOPES,
+        redirect_uri=REDIRECT_URI_RELINK 
+    )
+
+    state = json.dumps({
+        "workspace_id": workspace.id,
+        "channel_id": channel.id
+    })
+
+    auth_url, _ = flow.authorization_url(
+        access_type="offline",
+        include_granted_scopes="true",
+        prompt="consent",  
+        state=state,
+    )
+
+    return YoutubeRedirectResponse(url=auth_url)
+
 
 
 @router.get("/link-youtube-channel/callback", response_model=WorkspaceChannelPublic, status_code=status.HTTP_201_CREATED)
@@ -514,6 +567,65 @@ def youtube_channel_callback(
         return workspace_channel
     else:
         return exists
+    
+@router.get("/relink-youtube-channel/callback", response_model=WorkspaceChannelPublic, status_code=status.HTTP_200_OK)
+def relink_youtube_callback(
+    code: str,
+    state: str,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    try:
+        info = json.loads(state)
+        workspace_id = info["workspace_id"]
+        channel_id = info["channel_id"]
+    except Exception:
+        raise HTTPException(400, "Invalid state")
+
+    workspace_channel = session.get(WorkspaceChannel, channel_id)
+    if not workspace_channel:
+        raise HTTPException(404, "Channel not found")
+
+    workspace = session.get(Workspace, workspace_id)
+    if workspace.owner_id != current_user.id:
+        raise HTTPException(403, "You are not allowed to re-link this channel")
+
+    flow = Flow.from_client_config(
+        client_config=CLIENT_CONFIG,
+        scopes=SCOPES,
+        redirect_uri=REDIRECT_URI_RELINK
+    )
+
+    flow.fetch_token(code=code)
+    creds = flow.credentials
+
+    youtube = googleapiclient.discovery.build("youtube", "v3", credentials=creds)
+    resp = youtube.channels().list(part="snippet", mine=True).execute()
+
+    items = resp.get("items", [])
+    if not items:
+        raise HTTPException(400, "No YouTube channel found for the authenticated user.")
+    selected = items[0]
+    yc_id = selected["id"]
+
+    # ⚠️ VALIDACIÓN CLAVE: debe ser el mismo canal
+    if yc_id != workspace_channel.youtube_channel_id:
+        raise HTTPException(
+            status_code=400,
+            detail="You must select the same YouTube channel to re-link."
+        )
+
+    # ✅ Si coincide, actualizamos los tokens
+    workspace_channel.google_acces_token = creds.token
+    workspace_channel.google_refresh_token = creds.refresh_token or workspace_channel.google_refresh_token
+    workspace_channel.token_expiry = creds.expiry
+
+    session.add(workspace_channel)
+    session.commit()
+    session.refresh(workspace_channel)
+
+    return workspace_channel
+
 
 
 @router.get("/{channel_id}/user-role", response_model=Role, status_code=status.HTTP_200_OK)
