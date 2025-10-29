@@ -32,6 +32,7 @@ from src.projects.router import router as projects_router
 from src.template_tasks.router import router as template_tasks_router
 from src.users.router import router as users_router
 from src.roles.router import router as roles_router
+from src.youtube.router import router as yt_router
 from src.workspaceChannelInvites.router import \
     router as workspace_channel_invites_router
 from src.workspaceChannels.router import router as channels_router
@@ -91,6 +92,7 @@ app.include_router(roles_router, prefix='/roles', tags=["roles"])
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
 app.include_router(projects_router, prefix="/projects", tags=["projects"])
 app.include_router(channels_router, prefix="/workspace-channels", tags=["workspace-channels"])
+app.include_router(yt_router, prefix="/youtube", tags=["youtube"])
 app.include_router(workspace_channel_invites_router, prefix="/workspace-channel-invites", tags=["workspace-channel-invites"])
 app.include_router(workspaces_router, prefix="/workspaces", tags=["workspaces"])
 app.include_router(ideas_router, prefix="/ideas", tags=["ideas"])
