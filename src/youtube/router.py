@@ -24,9 +24,8 @@ async def get_youtube_analytics(
         raise HTTPException(status_code=400, detail="Channel not authorized")
 
     creds = await get_youtube_credentials(wc, session)
-
-    # 1️⃣ Obtener analíticas históricas
     youtube_analytics = build("youtubeAnalytics", "v2", credentials=creds)
+
     analytics = youtube_analytics.reports().query(
         ids="channel==MINE",
         startDate=start_date,
@@ -36,36 +35,36 @@ async def get_youtube_analytics(
         sort="day"
     ).execute()
 
-    # 2️⃣ Obtener estadísticas totales del canal
-    youtube_data = build("youtube", "v3", credentials=creds)
-    channel_stats = youtube_data.channels().list(part="statistics", mine=True).execute()
-    
-    stats = channel_stats["items"][0]["statistics"]
-    total_subscribers = int(stats["subscriberCount"])
-    total_channel_views = int(stats["viewCount"])
-    total_videos = int(stats["videoCount"])
+    rows = analytics.get("rows", [])[-28:] if analytics.get("rows") else []
 
-    # 3️⃣ Calcular totales de periodo
-    total_views_period = sum(int(row[1]) for row in analytics.get("rows", []))
-    total_subs_period = sum(int(row[3]) - int(row[4]) for row in analytics.get("rows", []))
+    # Totales del período (28 días)
+    total_views_period = sum(int(r[1]) for r in rows)
+    total_watch_time_period = sum(int(r[2]) for r in rows)
+    total_subs_period = sum(int(r[3]) - int(r[4]) for r in rows)
+
+    # Comparaciones entre el primer y último día
+    first_views = int(rows[0][1]) if rows else 0
+    last_views = int(rows[-1][1]) if rows else 0
+    first_subs = int(rows[0][3]) - int(rows[0][4]) if rows else 0
+    last_subs = int(rows[-1][3]) - int(rows[-1][4]) if rows else 0
 
     return {
-    "channel_name": wc.channel_name,
-    "youtube_channel_id": wc.youtube_channel_id,
-    "totals": {
-        "views": total_channel_views,
-        "watch_time": sum(int(r[2]) for r in analytics.get("rows", [])) // 60,
-        "subscribers": total_subscribers,
-        "views_change": round(((total_views_period / total_channel_views) * 100), 2),
-        "subs_change": round(((total_subs_period / total_subscribers) * 100), 2),
-    },
-    "daily": [
-        {
-            "date": r[0],
-            "views": int(r[1]),
-            "watch_time": int(r[2]) // 60,
-            "subscribers": int(r[3]) - int(r[4]),
-        }
-        for r in analytics.get("rows", [])
-    ]
-}
+        "channel_name": wc.channel_name,
+        "youtube_channel_id": wc.youtube_channel_id,
+        "totals": {
+            "views": total_views_period,
+            "watch_time": total_watch_time_period // 60,  # minutos → horas
+            "subscribers": total_subs_period,
+            "views_change": round(((last_views - first_views) / first_views * 100), 2) if first_views else 0,
+            "subs_change": round(((last_subs - first_subs) / first_subs * 100), 2) if first_subs else 0,
+        },
+        "daily": [
+            {
+                "date": r[0],
+                "views": int(r[1]),
+                "watch_time": int(r[2]) // 60,
+                "subscribers": int(r[3]) - int(r[4]),
+            }
+            for r in rows
+        ],
+    }
