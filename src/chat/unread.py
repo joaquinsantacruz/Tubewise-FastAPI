@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from sqlmodel import Session, select
+from sqlalchemy.dialects.postgresql import insert
 
 from src.chat.models import ( ChatGroupMessage, ChatProjectMessage,
                               ChatTaskMessage,
@@ -259,6 +260,49 @@ def get_thread_participants(
     
     return participants
 
+# def update_unread_count_for_user(
+#     session: Session,
+#     user_id: int,
+#     thread_type: str,
+#     thread_id: int,
+#     unread_count: int,
+#     is_read: bool = False
+# ) -> UnreadCount:
+#     """
+#     Update or create unread count record for a user and thread.
+#     """
+#     # Try to find existing record
+#     unread_record = session.exec(
+#         select(UnreadCount).where(
+#             (UnreadCount.user_id == user_id) &
+#             (UnreadCount.thread_type == thread_type) &
+#             (UnreadCount.thread_id == thread_id)
+#         )
+#     ).first()
+    
+#     if unread_record:
+#         # Update existing record
+#         unread_record.unread_count = unread_count
+#         unread_record.is_read = is_read
+#         unread_record.updated_at = datetime.utcnow()
+#         if is_read:
+#             unread_record.last_read_at = datetime.utcnow()
+#     else:
+#         # Create new record
+#         unread_record = UnreadCount(
+#             user_id=user_id,
+#             thread_type=thread_type,
+#             thread_id=thread_id,
+#             unread_count=unread_count,
+#             is_read=is_read,
+#             last_read_at=datetime.utcnow() if is_read else datetime.min
+#         )
+#         session.add(unread_record)
+    
+#     session.commit()
+#     session.refresh(unread_record)
+#     return unread_record
+
 def update_unread_count_for_user(
     session: Session,
     user_id: int,
@@ -268,39 +312,44 @@ def update_unread_count_for_user(
     is_read: bool = False
 ) -> UnreadCount:
     """
-    Update or create unread count record for a user and thread.
+    Update or create unread count record for a user and thread (atomic upsert).
     """
-    # Try to find existing record
+    now = datetime.utcnow()
+
+    stmt = insert(UnreadCount).values(
+        user_id=user_id,
+        thread_type=thread_type,
+        thread_id=thread_id,
+        unread_count=unread_count,
+        is_read=is_read,
+        last_read_at=now if is_read else datetime.min,
+        created_at=now,
+        updated_at=now,
+    ).on_conflict_do_update(
+        index_elements=["user_id", "thread_type", "thread_id"],
+        set_={
+            "unread_count": unread_count,
+            "is_read": is_read,
+            "last_read_at": now if is_read else UnreadCount.last_read_at,
+            "updated_at": now,
+        },
+    )
+
+    session.exec(stmt)
+    session.commit()
+
+    # Fetch the final record to return
     unread_record = session.exec(
         select(UnreadCount).where(
-            (UnreadCount.user_id == user_id) &
-            (UnreadCount.thread_type == thread_type) &
-            (UnreadCount.thread_id == thread_id)
+            (UnreadCount.user_id == user_id)
+            & (UnreadCount.thread_type == thread_type)
+            & (UnreadCount.thread_id == thread_id)
         )
     ).first()
-    
-    if unread_record:
-        # Update existing record
-        unread_record.unread_count = unread_count
-        unread_record.is_read = is_read
-        unread_record.updated_at = datetime.utcnow()
-        if is_read:
-            unread_record.last_read_at = datetime.utcnow()
-    else:
-        # Create new record
-        unread_record = UnreadCount(
-            user_id=user_id,
-            thread_type=thread_type,
-            thread_id=thread_id,
-            unread_count=unread_count,
-            is_read=is_read,
-            last_read_at=datetime.utcnow() if is_read else datetime.min
-        )
-        session.add(unread_record)
-    
-    session.commit()
-    session.refresh(unread_record)
+
     return unread_record
+
+
 
 
 def mark_thread_as_read(
