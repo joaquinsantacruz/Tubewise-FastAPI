@@ -40,7 +40,7 @@ from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
 from src.chat.models import ChatTaskMessage
 from src.chat.utils import get_last_message_by_type, create_delivery_message, create_approval_message, create_request_modification_message
-
+from src.workspaceChannels.utils import get_superiors_of_channel
 logger = get_logger(__name__)
 
 load_dotenv()
@@ -425,12 +425,14 @@ async def submit_task(
 
     session.commit()
     logger.debug(f"Task {task_id} submitted successfully")
+    
+    channel_users = get_superiors_of_channel(project.channel_id, session)
 
     # Notificación
-    if task.assignee_id:
+    for cu in channel_users:
         await create_notification(
             session,
-            user_id=task.assignee_id,
+            user_id=cu.user_id,
             type="task_submitted",
             actor_id=current_user.id,
             object_type="task",
@@ -499,6 +501,7 @@ def get_tasks_by_collaborator(
     status_id: Optional[int] = Query(None, description="Filter by task status ID"),
     priority_id: Optional[int] = Query(None, description="Filter by task priority ID"),
     current_user: User = Depends(get_current_user),
+    workspace_id: Optional[int] = Query(None, description="Filter by workspace ID"),
     session: Session = Depends(get_session)
 ):
     """
@@ -520,7 +523,8 @@ def get_tasks_by_collaborator(
         task_name=task_name,
         deadline=deadline,
         status_id=status_id,
-        priority_id=priority_id
+        priority_id=priority_id,
+        workspace_id=workspace_id
     )
     
     response_tasks = []
@@ -536,73 +540,6 @@ def get_tasks_by_collaborator(
     return response_tasks
 
 
-# @router.get("/{task_id}/attachments", response_model=TaskAttachmentsAndLinksResponse, status_code=status.HTTP_200_OK)
-# def list_task_attachments(
-#     task_id: int,
-#     current_user: User = Depends(get_current_user),
-#     session: Session = Depends(get_session),
-# ):
-#     task = session.get(ProjectTask, task_id)
-#     if not task:
-#         raise HTTPException(status_code=404, detail="Task not found")
-    
-#     project = session.get(Project, task.project_id)
-#     if not project:
-#         raise HTTPException(status_code=404, detail="Project not found")
-
-#     is_assignee = task.assignee_id == current_user.id
-#     is_manager = False
-#     try:
-#         validate_user_is_channel_manager(current_user.id, project.channel_id, session)
-#         is_manager = True
-#     except:
-#         pass
-
-#     if not (is_manager or is_assignee):
-#         raise HTTPException(status_code=403, detail="Not authorized to list this task's attachments")
-
-#     # Get attachments
-#     attachments = session.exec(
-#         select(ProjectTaskAttachment).where(ProjectTaskAttachment.task_id == task_id)
-#     ).all()
-
-#     # Generate presigned download URLs for attachments
-#     bucket_name = os.getenv("S3_TASK_ATTACHMENTS_BUCKET_NAME")
-#     attachments_with_urls = []
-    
-#     for attachment in attachments:
-#         try:
-#             download_url = generate_presigned_download_url(bucket_name, attachment.s3_key)
-#             attachment_with_url = ProjectTaskAttachmentWithPresignedUrl(
-#                 id=attachment.id,
-#                 task_id=attachment.task_id,
-#                 file_name=attachment.file_name,
-#                 file_type=attachment.file_type,
-#                 file_size=attachment.file_size,
-#                 uploaded_by=attachment.uploaded_by,
-#                 uploaded_at=attachment.uploaded_at,
-#                 download_url=download_url
-#             )
-#             attachments_with_urls.append(attachment_with_url)
-#         except Exception as e:
-#             logger.error(f"Failed to generate download URL for attachment {attachment.id}: {str(e)}")
-#             # Skip this attachment if URL generation fails
-#             continue
-
-#     # Get external links
-#     external_links = session.exec(
-#         select(ProjectTaskExternalLink).where(ProjectTaskExternalLink.task_id == task_id)
-#     ).all()
-
-#     user = None
-#     if task.assignee_id:
-#         user = session.get(User, task.assignee_id)
-
-#     return TaskAttachmentsAndLinksResponse(
-#         user=user,
-#         attachments=attachments_with_urls,
-#         external_links=external_links
-#     ) 
 
 
 @router.get("/{task_id}/attachments", response_model=TaskAttachmentsAndLinksResponse, status_code=status.HTTP_200_OK)

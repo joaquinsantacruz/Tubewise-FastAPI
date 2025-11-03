@@ -7,7 +7,7 @@ import boto3
 from botocore.client import Config
 from botocore.exceptions import ClientError, NoCredentialsError
 from fastapi import HTTPException
-from sqlmodel import Session, select
+from sqlmodel import Session, select, and_, or_
 
 from src.ideas.models import Idea
 from src.project_tasks.enums import TaskStatusEnum
@@ -136,7 +136,8 @@ def get_user_assigned_tasks(
     task_name: Optional[str] = None,
     deadline: Optional[date] = None,
     status_id: Optional[int] = None,
-    priority_id: Optional[int] = None
+    priority_id: Optional[int] = None,
+    workspace_id: Optional[int] = None,
 ) -> List[dict]:
     """
     Get all tasks assigned to a specific user with project and channel details, with optional filters.
@@ -155,56 +156,51 @@ def get_user_assigned_tasks(
         List[dict]: List of filtered tasks with channel, project and task details
     """
     
-    query = select(ProjectTask).where(ProjectTask.assignee_id == user_id)
-    
+   # 🔗 Base query with joins
+    query = (
+        select(ProjectTask, Project, WorkspaceChannel, Idea)
+        .join(Project, Project.id == ProjectTask.project_id)
+        .join(WorkspaceChannel, WorkspaceChannel.id == Project.channel_id)
+        .join(Idea, Idea.id == Project.idea_id, isouter=True)
+        .where(ProjectTask.assignee_id == user_id)
+    )
+
+    # 🔍 Optional filters
+    filters = []
     if task_name:
-        query = query.where(ProjectTask.name.ilike(f"%{task_name}%"))
-    
+        filters.append(ProjectTask.name.ilike(f"%{task_name}%"))
     if deadline:
-        query = query.where(ProjectTask.deadline == deadline)
-    
+        filters.append(ProjectTask.deadline == deadline)
     if status_id:
-        query = query.where(ProjectTask.status_id == status_id)
-    
+        filters.append(ProjectTask.status_id == status_id)
     if priority_id:
-        query = query.where(ProjectTask.priority_id == priority_id)
+        filters.append(ProjectTask.priority_id == priority_id)
+    if workspace_id:
+        filters.append(WorkspaceChannel.workspace_id == workspace_id)
+    if channel_name:
+        filters.append(WorkspaceChannel.channel_name.ilike(f"%{channel_name}%"))
+    if project_name:
+        filters.append(Idea.title.ilike(f"%{project_name}%"))
 
-    user_tasks = session.exec(query.order_by(ProjectTask.order.asc().nulls_last())).all()
+    if filters:
+        query = query.where(and_(*filters))
 
+    # 🧠 Order by task.order (nulls last)
+    query = query.order_by(ProjectTask.order.asc().nulls_last())
+
+    # 🗃️ Execute once
+    results = session.exec(query).all()
+
+    # ✅ Build results
     tasks_with_details = []
-    
-    for task in user_tasks:
-        # Get project details
-        project = session.get(Project, task.project_id)
-        if not project:
-            continue
-            
-        # Get channel details
-        channel = session.get(WorkspaceChannel, project.channel_id)
-        if not channel:
-            continue
-            
-        # Apply channel_name filter (case-insensitive partial match)
-        if channel_name and channel_name.lower() not in channel.channel_name.lower():
-            continue
-            
-        # Get idea details for project name
-        idea = session.get(Idea, project.idea_id)
-        idea_title = idea.title if idea else f"Project {project.id}"
-        
-        # Apply project_name filter (case-insensitive partial match)
-        if project_name and project_name.lower() not in idea_title.lower():
-            continue
-        
-        task_detail = {
+    for task, project, channel, idea in results:
+        tasks_with_details.append({
             "channel_name": channel.channel_name,
             "channel_logo": channel.logo,
-            "project_name": idea_title,
-            "task": task
-        }
+            "project_name": idea.title if idea else f"Project {project.id}",
+            "task": task,
+        })
 
-        tasks_with_details.append(task_detail)
-    
     return tasks_with_details
 
 

@@ -5,7 +5,6 @@ from typing import Any, List, Optional
 
 from sqlmodel import Session, select
 
-from src.chat.websocket import manager
 from src.notifications.models import Notification
 
 
@@ -27,6 +26,7 @@ async def create_notification(
     object_id: int,
     data: Optional[Any] = None
 ) -> Notification:
+    from src.chat.websocket import manager
     notification = Notification(
         user_id=user_id,
         channel_id=channel_id,
@@ -65,6 +65,7 @@ def get_user_notifications(
     limit: int = 50,
     offset: int = 0
 ) -> List[Notification]:
+    from src.chat.websocket import manager
     query = select(Notification).where(
         (Notification.user_id == user_id) |
         (
