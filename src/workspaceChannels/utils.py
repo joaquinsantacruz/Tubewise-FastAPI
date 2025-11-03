@@ -4,6 +4,8 @@ from typing import List
 from fastapi import HTTPException, status
 from sqlmodel import Session, select
 
+from sqlalchemy import cast, String
+
 from src.project_tasks.models import ProjectTask
 from src.project_templates.models import ProjectTemplate
 from src.projects.models import Project
@@ -12,6 +14,23 @@ from src.roles.models import Role
 from src.template_tasks.models import TemplateTask
 from src.users.models import User
 from src.workspaceChannels.models import ChannelUser, WorkspaceChannel
+
+
+def get_superiors_of_channel(channel_id: int, session: Session):
+    
+    allowed_roles = {
+        RoleEnum.assistant_manager.value,
+        RoleEnum.channel_manager.value
+    }
+
+    channel_users = session.exec(
+        select(ChannelUser).join(Role).where(
+            ChannelUser.channel_id == channel_id,
+           Role.name.in_(allowed_roles)
+        )
+    ).all()
+
+    return channel_users
 
 
 def validate_collaborator_exists(

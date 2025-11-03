@@ -18,6 +18,7 @@ from src.chat.unread import (
     increment_unread_count_for_thread_participants,
     mark_thread_as_read
 )
+from src.notifications.service import create_notification
 
 from src.db import get_session
 from src.logging_config import get_logger
@@ -781,6 +782,44 @@ async def websocket_chat_endpoint(
                     
                     # Track message processing
                     await manager.broadcast_to_chat(json.dumps(message_payload), chat_type, thread_id)
+                    
+                    
+                    try: 
+                        
+                        
+                        for connected_user_id in manager.user_connections.keys():
+                            if connected_user_id == user.id:
+                                continue  # no notificar al remitente
+
+                            connected_user = cache_manager.get_user(connected_user_id)
+                            if not connected_user:
+                                connected_user = session.exec(select(User).where(User.id == connected_user_id)).first()
+                                if connected_user:
+                                    cache_manager.cache_user(connected_user)
+
+                            if connected_user:
+                                has_access = await verify_chat_access_cached(
+                                    connected_user, chat_type, thread_id, workspace_id, session
+                                )
+
+                                if has_access:
+                                    await create_notification(
+                                        session,
+                                        user_id=connected_user.id,
+                                        type="new_message",
+                                        actor_id=user.id,
+                                        object_type=chat_type,
+                                        object_id=thread_id,
+                                        data={
+                                            "message": sanitized_content[:100],
+                                            "sender_name": user.name,
+                                            "thread_type": chat_type,
+                                            "thread_id": thread_id
+                                        }
+                                    )
+                    except Exception as e:
+                        logger.error(f"Error creating message notification: {e}")
+                        
                 
                 elif action == "typing":
                     # Send typing indicator
