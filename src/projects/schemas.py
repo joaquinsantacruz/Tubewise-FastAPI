@@ -48,7 +48,7 @@ class ProjectPublic(SQLModel):
     status_id: int
     template_id: Optional[int]
     created_at: datetime
-    
+    freelance: Optional[bool] = None
 
 class ProjectWithDetails(ProjectPublic):
     """Extended project schema with related details"""
