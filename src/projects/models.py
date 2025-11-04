@@ -39,6 +39,7 @@ class Project(SQLModel, table=True):
     created_by: int = Field(foreign_key="users.id", index=True)
     status_id: int = Field(foreign_key="project_statuses.id", index=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    freelance: Optional[bool] = Field(default=None, nullable=True)
     template_id: Optional[int] = Field(default=None, foreign_key="project_templates.id", index=True)
     
     #Relationships

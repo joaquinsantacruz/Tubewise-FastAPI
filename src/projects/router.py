@@ -31,13 +31,14 @@ def list_projects(
     publish_date: Optional[date] = None,
     priority_id: Optional[int] = None,
     status_id: Optional[int] = None,
+    freelance: Optional[bool] = None,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """
     List projects with optional filters.
     """
-    projects = filter_projects(session, current_user.id, owner_id, channel_id, category_id, publish_date, priority_id, status_id)
+    projects = filter_projects(session, current_user.id, owner_id, channel_id, category_id, publish_date, priority_id, status_id, freelance)
     return [project_to_details_response_with_actions(project, session) for project in projects]
 
 
