@@ -124,4 +124,3 @@ async def create_approval_message(session: Session, sender_id: int, message: str
 async def create_chat_message(session: Session, sender_id: int, message: str, task_id: int | None = None) -> ChatTaskMessage:
     return await create_message(session, sender_id, message, "chat", task_id)
 
-

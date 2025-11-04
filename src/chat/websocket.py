@@ -19,7 +19,7 @@ from src.chat.unread import (
     mark_thread_as_read
 )
 from src.notifications.service import create_notification
-
+from src.chat.websocket_helpers import get_chat_participants
 from src.db import get_session
 from src.logging_config import get_logger
 from src.project_tasks.models import ProjectTask
@@ -784,41 +784,36 @@ async def websocket_chat_endpoint(
                     await manager.broadcast_to_chat(json.dumps(message_payload), chat_type, thread_id)
                     
                     
-                    try: 
-                        
-                        
-                        for connected_user_id in manager.user_connections.keys():
-                            if connected_user_id == user.id:
+                    try:
+                        chat_key = f"{chat_type}:{thread_id}"
+                        subscribed_users = manager.chat_subscriptions.get(chat_key, set())
+
+                        # Obtener todos los usuarios que deberían tener acceso al chat
+                        participants = get_chat_participants(chat_type, thread_id, session)
+
+                        for participant in participants:
+                            if participant.id == user.id:
                                 continue  # no notificar al remitente
+                            if participant.id in subscribed_users:
+                                continue  # no notificar si está dentro del chat actualmente
 
-                            connected_user = cache_manager.get_user(connected_user_id)
-                            if not connected_user:
-                                connected_user = session.exec(select(User).where(User.id == connected_user_id)).first()
-                                if connected_user:
-                                    cache_manager.cache_user(connected_user)
-
-                            if connected_user:
-                                has_access = await verify_chat_access_cached(
-                                    connected_user, chat_type, thread_id, workspace_id, session
-                                )
-
-                                if has_access:
-                                    await create_notification(
-                                        session,
-                                        user_id=connected_user.id,
-                                        type="new_message",
-                                        actor_id=user.id,
-                                        object_type=chat_type,
-                                        object_id=thread_id,
-                                        data={
-                                            "message": sanitized_content[:100],
-                                            "sender_name": user.name,
-                                            "thread_type": chat_type,
-                                            "thread_id": thread_id
-                                        }
-                                    )
+                            await create_notification(
+                                session,
+                                user_id=participant.id,
+                                type="new_message",
+                                actor_id=user.id,
+                                object_type=chat_type,
+                                object_id=thread_id,
+                                data={
+                                    "message": sanitized_content[:100],
+                                    "sender_name": user.name,
+                                    "thread_type": chat_type,
+                                    "thread_id": thread_id,
+                                },
+                            )
                     except Exception as e:
                         logger.error(f"Error creating message notification: {e}")
+
                         
                 
                 elif action == "typing":
