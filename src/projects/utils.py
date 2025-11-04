@@ -72,7 +72,8 @@ def filter_projects(
     category_id: Optional[int] = None,
     publish_date: Optional[date] = None,
     priority_id: Optional[int] = None,
-    status_id: Optional[int] = None
+    status_id: Optional[int] = None,
+    freelance: Optional[bool] = None
 ) -> List[Project]:
     """
     Get a list of projects filtered by various criteria.
@@ -108,6 +109,9 @@ def filter_projects(
     
     if priority_id:
         query = query.where(Project.idea.has(priority_id=priority_id))
+        
+    if freelance:
+        query = query.where(Project.freelance == freelance)
     
     if category_id:
         idea_ids = [row.idea_id for row in session.exec(select(IdeaCategory.idea_id).where(IdeaCategory.category_id == category_id)).all()]
@@ -232,6 +236,7 @@ def project_to_details_response_with_actions(project: Project, session: Session)
         template_id=project.template_id,
         created_at=project.created_at,
         publish_date=project.publish_date,
+        freelance=project.freelance,
         idea_title=project.idea.title if project.idea else "",
         channel_name=project.channel.channel_name if project.channel else "",
         creator_name=project.creator.name if project.creator else "",
@@ -617,7 +622,8 @@ def create_freestyle_project(
         idea_id=idea.id,
         channel_id=task_details.channel_id,
         created_by=user_id,
-        publish_date=task_details.deadline
+        publish_date=task_details.deadline,
+        freelance=True
     )
     session.add(project)
     session.flush()
